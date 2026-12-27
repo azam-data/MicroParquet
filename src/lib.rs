@@ -93,6 +93,7 @@ pub mod report_studio;
 pub mod report_text;
 pub mod steps_lang;
 pub mod step_replay;
+pub mod split_tables;
 pub mod sql_run;
 #[cfg(feature = "banking")]
 pub mod rules;

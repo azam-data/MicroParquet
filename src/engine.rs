@@ -1722,6 +1722,7 @@ pub fn collect_masked_columns(source: &TabSource, out: &mut Vec<String>) {
         #[cfg(feature = "banking")]
         TabSource::Irrbb { inputs, .. } => inputs.iter().for_each(|i| collect_masked_columns(&i.source, out)),
         TabSource::DqScorecard { source, .. } | TabSource::TopMovers { source, .. } => collect_masked_columns(source, out),
+        TabSource::SplitTable { base, .. } => collect_masked_columns(base, out),
         #[cfg(feature = "banking")]
         TabSource::RepricingGap { source, .. } | TabSource::Cl1Summary { source, .. } | TabSource::Liquidity { source, .. } | TabSource::EclSummary { source, .. } | TabSource::MudarabaPool { source, .. } => collect_masked_columns(source, out),
         TabSource::Unavailable { .. } | TabSource::Calendar { .. } => {}
@@ -1751,6 +1752,7 @@ pub fn source_masks_pii(source: &TabSource) -> bool {
         #[cfg(feature = "banking")]
         TabSource::Irrbb { inputs, .. } => inputs.iter().any(|i| source_masks_pii(&i.source)),
         TabSource::DqScorecard { source, .. } | TabSource::TopMovers { source, .. } => source_masks_pii(source),
+        TabSource::SplitTable { base, .. } => source_masks_pii(base),
         #[cfg(feature = "banking")]
         TabSource::RepricingGap { source, .. } | TabSource::Cl1Summary { source, .. } | TabSource::Liquidity { source, .. } | TabSource::EclSummary { source, .. } | TabSource::MudarabaPool { source, .. } => source_masks_pii(source),
         TabSource::Unavailable { .. } | TabSource::Calendar { .. } => false,
@@ -1909,9 +1911,11 @@ pub fn source_parse_failures(source: &TabSource, temp_dir: &Path) -> Result<Vec<
             }
         }
         TabSource::DqScorecard { source, .. } | TabSource::TopMovers { source, .. } => parts.extend(source_parse_failures(source, temp_dir)?),
+        // said once, on the main table: the masters and the check read the same file
+        TabSource::SplitTable { base, part: crate::split_tables::SplitPart::Main, .. } => parts.extend(source_parse_failures(base, temp_dir)?),
         #[cfg(feature = "banking")]
         TabSource::RepricingGap { source, .. } | TabSource::Cl1Summary { source, .. } | TabSource::Liquidity { source, .. } | TabSource::EclSummary { source, .. } | TabSource::MudarabaPool { source, .. } => parts.extend(source_parse_failures(source, temp_dir)?),
-        TabSource::Calendar { .. } => {}
+        TabSource::Calendar { .. } | TabSource::SplitTable { .. } => {}
         TabSource::Unavailable { reason } => anyhow::bail!("{}", reason),
     }
     let mut merged: Vec<ParseFailure> = Vec::new();
@@ -2557,6 +2561,7 @@ pub fn compile_tab_lazy(
             let curr_lf = compile_tab_lazy(curr_source, curr_steps, temp_dir)?;
             crate::banking::build_cl_migration(prev_lf, curr_lf, spec)?.lazy()
         }
+        TabSource::SplitTable { base, steps, spec, part } => crate::split_tables::table(base, steps, spec, *part, temp_dir)?,
         TabSource::Calendar { settings, first_year, last_year } => crate::model_calendar::calendar_frame(settings, *first_year, *last_year)?.lazy(),
         TabSource::Unavailable { reason } => anyhow::bail!("This tab could not be opened: {}", reason),
     };

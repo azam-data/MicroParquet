@@ -86,6 +86,10 @@ fn opened_from_file(t: &TabState, name: &str) -> bool {
 
 /// A tab a run can be saved from: a result of a tool, or a pivot made into a new tab.
 pub fn tab_can_be_saved(tab: &TabState) -> bool {
+    // a split belongs to its project, which keeps it whole: a run would hold one of its tables without the others
+    if matches!(tab.source, TabSource::SplitTable { .. }) {
+        return false;
+    }
     !matches!(tab.source, TabSource::SingleFile { .. }) || tab.steps.last().is_some_and(|s| matches!(s.inner(), TransformStep::GroupByPivot { .. } | TransformStep::PivotTable { .. }))
 }
 
@@ -434,6 +438,7 @@ impl MicroParquetApp {
                 s.schema_path = None;
                 self.active_tool = ActiveToolModal::StackFiles;
             }
+            ToolRun::Split(_) => return Err("A split into master tables is kept in its project, not as a saved run.".to_string()),
             ToolRun::PivotTab(r) => {
                 self.active_tab = idx[0];
                 self.init_tool_defaults_from_active_tab();

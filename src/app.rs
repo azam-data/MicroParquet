@@ -184,6 +184,8 @@ pub enum ActiveToolModal {
     MomVariance,
     /// Top movers (Phase 13).
     TopMovers,
+    /// Split into master tables.
+    SplitTables,
     /// Report packs (Phase 6 P2).
     Packs,
     /// "Save run" of a result tab (Phase 6 P1).
@@ -395,6 +397,7 @@ pub struct MicroParquetApp {
     pub packs: PacksState,
     pub mom: MomState,
     pub movers: MoversState,
+    pub split: crate::ui::v6::split_tables::SplitState,
     pub dq: DqState,
     #[cfg(feature = "banking")]
     pub mud: MudState,
@@ -524,6 +527,7 @@ impl MicroParquetApp {
             .unwrap_or_default();
         // what an earlier run left of the chart studio's temporary files
         micro_parquet::charts::echarts::clean_chart_temp(&paths.temp_dir);
+        micro_parquet::split_tables::clean_old_copies(&paths.temp_dir, None);
         let mut app = Self {
             jobs: JobQueue::new(move || egui_ctx.request_repaint()),
             tab_id_counter: 0,
@@ -616,6 +620,7 @@ impl MicroParquetApp {
             packs: PacksState::default(),
             mom: MomState::default(),
             movers: MoversState::default(),
+            split: Default::default(),
             dq: DqState::default(),
             #[cfg(feature = "banking")]
             mud: MudState::default(),

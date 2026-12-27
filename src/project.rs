@@ -12,7 +12,7 @@
 use crate::chart::ChartSpec;
 use crate::file_format::Formats;
 use crate::models::*;
-use crate::tool_runs::{RunEnv, RunTab, StackFileRun, ToolRun};
+use crate::tool_runs::{RunEnv, RunTab, ToolRun};
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -68,7 +68,7 @@ pub struct FileRecipe {
 pub struct RunRecipe {
     /// The tool run; its source names are project tab keys.
     pub run: ToolRun,
-    /// A stack's files (in the order of `run`'s files), with their column names.
+    /// The files of a stack or a split (in the order of `run`'s files), with their column names.
     pub stack_files: Vec<SourceFile>,
 }
 
@@ -604,13 +604,11 @@ fn recipe_of(t: &TabSnapshot, key_of_id: &dyn Fn(u64) -> Option<String>, env: &P
             // a tool's result: its run, with the sources named by key; the tab's own steps are kept apart
             let run = ToolRun::from_source(source, &[], env).map_err(|e| format!("{:#}", e))?;
             let mut stack_files = Vec::new();
-            if let ToolRun::Stack(s) = &run {
-                for f in &s.files {
-                    if let Some(why) = temp_file_reason(&f.path, &paths.temp_dir) {
-                        return Err(why);
-                    }
-                    stack_files.push(describe_file(&f.path, f.is_parquet, &f.config, project_dir, cache, progress).map_err(|e| format!("{:#}", e))?);
+            for f in run.files() {
+                if let Some(why) = temp_file_reason(&f.path, &paths.temp_dir) {
+                    return Err(why);
                 }
+                stack_files.push(describe_file(&f.path, f.is_parquet, &f.config, project_dir, cache, progress).map_err(|e| format!("{:#}", e))?);
             }
             Ok(Recipe::Run(RunRecipe { run, stack_files }))
         }
@@ -687,10 +685,7 @@ pub fn read_check(path: &Path, name: &str, columns: &[String], is_parquet: bool,
 pub fn file_uses(tab: &ProjectTab) -> Vec<(&SourceFile, bool, &IngestionConfig)> {
     match &tab.recipe {
         Recipe::File(f) => vec![(&f.source, f.is_parquet, &f.config)],
-        Recipe::Run(r) => match &r.run {
-            ToolRun::Stack(s) => r.stack_files.iter().zip(&s.files).map(|(sf, f)| (sf, f.is_parquet, &f.config)).collect(),
-            _ => Vec::new(),
-        },
+        Recipe::Run(r) => r.stack_files.iter().zip(r.run.files()).map(|(sf, f)| (sf, f.is_parquet, &f.config)).collect(),
         Recipe::Chart(_) => Vec::new(),
     }
 }
@@ -860,16 +855,11 @@ impl Opener {
             }
             Recipe::Run(r) => {
                 let mut run = r.run.clone();
-                if let ToolRun::Stack(s) = &mut run {
-                    let mut files: Vec<StackFileRun> = Vec::new();
-                    for (i, f) in s.files.iter().enumerate() {
-                        let Some(sf) = r.stack_files.get(i) else {
-                            return Err("the stack's files are not all in the project".to_string());
-                        };
-                        let path = self.check_file(sf, f.is_parquet, &f.config)?;
-                        files.push(StackFileRun { path, is_parquet: f.is_parquet, config: f.config.clone() });
-                    }
-                    s.files = files;
+                for (i, f) in run.files_mut().iter_mut().enumerate() {
+                    let Some(sf) = r.stack_files.get(i) else {
+                        return Err("the files it reads are not all in the project".to_string());
+                    };
+                    f.path = self.check_file(sf, f.is_parquet, &f.config)?;
                 }
                 let mut sources = run.to_sources(&self.env).map_err(|e| format!("{:#}", e))?;
                 if sources.is_empty() {

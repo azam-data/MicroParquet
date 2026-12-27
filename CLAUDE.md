@@ -9,6 +9,7 @@ Desktop Parquet/CSV viewer, converter and editor (Rust, eframe/egui 0.29, Polars
 - `src/macros.rs`: saved recipes and Python code generation
 - `src/main.rs`: egui UI (large, so grep it; don't read it whole)
 - `src/exporters.rs`, `src/batch.rs`: exports and batch conversion
+- `vendor/polars-io`: Polars 0.43.1 with one line corrected (large Parquet files); why, and when to delete it: `vendor/README.md`
 - `portable_data/`: user presets and rule files, next to the executable
 - `docs/`: specs for each phase (for example `docs/phase1-spec.md`)
 
@@ -19,7 +20,7 @@ Desktop Parquet/CSV viewer, converter and editor (Rust, eframe/egui 0.29, Polars
 
 ## Rules
 - Don't upgrade or add dependencies unless the task says so.
-- Saved files keep opening (owner decision, 23 Dec 2026; `docs/file-format.md`): a project or recipe file of the first release, or any later one, opens in every newer version with nothing lost. The format number is `file_format::CURRENT` (now 27), shared by projects, recipe files, blueprints, saved charts, runs and packs.
+- Saved files keep opening (owner decision, 23 Dec 2026; `docs/file-format.md`): a project or recipe file of the first release, or any later one, opens in every newer version with nothing lost. The format number is `file_format::CURRENT` (now 28), shared by projects, recipe files, blueprints, saved charts, runs and packs.
   - Before the first release (`FIRST_RELEASE` is `None`): a format change raises `CURRENT` and writes the sample files again. Older files are refused with the plain message.
   - After it: a format change raises `CURRENT`, adds one `Upgrade` (the build stops without it) and adds a new sample folder. Never change `FIRST_RELEASE`, or a released format's samples in `tests/fixtures/file_format/`, again.
   - Never add an alias or `#[serde(default)]` just so an older file opens: the upgrade step does that, and fails loudly when it can't. A file from a newer version is always refused ("Update the app").

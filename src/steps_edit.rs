@@ -164,6 +164,7 @@ pub fn source_files(source: &TabSource) -> Vec<&Path> {
         #[cfg(feature = "banking")]
         TabSource::IrrbbLadder { inputs, .. } | TabSource::Irrbb { inputs, .. } => inputs.iter().flat_map(|i| source_files(&i.source)).collect(),
         TabSource::DqScorecard { source, .. } | TabSource::TopMovers { source, .. } => source_files(source),
+        TabSource::SplitTable { base, .. } => source_files(base),
         #[cfg(feature = "banking")]
         TabSource::RepricingGap { source, .. } | TabSource::Cl1Summary { source, .. } | TabSource::Liquidity { source, .. } | TabSource::EclSummary { source, .. } | TabSource::MudarabaPool { source, .. } => source_files(source),
         TabSource::Unavailable { .. } | TabSource::Calendar { .. } => Vec::new(),

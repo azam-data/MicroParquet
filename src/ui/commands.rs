@@ -13,6 +13,7 @@ pub fn command_icon(id: CommandId) -> &'static str {
         CommandId::DirectConvert => ph::LIGHTNING,
         CommandId::Batch => ph::ARROWS_CLOCKWISE,
         CommandId::Stack => ph::STACK,
+        CommandId::SplitTables => ph::TREE_STRUCTURE,
         CommandId::SaveMacro => ph::FLOPPY_DISK,
         CommandId::LoadMacro | CommandId::LoadMacroNewTab => ph::PLAY,
         CommandId::PythonExport => ph::FILE_PY,
@@ -395,6 +396,7 @@ impl MicroParquetApp {
                 self.active_tool = ActiveToolModal::CleanLineBreaks;
             }
             CommandId::JoinTabs => self.open_join(),
+            CommandId::SplitTables => self.open_split_tables(),
             CommandId::ColumnsTypes => self.open_schema_modal_for_active_tab(),
             CommandId::TextToNumber => self.text_to_number_selected(),
             CommandId::Round => self.open_round_menu(),

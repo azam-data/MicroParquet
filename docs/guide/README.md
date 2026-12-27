@@ -46,6 +46,7 @@ Amounts are in BDT (shown in Crore, 1 Cr = 10,000,000, when you choose that scal
 - [Saved tool runs](saved-tool-runs.md): keep the inputs of a result tab in a file and re-run the tool with other inputs.
 - [Projects (.mpproj)](projects.md): File ▸ Save project: the tabs, steps, pivots and charts of a session, reopened on this month's files through the Sources dialog.
 - [Sources and next month](sources-and-next-month.md): list every outside file a project reads, type next month's places, update everything and check the totals.
+- [Split into master tables](split-into-masters.md): branch, GL, customer and product names in small linked tables, built again from each month's file.
 - [Step editor and step language](step-editor.md): every step and page change as one line of text, with suggestions, check and replay.
 - [Python editor, Python charts and Python packages](python-editor.md): scripts as steps and charts, asking before a project runs Python, adding libraries offline.
 - [Assistant (offline help)](assistant.md): a side panel in every view that answers from this guide book, names its sections and never calculates; an optional local model.
