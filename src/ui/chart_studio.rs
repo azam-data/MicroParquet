@@ -126,10 +126,8 @@ impl MicroParquetApp {
     // ----------------------------------------------------------------------------- the gallery
 
     pub(crate) fn open_chart_gallery(&mut self) {
-        self.chart_gallery = ChartGalleryState::default();
-        self.active_tool = ActiveToolModal::ChartGallery;
-        // v6 V1: only the Visuals page's "More charts…" sends the card to a visual (it sets this after opening)
-        self.shell6.visuals_page.gallery_for = None;
+        // v6 V1: only the Visuals page's "More charts…" sends the card to a visual (it sets `gallery_for` after opening)
+        self.open_gallery(crate::ui::v6::gallery::GalleryTab::Charts);
     }
 
     /// Takes a card: the form, laid out as the card says, on the columns the tab has; the studio shows it.

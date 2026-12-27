@@ -618,7 +618,8 @@ impl MicroParquetApp {
         self.shell6.report = draft.project.report_design.clone().unwrap_or_default();
         self.shell6.slides = draft.project.slides.clone();
         self.shell6.report_selected = None;
-        if let Some(first) = self.project.extended_charts.first().cloned() {
+        self.shell6.visuals_page.design = None;
+        if let Some(first) = self.project.extended_charts.iter().find(|c| !micro_parquet::charts::extended::is_design(&c.kind)).cloned() {
             self.shell6.charts_abc.load_saved_chart(&first);
         }
         self.project.report_ids.clear();

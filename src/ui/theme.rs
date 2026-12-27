@@ -1844,6 +1844,7 @@ pub use crate::ui::theme_measures::*;
 pub use crate::ui::theme_pdf::*;
 pub use crate::ui::theme_pivots::*;
 /// v6 V1: the Visuals page sizes (`VIS_*`).
+pub use crate::ui::theme_gallery::*;
 pub use crate::ui::theme_visuals::*;
 /// v6 V3: the KPIs page sizes (`KPIS_*`).
 pub use crate::ui::theme_kpis::*;

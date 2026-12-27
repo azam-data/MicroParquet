@@ -151,7 +151,7 @@ pub fn shell_top_bar_commands() -> Vec<CommandId> {
 /// v6 M1: the set-up commands the Model page reaches: New Connection and the link cards (Links), Open key check…, Calendar set-up…,
 /// the as-of box and the six set-up steps (each opens its step), Step-by-step set-up….
 /// v6 V1: the commands the Visuals page's toolbar and inspector reach (its Export menu and "More charts…", the gallery).
-pub const VISUALS_PAGE_COMMANDS: [CommandId; 5] = [CommandId::ExportChartHtml, CommandId::ExportChartXlsx, CommandId::ExportTabPptx, CommandId::ChartBook, CommandId::ChartNew];
+pub const VISUALS_PAGE_COMMANDS: [CommandId; 6] = [CommandId::ExportChartHtml, CommandId::ExportChartXlsx, CommandId::ExportTabPptx, CommandId::ChartBook, CommandId::ChartNew, CommandId::DesignGallery];
 pub const MODEL_PAGE_COMMANDS: [CommandId; 6] = [CommandId::ModelSetup, CommandId::ModelLinks, CommandId::ModelKeyCheck, CommandId::ModelCalendar, CommandId::ModelAsOf, CommandId::ModelMeasures];
 
 /// The nine rail pages as commands, in rail order (v6 S4: the search can take you to every page).

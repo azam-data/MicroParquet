@@ -95,6 +95,8 @@ pub struct Dialog<'a> {
     chip: Option<String>,
     /// The prototype's large window: a fixed share of the screen, so its buttons never jump.
     large: bool,
+    /// The height of `show_prototype`'s header, where it is not the prototype's own.
+    header_h: f32,
 }
 
 /// A title without the icon the old windows wrote before it (the prototype's titles have none).
@@ -104,7 +106,7 @@ pub fn plain_title(title: &str) -> &str {
 
 /// The modal window every dialog uses.
 pub fn modal<'a>(title: &str) -> Dialog<'a> {
-    Dialog { title: title.to_string(), width: DIALOG_DEFAULT_W, collapsible: false, resizable: None, open: None, min_width: 0.0, fill_height: false, subtitle: None, title_pt: DIALOG_TITLE_PT, beside: None, chip: None, large: false }
+    Dialog { title: title.to_string(), width: DIALOG_DEFAULT_W, collapsible: false, resizable: None, open: None, min_width: 0.0, fill_height: false, subtitle: None, title_pt: DIALOG_TITLE_PT, beside: None, chip: None, large: false, header_h: PROTO_HEADER_H }
 }
 
 /// Tells the dialog log (what the layout tests read) that a prototype dialog was drawn in `window`.
@@ -141,6 +143,11 @@ impl<'a> Dialog<'a> {
     /// The narrowest the dialog can be made (never more than the area allows).
     pub fn min_width(mut self, w: f32) -> Self {
         self.min_width = w;
+        self
+    }
+    /// A taller header in `show_prototype`, for a window that has tabs beside its title.
+    pub fn header_height(mut self, h: f32) -> Self {
+        self.header_h = h;
         self
     }
     /// v6 RS: a line under the title (the prototype's `text-[11px] pv-text-m` subtitle).
@@ -332,6 +339,7 @@ impl<'a> Dialog<'a> {
         let bounds = dialog_bounds(dialog_area(ctx));
         let size = egui::vec2(size.x.min(bounds.width()), size.y.min(bounds.height()));
         let title = self.title.clone();
+        let header_h = self.header_h;
         let mut closed = false;
         let frame = egui::Frame::window(&ctx.global_style())
             .inner_margin(egui::epaint::MarginF32::ZERO)
@@ -351,7 +359,7 @@ impl<'a> Dialog<'a> {
                 let size = inner;
                 ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
                 let (rect, _) = ui
-                    .allocate_exact_size(egui::vec2(size.x, PROTO_HEADER_H), egui::Sense::hover());
+                    .allocate_exact_size(egui::vec2(size.x, header_h), egui::Sense::hover());
                 ui.painter().text(
                     egui::pos2(rect.left() + PROTO_HEADER_PAD_X, rect.center().y),
                     egui::Align2::LEFT_CENTER,
@@ -387,7 +395,7 @@ impl<'a> Dialog<'a> {
                     rect.bottom(),
                     egui::Stroke::new(1.0_f32, colours.1),
                 );
-                add(ui, egui::vec2(size.x, size.y - PROTO_HEADER_H))
+                add(ui, egui::vec2(size.x, size.y - header_h))
             });
         let window = out.as_ref().map(|o| o.response.rect);
         if closed {

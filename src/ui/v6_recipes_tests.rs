@@ -7,6 +7,7 @@ use crate::app::ActiveToolModal;
 use crate::ui::charts_abc::{ChartsAbcAction, ExtendedChartKind};
 use crate::ui::render_tests_p4::Rig;
 use crate::ui::v6::chart_recipes::words;
+use crate::ui::v6::gallery::{words as gal, GalleryTab};
 use micro_parquet::recipes::library;
 use micro_parquet::shell6::Panel6;
 use polars::prelude::*;
@@ -37,18 +38,18 @@ fn open(name: &str, dark: bool) -> Rig {
     let dir = std::env::temp_dir().join(format!("pivotry-ui-recipes-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     r.app.shell6.chart_recipes.folder = Some(dir);
-    r.app.active_tool = ActiveToolModal::ChartRecipes;
-    pump(&mut r, "the list", &|r| r.app.shell6.chart_recipes.rects.controls.len() > library::bundled().len());
+    r.app.open_gallery(GalleryTab::Recipes);
+    pump(&mut r, "the list", &|r| r.app.shell6.gallery.rects.len() > library::bundled().len());
     r
 }
 
 fn click(r: &mut Rig, name: &str) {
-    let find = |r: &Rig| r.app.shell6.chart_recipes.rects.controls.iter().chain(&r.app.shell6.chart_recipes.rects.buttons).find(|(n, _)| n == name).map(|x| x.1);
-    if name == words::USE {
+    let find = |r: &Rig| r.app.shell6.gallery.rects.iter().find(|(n, _)| n == name).map(|x| x.1);
+    if name == gal::USE_RECIPE {
         let at = find(r).expect("the main button").center();
         r.click(at);
     } else {
-        r.click_in(words::TITLE, name, &find);
+        r.click_in(gal::TITLE, name, &find);
     }
     r.draw(2);
 }
@@ -68,12 +69,12 @@ fn drawn(r: &mut Rig) {
 fn a_recipe_of_the_app_goes_from_the_list_to_a_chart_and_the_dashboard() {
     let mut r = open("recipes_list", false);
     for e in library::bundled() {
-        assert!(r.app.shell6.chart_recipes.rects.controls.iter().any(|(n, _)| *n == e.info.name), "{} is not listed", e.info.name);
+        assert!(r.app.shell6.gallery.rects.iter().any(|(n, _)| *n == e.info.name), "{} is not listed", e.info.name);
     }
     click(&mut r, "Violin plot");
-    assert!(r.window_texts(words::TITLE).iter().any(|t| t.contains("How the values of each group are spread")), "its own details");
+    assert!(r.window_texts(gal::TITLE).iter().any(|t| t.contains("How the values of each group are spread")), "its own details");
     click(&mut r, "Sankey flow");
-    click(&mut r, words::USE);
+    click(&mut r, gal::USE_RECIPE);
     assert_eq!(r.app.active_tool, ActiveToolModal::None);
     assert_eq!(r.app.shell6.charts_abc.selected, ExtendedChartKind::Recipe);
     drawn(&mut r);
@@ -96,7 +97,7 @@ fn a_pasted_recipe_is_kept_and_one_that_needs_the_internet_is_refused() {
     let bad = r#"{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"dataset"},"mark":{"type":"image","url":"https://example.com/a.png"},"encoding":{"x":{"field":"a"}}}"#;
     s.bring_in(micro_parquet::recipes::read(bad, "Pasted recipe"));
     r.draw(2);
-    assert!(r.window_texts(words::TITLE).iter().any(|t| t.contains("picture")), "{:?}", r.window_texts(words::TITLE));
+    assert!(r.window_texts(gal::TITLE).iter().any(|t| t.contains("picture")), "{:?}", r.window_texts(gal::TITLE));
     assert!(library::own(&dir).is_empty(), "a refused recipe is not kept");
     let good = r#"{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","title":"My bars","data":{"name":"dataset"},"mark":"bar","encoding":{"x":{"field":"Place","type":"nominal"},"y":{"field":"Money","type":"quantitative"}}}"#;
     r.app.shell6.chart_recipes.bring_in(micro_parquet::recipes::read(good, "Pasted recipe"));
@@ -121,7 +122,7 @@ fn recipes_write_the_pictures() {
         click(&mut r, "Violin plot");
         shot(&mut r, py, &out.join(format!("list-{mode}.png")), dark);
         click(&mut r, "Sankey flow");
-        click(&mut r, words::USE);
+        click(&mut r, gal::USE_RECIPE);
         drawn(&mut r);
         shot(&mut r, py, &out.join(format!("sankey-{mode}.png")), dark);
     }

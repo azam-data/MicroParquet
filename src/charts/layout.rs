@@ -157,6 +157,8 @@ pub enum MarkKind {
     Cell,
     Slice,
     Box,
+    /// A piece of a shape that is no box: the pointer reads it, and no frame is drawn round it.
+    Region,
 }
 
 /// The shape of a donut slice, for hit-testing by angle.
@@ -2656,7 +2658,7 @@ pub fn hit_test(l: &ChartLayout, pos: Pos2) -> Option<Hover> {
         }
     }
     if let Some((_, m)) = best {
-        return Some(Hover { tip: m.tip.clone(), rect: Some(m.rect), cross: None });
+        return Some(Hover { tip: m.tip.clone(), rect: (m.kind != MarkKind::Region).then_some(m.rect), cross: None });
     }
     // a line chart: the crosshair of the nearest category, inside its plot
     let mut near: Option<(f32, &Crosshair)> = None;

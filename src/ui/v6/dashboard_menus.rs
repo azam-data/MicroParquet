@@ -14,6 +14,8 @@ use micro_parquet::model::ModelFieldRef;
 /// The wording of the menus and dialogs, in one place (the prototype's words).
 pub mod words {
     pub const TEMPLATES_TITLE: &str = "Templates & theme";
+    pub const READY_PAGES: &str = "Ready-made pages\u{2026}";
+    pub const READY_CHARTS: &str = "Ready-made charts\u{2026}";
     pub const PBI_THEME: &str = "Import Power BI theme (.json)\u{2026}";
     pub const HOUSE: &str = "House colours\u{2026}";
     pub const DESIGN_IMPORT: &str = "Page from a design picture\u{2026}";
@@ -214,7 +216,10 @@ impl MicroParquetApp {
         let anchor = self.dashboard_ui.v6.anchor;
         match menu {
             Menu::Templates => {
-                let mut lines: Vec<Line> = Starter::ALL.iter().map(|s| line(s.label())).collect();
+                let count = |n: usize| n.to_string();
+                let mut lines = vec![Line { hint: count(micro_parquet::designs::pages().len()), ..line(words::READY_PAGES) }, Line { hint: count(micro_parquet::designs::all().len()), ..line(words::READY_CHARTS) }, sep()];
+                let first = lines.len();
+                lines.extend(Starter::ALL.iter().map(|s| line(s.label())));
                 lines.push(sep());
                 lines.push(line(words::PBI_THEME));
                 lines.push(line(words::HOUSE));
@@ -228,9 +233,11 @@ impl MicroParquetApp {
                     lines.push(line(words::DESIGN_NONE));
                 }
                 if let Some(i) = self.dash_pop(ctx, "Templates", anchor, theme::DASH_MENU_W_TEMPLATES, Some(words::TEMPLATES_TITLE), &lines, m) {
-                    let n = Starter::ALL.len();
+                    let n = first + Starter::ALL.len();
                     acts.push(match i {
-                        i if i < n => Act::Starter(Starter::ALL[i]),
+                        0 => Act::Gallery(super::gallery::GalleryTab::Pages),
+                        i if i < first => Act::Gallery(super::gallery::GalleryTab::Designs),
+                        i if i < n => Act::Starter(Starter::ALL[i - first]),
                         i if i == n + 1 => Act::PowerBiTheme,
                         i if i == n + 2 => Act::HouseColours,
                         i if i == n + 4 => Act::ImportDesign,

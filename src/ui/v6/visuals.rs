@@ -218,6 +218,23 @@ impl MicroParquetApp {
         let spec = active.as_ref().and_then(|e| self.visual_spec(e.id));
 
         let bar = egui::Rect::from_min_size(full.min, egui::vec2(full.width(), theme::VIS_TOOLBAR_H));
+        // a design in place of a visual; with no visual to show, the first design
+        if entries.is_empty() && self.design_shown().is_none() && !self.shell6.charts_abc.open {
+            self.shell6.visuals_page.design = self.design_entries().first().map(|d| d.0.clone());
+        }
+        if self.design_shown().is_some() && !self.shell6.charts_abc.open {
+            let side_w = if read_only { 0.0 } else { theme::DG_SIDE_W.min(full.width() * 0.5) };
+            let main = egui::Rect::from_min_max(egui::pos2(full.left(), bar.bottom()), egui::pos2(full.right() - side_w, full.bottom() - theme::PIV_TABS_H));
+            let side = (side_w > 0.0).then(|| egui::Rect::from_min_max(egui::pos2(main.right(), main.top()), full.max));
+            self.design_page(ui, bar, main, side, &m, &mut rects);
+            let tabs_bar = egui::Rect::from_min_max(egui::pos2(main.left(), main.bottom()), egui::pos2(main.right(), full.bottom()));
+            self.visual_tab_bar(ui, tabs_bar, &m, &entries, read_only, &mut acts, &mut rects);
+            self.ws.hint_rects = rects;
+            for a in acts {
+                self.apply_visual_act(ui.ctx(), None, a);
+            }
+            return;
+        }
         self.visual_toolbar(ui, bar, &m, spec.as_ref(), read_only, &mut acts, &mut rects);
 
         let body = egui::Rect::from_min_max(egui::pos2(full.left(), bar.bottom()), full.max);
@@ -576,7 +593,7 @@ impl MicroParquetApp {
         let mut x = bar.left() + theme::PIV_TABS_PAD_X;
         let many = entries.len() > 1;
         for e in entries {
-            let on = e.tab_idx == self.active_tab;
+            let on = e.tab_idx == self.active_tab && self.shell6.visuals_page.design.is_none();
             let family = if on { theme::family_semibold() } else { theme::family_medium() };
             let ink = if on { c.accent } else { c.text2 };
             let renaming = self.renaming_tab(e.id);
@@ -626,6 +643,7 @@ impl MicroParquetApp {
                 acts.push(VisAct::SelectTab(e.tab_idx));
             }
         }
+        x = self.design_tabs(ui, bar, x, m, read_only, rects);
         let new_size = button_size(ui, words::NEW_VISUAL, true);
         let nr = egui::Rect::from_min_size(egui::pos2(x, cy - new_size.y * 0.5), new_size);
         let off = if read_only {
@@ -645,7 +663,7 @@ impl MicroParquetApp {
         rects.push((words::NEW_VISUAL.to_string(), nr));
         let resp = match off {
             Some(why) => resp.on_hover_text(why),
-            None => resp.on_hover_text("Chart the table that is open"),
+            None => resp.on_hover_text("Pick a design or a chart from the gallery"),
         };
         if resp.clicked() && off.is_none() {
             acts.push(VisAct::NewVisual);
@@ -660,6 +678,7 @@ impl MicroParquetApp {
                 if i < self.tabs.len() {
                     self.active_tab = i;
                     self.selected_column = None;
+                    self.shell6.visuals_page.design = None;
                 }
             }
             VisAct::CloseTab(i) => self.close_tab_by_user(i),
@@ -670,7 +689,10 @@ impl MicroParquetApp {
                 self.start_tab_rename(id);
             }
             VisAct::Reopen(id) => self.chart_tab_reopen(id),
-            VisAct::NewVisual => self.new_visual(),
+            VisAct::NewVisual => {
+                self.open_gallery(super::gallery::GalleryTab::Designs);
+                self.shell6.gallery.new_visual = true;
+            }
             VisAct::NewPythonChart => self.open_python_chart_editor(None),
             VisAct::EditPython => {
                 if active.is_some_and(|id| self.visual_spec(id).is_some_and(|s| s.python.is_some())) {
@@ -771,6 +793,15 @@ impl MicroParquetApp {
 
     /// "+ New Visual": a blank column chart of the open table, as a chart tab linked to that table.
     pub(crate) fn new_visual(&mut self) {
+        self.new_visual_with(|_| {});
+    }
+
+    /// The same, already the chart of a card of the gallery.
+    pub(crate) fn new_visual_of(&mut self, card: &micro_parquet::charts::gallery::Card) {
+        self.new_visual_with(|s| micro_parquet::charts::gallery::apply_card(s, card));
+    }
+
+    fn new_visual_with(&mut self, set: impl FnOnce(&mut ChartSpec)) {
         if self.shell6.mode.is_read_only() {
             self.status_message = words::READ_ONLY.to_string();
             return;
@@ -783,9 +814,11 @@ impl MicroParquetApp {
         // prototype's `dataLabels: true`); the ones with no room are left out and counted
         let mut spec = ChartSpec { by_value: true, ..Default::default() };
         spec.labels.mode = micro_parquet::charts::spec::LabelMode::All;
+        set(&mut spec);
         let title = format!("Visual {}", self.chart_tabs.len() + 1);
         match self.visual_create(idx, title.clone(), spec) {
             Ok(_) => {
+                self.shell6.visuals_page.design = None;
                 self.apply(crate::ui::change::Change::no_undo(micro_parquet::shell6::Panel6::Visuals, format!("New visual '{title}'")));
                 self.status_message = format!("Added '{title}': drag fields onto its axes on the right.");
             }

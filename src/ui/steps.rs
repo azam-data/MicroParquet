@@ -544,6 +544,7 @@ impl MicroParquetApp {
         cur.measures = Some((self.project.model.formula_measures.clone(), self.project.model.measure_meta.clone()));
         cur.model = Some(self.model_undo_state());
         cur.visuals = Some(self.visual_specs());
+        cur.extended = Some(self.project.extended_charts.clone());
         cur.slides = Some(self.shell6.slides.clone());
         match self.shell6.undo_stack.undo(cur) {
             Some((lbl, prev)) => {
@@ -567,6 +568,7 @@ impl MicroParquetApp {
         cur.measures = Some((self.project.model.formula_measures.clone(), self.project.model.measure_meta.clone()));
         cur.model = Some(self.model_undo_state());
         cur.visuals = Some(self.visual_specs());
+        cur.extended = Some(self.project.extended_charts.clone());
         cur.slides = Some(self.shell6.slides.clone());
         match self.shell6.undo_stack.redo(cur) {
             Some((lbl, next)) => {
@@ -602,6 +604,10 @@ impl MicroParquetApp {
         }
         if let Some(v) = snap.visuals.clone() {
             self.restore_visual_specs(v);
+        }
+        if let Some(x) = snap.extended.clone().filter(|x| *x != self.project.extended_charts) {
+            self.project.extended_charts = x;
+            self.project.dirty = true;
         }
         if let Some(b) = snap.slides.clone().filter(|b| *b != self.shell6.slides) {
             self.shell6.slides = b;

@@ -250,6 +250,8 @@ mod v6_t6_tests;
 #[cfg(test)]
 mod v6_wave_d_tests;
 #[cfg(test)]
+mod v6_designs_tests;
+#[cfg(test)]
 mod v6_recipes_tests;
 #[cfg(test)]
 mod v6_walk_tests;
@@ -342,6 +344,7 @@ pub mod theme_report;
 pub mod theme_slides;
 pub mod theme_sources;
 pub mod theme_steplog;
+pub mod theme_gallery;
 pub mod theme_visuals;
 
 use crate::ui::prelude::*;
@@ -358,6 +361,8 @@ impl MicroParquetApp {
     pub(crate) fn render_active_tool_modal(&mut self, ctx: &egui::Context) {
         // v6 D3: the Quick Analytics drawer is drawn here (app.rs may not grow)
         self.render_quick_analytics(ctx);
+        // a design at full size covers everything, and its Esc comes first
+        self.render_full_design(ctx);
         self.take_chart_builder_request();
         if self.active_tool == ActiveToolModal::None {
             return;
@@ -416,8 +421,7 @@ impl MicroParquetApp {
             ActiveToolModal::SplitDate => self.render_split_date_modal(ctx, cols),
             ActiveToolModal::DataTool => self.render_data_tool_modal(ctx),
             ActiveToolModal::Parameters => self.render_parameters_modal(ctx),
-            ActiveToolModal::ChartGallery => self.render_chart_gallery_modal(ctx, cols),
-            ActiveToolModal::ChartRecipes => self.render_chart_recipes_modal(ctx),
+            ActiveToolModal::ChartGallery => self.render_gallery_modal(ctx),
             ActiveToolModal::ChartBuilder => self.render_chart_builder(ctx, cols),
             ActiveToolModal::ChartSave => self.render_chart_save_modal(ctx, cols),
             ActiveToolModal::ChartOpen => self.render_chart_open_modal(ctx, cols),
