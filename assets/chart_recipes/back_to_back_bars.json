@@ -1,0 +1,459 @@
+{
+ "$schema": "https://vega.github.io/schema/vega/v5.json",
+ "usermeta": {
+  "information": {
+   "name": "Back-to-back bars",
+   "description": "Two amounts for each group, one to the left and one to the right, such as deposits and loans.",
+   "author": "Andrzej Leszkiewicz"
+  },
+  "license": "MIT, © 2024 Andrzej Leszkiewicz",
+  "source": "https://github.com/avatorl/Deneb-Vega-Templates/blob/main/deviation/back-to-back-bar-chart.deneb-template.json",
+  "deneb": {
+   "provider": "vega"
+  },
+  "dataset": [
+   {
+    "key": "__0__",
+    "name": "Group",
+    "description": "",
+    "type": "text",
+    "kind": "column"
+   },
+   {
+    "key": "__1__",
+    "name": "Left side",
+    "description": "",
+    "type": "numeric",
+    "kind": "column"
+   },
+   {
+    "key": "__2__",
+    "name": "Right side",
+    "description": "",
+    "type": "numeric",
+    "kind": "column"
+   }
+  ]
+ },
+ "config": {},
+ "description": "Deviation - Back-To-Back Bar Chart. For comparing two sets of values.",
+ "padding": 15,
+ "autosize": "fit",
+ "background": "white",
+ "signals": [
+  {
+   "name": "width",
+   "description": "Responsive. Based on container size.",
+   "value": 400,
+   "update": "containerSize()[0]-30"
+  },
+  {
+   "name": "height",
+   "description": "Responsive. Based on container size.",
+   "value": 400,
+   "update": "containerSize()[1]-30"
+  },
+  {
+   "name": "titleText",
+   "value": "Back-To-Back Bar Chart"
+  },
+  {
+   "name": "subTitleText",
+   "value": "For comparing two sets of values"
+  },
+  {
+   "name": "barColor1",
+   "init": "pbiColor(0)"
+  },
+  {
+   "name": "barColor2",
+   "init": "pbiColor(2)"
+  },
+  {
+   "name": "titleColor",
+   "value": "#333333"
+  },
+  {
+   "name": "labelColor",
+   "value": "#666666"
+  },
+  {
+   "name": "titleFontSize",
+   "value": 24
+  },
+  {
+   "name": "labelFontSize",
+   "value": 16
+  },
+  {
+   "name": "directionFontSize",
+   "value": 20
+  },
+  {
+   "name": "subtitleFontSize",
+   "value": 16
+  },
+  {
+   "name": "labelAreaWidth",
+   "description": "Width of the area for Axis Y labels, px",
+   "value": 100
+  },
+  {
+   "name": "labelOffset",
+   "value": 5
+  },
+  {
+   "name": "ScaleYPadding",
+   "description": "Padding between categories, band [0.0-1.0]",
+   "value": 0.2
+  },
+  {
+   "name": "barWidth",
+   "description": "Bar width, band [0.0-1.0]",
+   "value": 0.8
+  },
+  {
+   "name": "titleOffset",
+   "description": "Blank space between the subtitle and the chart, px",
+   "value": 20
+  },
+  {
+   "name": "subtitlePadding",
+   "description": "Blank space between the title and the subtitle, px",
+   "value": 10
+  },
+  {
+   "name": "axisStrokeWidth",
+   "description": "width of Axis domain line, px",
+   "value": 0.5
+  }
+ ],
+ "data": [
+  {
+   "name": "dataset"
+  }
+ ],
+ "scales": [
+  {
+   "name": "scaleXLeft",
+   "type": "linear",
+   "domain": {
+    "fields": [
+     {
+      "data": "dataset",
+      "field": "__1__"
+     },
+     {
+      "data": "dataset",
+      "field": "__2__"
+     }
+    ]
+   },
+   "range": [
+    {
+     "signal": "labelAreaWidth+(width-labelAreaWidth)/2"
+    },
+    {
+     "signal": "labelAreaWidth"
+    }
+   ],
+   "zero": true
+  },
+  {
+   "name": "scaleXRight",
+   "type": "linear",
+   "domain": {
+    "fields": [
+     {
+      "data": "dataset",
+      "field": "__1__"
+     },
+     {
+      "data": "dataset",
+      "field": "__2__"
+     }
+    ]
+   },
+   "range": [
+    {
+     "signal": "labelAreaWidth+(width-labelAreaWidth)/2"
+    },
+    {
+     "signal": "width"
+    }
+   ],
+   "zero": true
+  },
+  {
+   "name": "scaleY",
+   "type": "band",
+   "domain": {
+    "data": "dataset",
+    "field": "__0__"
+   },
+   "range": "height",
+   "padding": {
+    "signal": "ScaleYPadding"
+   }
+  },
+  {
+   "name": "scaleColor",
+   "type": "ordinal",
+   "domain": [
+    "Left",
+    "Right"
+   ],
+   "range": [
+    {
+     "signal": "barColor2"
+    },
+    {
+     "signal": "barColor1"
+    }
+   ]
+  }
+ ],
+ "title": {
+  "text": {
+   "signal": "titleText"
+  },
+  "anchor": "start",
+  "offset": {
+   "signal": "titleOffset"
+  },
+  "color": {
+   "signal": "titleColor"
+  },
+  "fontSize": {
+   "signal": "titleFontSize"
+  },
+  "subtitle": {
+   "signal": "subTitleText"
+  },
+  "subtitlePadding": {
+   "signal": "subtitlePadding"
+  },
+  "subtitleFontSize": {
+   "signal": "subtitleFontSize"
+  }
+ },
+ "axes": [
+  {
+   "orient": "left",
+   "scale": "scaleY",
+   "offset": {
+    "signal": "0"
+   },
+   "labels": false,
+   "ticks": false,
+   "encode": {
+    "domain": {
+     "update": {
+      "strokeWidth": {
+       "signal": "axisStrokeWidth"
+      },
+      "x": {
+       "signal": "labelAreaWidth+(width-labelAreaWidth)/2"
+      }
+     }
+    }
+   }
+  },
+  {
+   "orient": "top",
+   "scale": "scaleXLeft",
+   "domain": false,
+   "labels": false,
+   "ticks": false,
+   "title": "__1__",
+   "titleFontSize": {
+    "signal": "directionFontSize"
+   },
+   "titleColor": {
+    "scale": "scaleColor",
+    "signal": "'Left'"
+   },
+   "titleAlign": "right"
+  },
+  {
+   "orient": "top",
+   "scale": "scaleXRight",
+   "domain": false,
+   "labels": false,
+   "ticks": false,
+   "title": "__2__",
+   "titleFontSize": {
+    "signal": "directionFontSize"
+   },
+   "titleColor": {
+    "scale": "scaleColor",
+    "signal": "'Right'"
+   },
+   "titleAlign": "left"
+  }
+ ],
+ "marks": [
+  {
+   "name": "rect-data-bars-left",
+   "type": "rect",
+   "from": {
+    "data": "dataset"
+   },
+   "encode": {
+    "enter": {
+     "x": {
+      "scale": "scaleXLeft",
+      "signal": "0"
+     },
+     "x2": {
+      "scale": "scaleXLeft",
+      "field": "__1__"
+     },
+     "y": {
+      "scale": "scaleY",
+      "field": "__0__"
+     },
+     "height": {
+      "signal": "bandwidth('scaleY')*barWidth"
+     },
+     "fill": {
+      "scale": "scaleColor",
+      "signal": "'Left'"
+     }
+    }
+   }
+  },
+  {
+   "name": "rect-data-bars-right",
+   "type": "rect",
+   "from": {
+    "data": "dataset"
+   },
+   "encode": {
+    "enter": {
+     "x": {
+      "scale": "scaleXRight",
+      "signal": "0"
+     },
+     "x2": {
+      "scale": "scaleXRight",
+      "field": "__2__"
+     },
+     "y": {
+      "scale": "scaleY",
+      "field": "__0__"
+     },
+     "height": {
+      "signal": "bandwidth('scaleY')*barWidth"
+     },
+     "fill": {
+      "scale": "scaleColor",
+      "signal": "'Right'"
+     }
+    }
+   }
+  },
+  {
+   "name": "text-category-labels",
+   "type": "text",
+   "from": {
+    "data": "rect-data-bars-left"
+   },
+   "encode": {
+    "enter": {
+     "text": {
+      "field": "datum['__0__']"
+     },
+     "x": {
+      "signal": "0"
+     },
+     "y": {
+      "signal": "datum.y+datum.height/2"
+     },
+     "fontSize": {
+      "signal": "labelFontSize"
+     },
+     "baseline": {
+      "value": "middle"
+     },
+     "align": {
+      "signal": "datum.datum['__1__']<=0?'left':'right'"
+     },
+     "fill": {
+      "signal": "labelColor"
+     }
+    }
+   }
+  },
+  {
+   "name": "text-value-labels-left",
+   "type": "text",
+   "from": {
+    "data": "rect-data-bars-left"
+   },
+   "encode": {
+    "enter": {
+     "text": {
+      "signal": "format(datum.datum['__1__'], ',.2~f')"
+     },
+     "x": {
+      "signal": "datum.x"
+     },
+     "dx": {
+      "signal": "-labelOffset"
+     },
+     "y": {
+      "signal": "datum.y+datum.height/2"
+     },
+     "fontSize": {
+      "signal": "labelFontSize"
+     },
+     "baseline": {
+      "value": "middle"
+     },
+     "align": {
+      "signal": "'right'"
+     },
+     "fill": {
+      "signal": "barColor2"
+     }
+    }
+   }
+  },
+  {
+   "name": "text-value-labels-right",
+   "type": "text",
+   "from": {
+    "data": "rect-data-bars-right"
+   },
+   "encode": {
+    "enter": {
+     "text": {
+      "signal": "format(datum.datum['__2__'], ',.2~f')"
+     },
+     "x": {
+      "signal": "datum.x2"
+     },
+     "dx": {
+      "signal": "labelOffset"
+     },
+     "y": {
+      "signal": "datum.y+datum.height/2"
+     },
+     "fontSize": {
+      "signal": "labelFontSize"
+     },
+     "baseline": {
+      "value": "middle"
+     },
+     "align": {
+      "signal": "datum.datum['__1__']<=0?'right':'left'"
+     },
+     "fill": {
+      "signal": "barColor1"
+     }
+    }
+   }
+  }
+ ]
+}

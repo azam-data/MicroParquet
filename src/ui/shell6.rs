@@ -129,6 +129,7 @@ pub struct Shell6Ui {
     pub report_live_loading: bool,
     pub connector_status: Option<String>,
     pub charts_abc: crate::ui::charts_abc::ChartsAbcUi,
+    pub chart_recipes: crate::ui::v6::chart_recipes::ChartRecipesUi,
     /// R4: the date column a plain table's balances close on, picked by the user (by tab id); none = chosen from the column names.
     pub shelf_date_cols: std::collections::BTreeMap<u64, String>,
     /// Undo/redo across Measures, Visuals shelves, Report studio and Dashboard studio. Only `MicroParquetApp::apply` pushes to it.
@@ -201,6 +202,7 @@ impl Default for Shell6Ui {
             report_live_loading: false,
             connector_status: None,
             charts_abc: crate::ui::charts_abc::ChartsAbcUi::default(),
+            chart_recipes: Default::default(),
             shelf_date_cols: std::collections::BTreeMap::new(),
             undo_stack: micro_parquet::change::UndoStack::default(),
             proposed: Vec::new(),

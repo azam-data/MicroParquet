@@ -1,0 +1,66 @@
+{
+ "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+ "usermeta": {
+  "information": {
+   "name": "Shares over time",
+   "description": "The share of each group in the total, date by date.",
+   "author": "Pivotry"
+  },
+  "deneb": {
+   "provider": "vegaLite"
+  },
+  "dataset": [
+   {
+    "key": "__0__",
+    "name": "Date",
+    "description": "",
+    "type": "dateTime",
+    "kind": "column"
+   },
+   {
+    "key": "__1__",
+    "name": "Group",
+    "description": "",
+    "type": "text",
+    "kind": "column"
+   },
+   {
+    "key": "__2__",
+    "name": "Amount",
+    "description": "",
+    "type": "numeric",
+    "kind": "column"
+   }
+  ],
+  "every_row": false
+ },
+ "data": {
+  "name": "dataset"
+ },
+ "width": 520,
+ "height": 300,
+ "mark": "area",
+ "encoding": {
+  "x": {
+   "field": "__0__",
+   "type": "temporal",
+   "axis": {
+    "title": null,
+    "grid": false
+   }
+  },
+  "y": {
+   "field": "__2__",
+   "type": "quantitative",
+   "stack": "normalize",
+   "axis": {
+    "title": null,
+    "format": "%"
+   }
+  },
+  "color": {
+   "field": "__1__",
+   "type": "nominal"
+  }
+ }
+}

@@ -61,6 +61,9 @@ Projects saved by any earlier test build are refused with a plain message. That 
 - [ ] Visuals ▸ More charts and maps, row "Rank, spread, share and flow": try each of the 11 on your own table. The numbers are the ones you know; pointing at a dot, bar or arrow shows them.
 - [ ] Fan Chart on a table with at least 6 month-ends: the black line is your own months, the range starts after the last one.
 - [ ] Flow Map with two columns of district or country names: the arrows go the right way, and names that are not on the map are listed below it.
+- [ ] Visuals ▸ + New Visual ▸ Charts from a recipe: pick Sankey flow, press Use this recipe, and pick your own From, To and Amount. Compare one total with a pivot.
+- [ ] Chart recipes ▸ Open a recipe file: open one Deneb template from the internet (a .json file). It draws, or says what is missing.
+- [ ] Send a recipe chart to the dashboard and the report, export the PDF and the PowerPoint file, then save and open the project again.
 - [ ] Add one to a dashboard, a report and the slides, then export PDF and PowerPoint. PowerPoint opens the file without a repair message.
 - [ ] Export Excel from Bump and from Fan Chart: a real Excel chart with the same numbers.
 

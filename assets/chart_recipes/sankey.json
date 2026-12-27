@@ -1,0 +1,472 @@
+{
+ "$schema": "https://vega.github.io/schema/vega/v5.json",
+ "usermeta": {
+  "information": {
+   "name": "Sankey flow",
+   "description": "Where an amount comes from and where it goes; the width of a band is its amount.",
+   "author": "Andrzej Leszkiewicz"
+  },
+  "license": "MIT, © 2024 Andrzej Leszkiewicz",
+  "source": "https://github.com/avatorl/Deneb-Vega-Templates/blob/main/flow/sankey.deneb-template.json",
+  "deneb": {
+   "provider": "vega"
+  },
+  "dataset": [
+   {
+    "key": "__0__",
+    "name": "From",
+    "description": "",
+    "type": "text",
+    "kind": "column"
+   },
+   {
+    "key": "__1__",
+    "name": "To",
+    "description": "",
+    "type": "text",
+    "kind": "column"
+   },
+   {
+    "key": "__2__",
+    "name": "Amount",
+    "description": "",
+    "type": "numeric",
+    "kind": "column"
+   }
+  ]
+ },
+ "config": {},
+ "description": "Flow - Sankey. To show flow of money, goods, people etc.",
+ "padding": 15,
+ "autosize": "fit",
+ "background": "white",
+ "signals": [
+  {
+   "name": "width",
+   "value": 400,
+   "update": "containerSize()[0]-30"
+  },
+  {
+   "name": "height",
+   "value": 400,
+   "update": "containerSize()[1]-30"
+  },
+  {
+   "name": "titleText",
+   "value": "Sankey"
+  },
+  {
+   "name": "subTitleText",
+   "value": "To show flow of money, goods, people etc."
+  },
+  {
+   "name": "titleOffset",
+   "description": "Blank space between the subtitle and the chart, px",
+   "value": 20
+  },
+  {
+   "name": "subtitlePadding",
+   "description": "Blank space between the title and the subtitle, px",
+   "value": 10
+  },
+  {
+   "name": "subtitleFontSize",
+   "value": 16
+  },
+  {
+   "name": "titleColor",
+   "value": "#333333"
+  },
+  {
+   "name": "color1",
+   "init": "pbiColor(2)"
+  },
+  {
+   "name": "color2",
+   "init": "pbiColor(0)"
+  },
+  {
+   "name": "color3",
+   "init": "pbiColor(0)"
+  },
+  {
+   "name": "labelColor",
+   "value": "#666666"
+  },
+  {
+   "name": "titleFontSize",
+   "value": 24
+  },
+  {
+   "name": "labelFontSize",
+   "value": 18
+  },
+  {
+   "name": "labelOffset",
+   "description": "label offfset to left/right, px",
+   "value": 10
+  },
+  {
+   "name": "strokeColor",
+   "value": "#FFFFFF"
+  },
+  {
+   "name": "bandPadding",
+   "description": "band inner padding",
+   "value": "0.9"
+  }
+ ],
+ "data": [
+  {
+   "name": "dataset"
+  },
+  {
+   "name": "data-nodes",
+   "source": "dataset",
+   "transform": [
+    {
+     "type": "fold",
+     "fields": [
+      "__0__",
+      "__1__"
+     ],
+     "as": [
+      "key",
+      "value"
+     ]
+    },
+    {
+     "type": "formula",
+     "expr": "datum.key == '__0__' ? datum['__0__']+'-'+datum['__1__'] : datum['__1__']+'-'+datum['__0__']",
+     "as": "link"
+    },
+    {
+     "type": "stack",
+     "groupby": [
+      "key"
+     ],
+     "sort": {
+      "field": "link",
+      "order": "descending"
+     },
+     "field": "__2__"
+    },
+    {
+     "type": "formula",
+     "expr": "(datum.y0+datum.y1)/2",
+     "as": "yc"
+    }
+   ]
+  },
+  {
+   "name": "category",
+   "source": "data-nodes",
+   "transform": [
+    {
+     "type": "aggregate",
+     "groupby": [
+      "key",
+      "value"
+     ],
+     "fields": [
+      "__2__"
+     ],
+     "ops": [
+      "sum"
+     ],
+     "as": [
+      "total"
+     ]
+    },
+    {
+     "type": "stack",
+     "groupby": [
+      "key"
+     ],
+     "sort": {
+      "field": "value",
+      "order": "descending"
+     },
+     "field": "total"
+    },
+    {
+     "type": "formula",
+     "expr": "(datum.y0+datum.y1)/2",
+     "as": "yc"
+    }
+   ]
+  },
+  {
+   "name": "Target_data-nodes",
+   "source": "data-nodes",
+   "transform": [
+    {
+     "type": "filter",
+     "expr": "datum.key == '__1__'"
+    }
+   ]
+  },
+  {
+   "name": "data-links",
+   "source": "data-nodes",
+   "transform": [
+    {
+     "type": "filter",
+     "expr": "datum.key == '__0__'"
+    },
+    {
+     "type": "lookup",
+     "from": "Target_data-nodes",
+     "key": "__row__",
+     "fields": [
+      "__row__"
+     ],
+     "as": [
+      "__1__"
+     ]
+    },
+    {
+     "type": "linkpath",
+     "orient": "horizontal",
+     "shape": "diagonal",
+     "sourceY": {
+      "expr": "scale('scaleY', datum.yc)"
+     },
+     "sourceX": {
+      "expr": "scale('scaleX', '__0__') + bandwidth('scaleX')"
+     },
+     "targetY": {
+      "expr": "scale('scaleY', datum['__1__'].yc)"
+     },
+     "targetX": {
+      "expr": "scale('scaleX', '__1__')"
+     }
+    },
+    {
+     "type": "formula",
+     "expr": "range('scaleY')[0]-scale('scaleY', datum['__2__'])",
+     "as": "strokeWidth"
+    }
+   ]
+  }
+ ],
+ "scales": [
+  {
+   "name": "scaleX",
+   "type": "band",
+   "range": "width",
+   "domain": [
+    "__0__",
+    "__1__"
+   ],
+   "paddingInner": {
+    "signal": "bandPadding"
+   }
+  },
+  {
+   "name": "scaleY",
+   "type": "linear",
+   "domain": {
+    "data": "data-nodes",
+    "field": "y1"
+   },
+   "range": "height"
+  },
+  {
+   "name": "scaleColor",
+   "type": "ordinal",
+   "domain": {
+    "data": "dataset",
+    "fields": [
+     "__0__",
+     "__1__"
+    ]
+   },
+   "range": [
+    {
+     "signal": "color1"
+    },
+    {
+     "signal": "'grey'"
+    },
+    {
+     "signal": "color3"
+    }
+   ]
+  },
+  {
+   "name": "scaleOpacity",
+   "type": "ordinal",
+   "domain": {
+    "data": "dataset",
+    "fields": [
+     "__0__",
+     "__1__"
+    ]
+   },
+   "range": [
+    {
+     "signal": "1"
+    },
+    {
+     "signal": "0.8"
+    },
+    {
+     "signal": "1"
+    }
+   ]
+  }
+ ],
+ "title": {
+  "text": {
+   "signal": "titleText"
+  },
+  "anchor": "start",
+  "offset": {
+   "signal": "titleOffset"
+  },
+  "color": {
+   "signal": "titleColor"
+  },
+  "fontSize": {
+   "signal": "titleFontSize"
+  },
+  "subtitle": {
+   "signal": "subTitleText"
+  },
+  "subtitlePadding": {
+   "signal": "subtitlePadding"
+  },
+  "subtitleFontSize": {
+   "signal": "subtitleFontSize"
+  }
+ },
+ "axes": [
+  {
+   "orient": "bottom",
+   "scale": "scaleX",
+   "domain": false,
+   "ticks": false,
+   "labelFontSize": {
+    "signal": "labelFontSize"
+   },
+   "labelColor": {
+    "signal": "labelColor"
+   }
+  }
+ ],
+ "marks": [
+  {
+   "name": "rect-nodes",
+   "type": "rect",
+   "from": {
+    "data": "data-nodes"
+   },
+   "encode": {
+    "update": {
+     "x": {
+      "scale": "scaleX",
+      "field": "key"
+     },
+     "y": {
+      "field": "y0",
+      "scale": "scaleY"
+     },
+     "y2": {
+      "field": "y1",
+      "scale": "scaleY"
+     },
+     "stroke": {
+      "signal": "strokeColor"
+     },
+     "fill": {
+      "scale": "scaleColor",
+      "field": "value"
+     },
+     "fillOpacity": {
+      "scale": "scaleOpacity",
+      "field": "value"
+     },
+     "width": {
+      "scale": "scaleX",
+      "band": 1
+     },
+     "tooltip": {
+      "signal": "datum['value']"
+     }
+    }
+   }
+  },
+  {
+   "type": "path",
+   "name": "path-links",
+   "from": {
+    "data": "data-links"
+   },
+   "clip": true,
+   "encode": {
+    "update": {
+     "stroke": {
+      "scale": "scaleColor",
+      "field": "__0__"
+     },
+     "strokeWidth": {
+      "field": "strokeWidth"
+     },
+     "path": {
+      "field": "path"
+     },
+     "strokeOpacity": {
+      "value": 0.35
+     },
+     "tooltip": {
+      "signal": "datum['link']+': '+datum['__2__']"
+     }
+    },
+    "hover": {
+     "strokeOpacity": {
+      "value": 1
+     }
+    }
+   }
+  },
+  {
+   "type": "text",
+   "from": {
+    "data": "category"
+   },
+   "interactive": false,
+   "encode": {
+    "update": {
+     "text": {
+      "field": "value"
+     },
+     "x": {
+      "scale": "scaleX",
+      "field": "key"
+     },
+     "dx": {
+      "signal": "datum.key=='__0__'?-labelOffset:bandwidth('scaleX')+labelOffset"
+     },
+     "y": {
+      "scale": "scaleY",
+      "field": "yc"
+     },
+     "fill": {
+      "scale": "scaleColor",
+      "field": "value"
+     },
+     "align": {
+      "signal": "datum.key=='__0__'?'right':'left'"
+     },
+     "baseline": {
+      "value": "middle"
+     },
+     "fontSize": {
+      "signal": "labelFontSize"
+     }
+    }
+   }
+  }
+ ]
+}

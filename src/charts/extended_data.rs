@@ -37,7 +37,7 @@ impl Part {
     }
 
     /// The number, or `None` for a rate whose balances add to zero or have both signs (as `summary::weighted_rate_exprs`).
-    pub(super) fn value(self, rate: bool) -> Option<f64> {
+    pub(crate) fn value(self, rate: bool) -> Option<f64> {
         if !rate {
             return Some(self.num);
         }
@@ -45,14 +45,14 @@ impl Part {
     }
 }
 
-pub(super) struct Group {
-    pub(super) keys: Vec<String>,
-    pub(super) parts: Vec<Part>,
+pub(crate) struct Group {
+    pub(crate) keys: Vec<String>,
+    pub(crate) parts: Vec<Part>,
 }
 
 /// The groups of `lf` by `keys` (text; a date as YYYY-MM-DD) with the parts of each value column. Rows with a blank key, or with a
 /// blank first value when `first_needed`, are left out and counted: `(groups, rows read, rows left out)`.
-pub(super) fn groups(lf: LazyFrame, c: &SavedExtendedChart, keys: &[&str], values: &[&str], first_needed: bool) -> Result<(Vec<Group>, usize, usize), String> {
+pub(crate) fn groups(lf: LazyFrame, c: &SavedExtendedChart, keys: &[&str], values: &[&str], first_needed: bool) -> Result<(Vec<Group>, usize, usize), String> {
     let schema = lf.clone().collect_schema().map_err(|e| format!("The columns of the table could not be read: {e}"))?;
     let number = |name: &str| {
         let v = col(name).cast(DataType::Float64);
@@ -145,13 +145,13 @@ pub(crate) struct Worked {
     pub notes: Vec<String>,
 }
 
-pub(super) fn left_out(notes: &mut Vec<String>, n: usize, what: &str) {
+pub(crate) fn left_out(notes: &mut Vec<String>, n: usize, what: &str) {
     if n > 0 {
         notes.push(format!("{} rows with a blank {what} left out", crate::models::format_with_commas(n as f64, 0)));
     }
 }
 
-pub(super) fn no_rate(notes: &mut Vec<String>, n: usize, what: &str) {
+pub(crate) fn no_rate(notes: &mut Vec<String>, n: usize, what: &str) {
     if n > 0 {
         notes.push(format!("{n} {what} left out: no average rate (their balances are zero, or of both signs)"));
     }

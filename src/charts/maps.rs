@@ -63,7 +63,7 @@ impl GeoFeature {
 }
 
 /// A ring cut into triangles by clipping its ears. A ring that crosses itself is filled as far as it can be.
-fn triangles(ring: &[(f64, f64)]) -> Vec<[usize; 3]> {
+pub(crate) fn triangles(ring: &[(f64, f64)]) -> Vec<[usize; 3]> {
     let cross = |a: (f64, f64), b: (f64, f64), c: (f64, f64)| (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
     let mut left: Vec<usize> = (0..ring.len()).collect();
     if ring.len() > 1 && ring.first() == ring.last() {

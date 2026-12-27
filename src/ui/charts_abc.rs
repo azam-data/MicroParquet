@@ -60,6 +60,8 @@ pub enum ExtendedChartKind {
     Marimekko,
     Arc,
     FlowMap,
+    /// A chart written as text in Vega or Vega-Lite (`recipes`).
+    Recipe,
 }
 
 impl ExtendedChartKind {
@@ -118,6 +120,7 @@ impl ExtendedChartKind {
             Self::Marimekko => "Marimekko",
             Self::Arc => "Arc",
             Self::FlowMap => "Flow Map",
+            Self::Recipe => micro_parquet::recipes::KIND,
         }
     }
 
@@ -147,6 +150,7 @@ impl ExtendedChartKind {
             Self::Marimekko => "Columns as wide as their share of the total, cut into parts.",
             Self::Arc => "A half circle of dots shared out between categories, like seats in a parliament.",
             Self::FlowMap => "Arrows between places on an offline map, as wide as the amount that moves.",
+            Self::Recipe => "A chart written as text in Vega or Vega-Lite (Deneb): pick one that comes with the app, or open your own.",
         }
     }
 
@@ -160,6 +164,7 @@ impl ExtendedChartKind {
             .chain(Self::WAVE_B)
             .chain(Self::WAVE_C)
             .chain(Self::WAVE_D)
+            .chain([Self::Recipe])
             .find(|k| k.label().eq_ignore_ascii_case(label))
     }
 }
@@ -172,6 +177,8 @@ pub enum ChartsAbcAction {
     /// v6 V1: the chart as a block of the report (the Visuals library that did this is gone).
     AddToReport(SavedExtendedChart),
     AddToSlides(SavedExtendedChart),
+    /// Opens the list of chart recipes.
+    PickRecipe,
 }
 
 #[derive(Debug, Default)]
@@ -198,6 +205,9 @@ pub struct ChartsAbcUi {
 
 /// A chart's name: its form and the column it shows.
 pub fn title_of(c: &SavedExtendedChart) -> String {
+    if let Some(r) = &c.recipe {
+        return r.name.clone();
+    }
     let what = if c.val_col.is_empty() { &c.cat_col } else { &c.val_col };
     if what.is_empty() { c.kind.clone() } else { format!("{} ({what})", c.kind) }
 }
@@ -205,7 +215,8 @@ pub fn title_of(c: &SavedExtendedChart) -> String {
 impl ChartsAbcUi {
     /// The chart as picked. The app fills in the tab and the columns the numbers were read from when it goes somewhere.
     pub fn to_saved_chart(&self, id: String) -> SavedExtendedChart {
-        let mut c = SavedExtendedChart { id, kind: self.selected.label().to_string(), tab: String::new(), ..self.picks.clone() };
+        let recipe = self.picks.recipe.clone().filter(|_| self.selected == ExtendedChartKind::Recipe);
+        let mut c = SavedExtendedChart { id, kind: self.selected.label().to_string(), tab: String::new(), recipe, ..self.picks.clone() };
         c.title = title_of(&c);
         c
     }
@@ -322,6 +333,84 @@ fn column_pickers(ui: &mut egui::Ui, state: &mut ChartsAbcUi, resolved: Option<&
     });
 }
 
+/// The row of the recipe in use, with the way to the list.
+fn recipe_row(ui: &mut egui::Ui, state: &mut ChartsAbcUi, action: &mut Option<ChartsAbcAction>) {
+    let pal = active_palette(ui.visuals().dark_mode);
+    ui.horizontal_wrapped(|ui| {
+        ui.label(theme::semibold("Recipes:").size(type_scale::CAPTION).color(theme::rgb(pal.text.secondary)));
+        if let Some(name) = state.picks.recipe.as_ref().map(|r| r.name.clone()) {
+            if chips::chip(ui, &name, state.selected == ExtendedChartKind::Recipe).clicked() {
+                state.selected = ExtendedChartKind::Recipe;
+            }
+        }
+        if theme::xs_button(ui, "Pick a recipe\u{2026}").clicked() {
+            *action = Some(ChartsAbcAction::PickRecipe);
+        }
+    });
+}
+
+/// The columns the recipe asks for, and how its rows are made.
+fn recipe_pickers(ui: &mut egui::Ui, state: &mut ChartsAbcUi, resolved: Option<&SavedExtendedChart>) {
+    use micro_parquet::recipes::{data::fits, RecipePick, Takes};
+    let pal = active_palette(ui.visuals().dark_mode);
+    let caption = |t: &str| egui::RichText::new(t).size(type_scale::CAPTION).color(theme::rgb(pal.text.secondary));
+    let columns = &state.columns;
+    let Some(r) = state.picks.recipe.as_mut() else { return };
+    let used = resolved.and_then(|c| c.recipe.as_ref());
+    let every_row = r.every_row;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(theme::semibold("Columns:").size(type_scale::CAPTION).color(theme::rgb(pal.text.secondary)));
+        for f in r.fields.clone() {
+            // what is in use: the pick, or what the app found for a blank one
+            let now = r.pick(&f.key).filter(|p| columns.iter().any(|(n, _)| *n == p.column)).cloned().or_else(|| used.and_then(|u| u.pick(&f.key)).cloned());
+            let kind = match f.takes {
+                Takes::Any => "",
+                Takes::Number => " (number)",
+                Takes::Date => " (date)",
+            };
+            let name = ui.label(caption(&format!("{}{kind}", f.label)));
+            if !f.about.is_empty() {
+                name.on_hover_text(&f.about);
+            }
+            let text = now.as_ref().map(|p| p.column.clone()).unwrap_or_else(|| if f.optional { "None" } else { "Pick a column" }.to_string());
+            let mut picked: Option<Option<RecipePick>> = None;
+            crate::ui::kit::controls::combo::from_id_salt(("recipe_field", &f.key)).width(theme::MORE_CHARTS_WELL_W).selected_text(text).show_ui(ui, |ui| {
+                if f.optional && ui.selectable_label(now.is_none(), "None").clicked() {
+                    picked = Some(None);
+                }
+                for (n, t) in columns.iter().filter(|(_, t)| fits(f.takes, t)) {
+                    if ui.selectable_label(now.as_ref().is_some_and(|p| p.column == *n), n).clicked() {
+                        picked = Some(Some(RecipePick { field: f.key.clone(), column: n.clone(), total: f.total && t.is_numeric() }));
+                    }
+                }
+            });
+            // a number is the total of its group, unless each of its values is meant
+            if let Some(p) = now.as_ref().filter(|p| !every_row && columns.iter().any(|(n, t)| *n == p.column && t.is_numeric())) {
+                let tip = "Total: the sum for each group (a rate is averaged, weighted by its balance).\nEach value: a mark for each different value.";
+                if chips::chip(ui, if p.total { "Total" } else { "Each value" }, false).on_hover_text(tip).clicked() {
+                    picked = Some(Some(RecipePick { total: !p.total, ..p.clone() }));
+                }
+            }
+            if let Some(p) = picked {
+                r.picks.retain(|x| x.field != f.key);
+                r.picks.extend(p);
+            }
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.label(theme::semibold("Rows:").size(type_scale::CAPTION).color(theme::rgb(pal.text.secondary)));
+        for (each, name, tip) in [(false, "One row for each group", "The totals are worked out by the app before the recipe draws them."), (true, "Every row of the table", "For a recipe that counts, averages or spreads the rows by itself. At most 10,000 rows.")] {
+            if chips::chip(ui, name, r.every_row == each).on_hover_text(tip).clicked() {
+                r.every_row = each;
+            }
+        }
+        let by: Vec<&str> = [r.author.as_str(), r.licence.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
+        if !by.is_empty() {
+            ui.label(caption(&format!("Recipe by {}", by.join(", "))));
+        }
+    });
+}
+
 /// Renders the interactive Wave A / B / C Extended Charts & Offline Maps studio panel.
 pub fn render_charts_abc_studio(
     ui: &mut egui::Ui,
@@ -412,6 +501,7 @@ pub fn render_charts_abc_studio(
                     }
                 }
             });
+            recipe_row(ui, state, &mut action);
             // Top N cut-off row (default: All categories; when set, tail is folded into "Other")
             let form = state.selected.label();
             if uses_top_n(form) {
@@ -440,7 +530,11 @@ pub fn render_charts_abc_studio(
             }
 
             let resolved = data.and_then(|d| d.as_ref().ok()).map(|d| d.chart.clone());
-            column_pickers(ui, state, resolved.as_ref());
+            if state.selected == ExtendedChartKind::Recipe {
+                recipe_pickers(ui, state, resolved.as_ref());
+            } else {
+                column_pickers(ui, state, resolved.as_ref());
+            }
 
             if state.selected == ExtendedChartKind::FlowMap {
                 ui.horizontal_wrapped(|ui| {
@@ -508,9 +602,9 @@ pub fn render_charts_abc_studio(
 
             // Live native chart canvas or honest empty state (never fake demo numbers)
             let preview_w = (ui.available_width() - 8.0).clamp(320.0, 860.0);
-            let preview_h = if ExtendedChartKind::WAVE_D.contains(&state.selected) { theme::MORE_CHARTS_TALL_H } else { theme::MORE_CHARTS_H };
+            let preview_h = if ExtendedChartKind::WAVE_D.contains(&state.selected) || state.selected == ExtendedChartKind::Recipe { theme::MORE_CHARTS_TALL_H } else { theme::MORE_CHARTS_H };
             let local_rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(preview_w, preview_h));
-            match build_extended_chart(state, data, local_rect, dark) {
+            match micro_parquet::recipes::draw::on_screen(ui.ctx(), || build_extended_chart(state, data, local_rect, dark)) {
                 Err(empty_msg) => {
                     tile::card_frame(dark)
                         .inner_margin(egui::epaint::MarginF32::same(spacing::LG))

@@ -1,0 +1,75 @@
+{
+ "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+ "usermeta": {
+  "information": {
+   "name": "Running share of the values",
+   "description": "For any amount, the share of the rows that are at or below it.",
+   "author": "Pivotry"
+  },
+  "deneb": {
+   "provider": "vegaLite"
+  },
+  "dataset": [
+   {
+    "key": "__0__",
+    "name": "Value",
+    "description": "",
+    "type": "numeric",
+    "kind": "column"
+   },
+   {
+    "key": "__1__",
+    "name": "Group",
+    "description": "",
+    "type": "text",
+    "kind": "column"
+   }
+  ],
+  "every_row": true
+ },
+ "data": {
+  "name": "dataset"
+ },
+ "width": 520,
+ "height": 300,
+ "transform": [
+  {
+   "sort": [
+    {
+     "field": "__0__"
+    }
+   ],
+   "window": [
+    {
+     "op": "cume_dist",
+     "as": "share"
+    }
+   ],
+   "groupby": [
+    "__1__"
+   ]
+  }
+ ],
+ "mark": {
+  "type": "line",
+  "interpolate": "step-after"
+ },
+ "encoding": {
+  "x": {
+   "field": "__0__",
+   "type": "quantitative"
+  },
+  "y": {
+   "field": "share",
+   "type": "quantitative",
+   "axis": {
+    "format": "%",
+    "title": "Share of the rows"
+   }
+  },
+  "color": {
+   "field": "__1__",
+   "type": "nominal"
+  }
+ }
+}
