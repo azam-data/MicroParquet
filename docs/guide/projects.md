@@ -19,6 +19,7 @@ Saves a working session: the tabs in their order, how each was built (file, step
 5. "Browse…" relinks one file; "Look in folder…" relinks every missing file by its file name. Relinking to a different file is the monthly workflow. The file's columns are checked against the saved names: an extra column is fine; a missing one refuses that file and lists the columns.
 6. Click "Open". The tabs rebuild on the worker ("Opening 4 of 9: Gap ladder"). A tab that fails opens as a placeholder showing the reason; the others open and your recipe is kept, so saving again does not lose it.
 7. Projects ▸ "Save project" (or the Save button) saves again. The window title reads "MicroParquet v1.8.0 — Month-end — Loans.csv" and a "•" marks unsaved changes. Closing, opening another project or "New project" with unsaved changes asks Save / Don't save / Cancel.
+8. **A viewer copy for a reader.** Projects ▸ "Save a viewer copy of the project…" saves a second file, "Month-end (viewer copy)", beside the project. Unsaved changes are saved first. The copy opens in Viewer mode: only Dashboard, KPIs, Report and Slides, read-only. It holds no data, so the reader also needs the data files, and can switch to Author mode. To send only the figures, export to PDF, PowerPoint or HTML. In Viewer mode the same entry is under Share ▾.
 
 ![The Sources dialog before a project opens](img/sources-dialog.png)
 ![The same, dark](img/sources-dialog-dark.png)

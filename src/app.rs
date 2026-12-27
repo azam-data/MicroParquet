@@ -885,6 +885,7 @@ impl MicroParquetApp {
         self.render_python_ask(ctx);
         self.render_python_help(ctx);
         self.render_nickname(ctx);
+        self.render_viewer_copy(ctx);
         self.render_row_details(ctx);
         self.render_messages(ctx);
         self.render_command_palette(ctx);

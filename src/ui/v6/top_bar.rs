@@ -1,6 +1,7 @@
 //! v6 S1: the top bar of the shell, which is also the window's title bar, drawn as the v6 prototype draws it (Pivotry-v6.html,
-//! header). Left: the logo and app name (a click goes Home), "/", the project's name box, the Saved / Unsaved dot, then (Author
-//! mode) Projects ▾, Save, Undo and Redo. Right: the round search (Ctrl+K), the Author / Viewer switch, the light / dark switch,
+//! header; the owner's 27 Dec changes: one button each for the mode and the theme, showing the one in use, and settings opens the
+//! Settings window). Left: the logo and app name (a click goes Home), "/", the project's name box, the Saved / Unsaved dot, then (Author
+//! mode) Projects ▾, Save, Undo and Redo. Right: the round search (Ctrl+K), the Author / Viewer button, the light / dark button,
 //! settings, and minimise, maximise and close (a Mac keeps its traffic lights on the left). The empty room between drags the
 //! window. Every item is placed at a measured spot, so nothing overlaps at any window width: the search narrows first, then
 //! the name box, then the app's name goes.
@@ -161,6 +162,20 @@ pub(crate) fn seg_with(ui: &mut egui::Ui, id: &str, rect: egui::Rect, items: &[(
     picked
 }
 
+/// The width of a button that shows one of `labels` at a time: the widest, so the bar stays still when it changes.
+fn one_width(ui: &egui::Ui, labels: &[&str]) -> f32 {
+    labels.iter().map(|l| seg_width(ui, &[*l])).fold(0.0, f32::max)
+}
+
+/// A button that shows the one in use (Author or Viewer, sun or moon), as high as the switch it took the place of. Returns
+/// whether it was clicked.
+fn one_button(ui: &mut egui::Ui, id: &str, rect: egui::Rect, label: &str, tip: &str, c: &super::ShellColours) -> bool {
+    let resp = ui.interact(rect, egui::Id::unique(id), egui::Sense::click()).on_hover_text(tip);
+    ui.painter().rect(rect, theme::SHELL_SEG_RADIUS, if resp.hovered() { c.hover } else { c.surface }, theme::line(c.border), egui::StrokeKind::Middle);
+    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, label, egui::FontId::new(theme::TEXT_SHELL_BTN, theme::family_medium()), c.text);
+    resp.clicked()
+}
+
 /// The prototype's logo: a rounded tile in the accent colour with a white "P".
 pub fn paint_shell_logo(p: &egui::Painter, r: egui::Rect, accent: egui::Color32) {
     // drawn on the prototype's 24-unit grid
@@ -266,18 +281,16 @@ impl MicroParquetApp {
                 let cy = full.top() + theme::SHELL_TOP_BAR_H * theme::HALF;
                 let author = !self.shell6.mode.is_read_only();
 
-                // right to left: the window buttons, settings, the theme switch, the Author / Viewer switch, then the search
+                // right to left: the window buttons, settings, the theme button, the Author / Viewer button, then the search
                 let mut right = if WINDOW_BUTTONS { self.window_buttons(ui, ctx, full, &mut rects) - gap } else { full.right() };
                 // (28 px in the prototype's 38 px bar; the owner's 30 px bar leaves it 2 px each side)
                 let gear = theme::SHELL_GEAR.min(theme::SHELL_TOP_BAR_H - 2.0 * theme::SHELL_SEG_PAD);
                 let gear_rect = egui::Rect::from_center_size(egui::pos2(right - gear * theme::HALF, cy), egui::Vec2::splat(gear));
                 right = gear_rect.left() - gap;
-                let theme_items = [(theme::ph::SUN, !self.dark_mode), (theme::ph::MOON, self.dark_mode)];
-                let theme_w = seg_width(ui, &theme_items.map(|(t, _)| t));
+                let theme_w = one_width(ui, &[theme::ph::SUN, theme::ph::MOON]);
                 let theme_rect = egui::Rect::from_min_max(egui::pos2(right - theme_w, cy - seg_height() * theme::HALF), egui::pos2(right, cy + seg_height() * theme::HALF));
                 right = theme_rect.left() - gap;
-                let mode_items = [(w::AUTHOR, self.shell6.mode == AppMode::Author), (w::VIEWER, self.shell6.mode == AppMode::Viewer)];
-                let mode_w = seg_width(ui, &mode_items.map(|(t, _)| t));
+                let mode_w = one_width(ui, &[w::AUTHOR, w::VIEWER]);
                 let mode_rect = egui::Rect::from_min_max(egui::pos2(right - mode_w, cy - seg_height() * theme::HALF), egui::pos2(right, cy + seg_height() * theme::HALF));
                 let search_right = mode_rect.left() - gap;
 
@@ -411,18 +424,18 @@ impl MicroParquetApp {
                 let r = self.shell_search_box(ui, search_rect, &c);
                 rects.push(("Search".to_string(), r));
 
-                if let Some(i) = seg(ui, "shell_mode", mode_rect, &mode_items, w::MODE_TIP, &c) {
-                    self.set_shell_mode(if i == 0 { AppMode::Author } else { AppMode::Viewer });
+                let (mode_text, mode_tip, other) = if author { (w::AUTHOR, w::AUTHOR_TIP, AppMode::Viewer) } else { (w::VIEWER, w::VIEWER_TIP, AppMode::Author) };
+                if one_button(ui, "shell_mode", mode_rect, mode_text, mode_tip, &c) {
+                    self.set_shell_mode(other);
                 }
                 rects.push(("Mode".to_string(), mode_rect));
-                if let Some(i) = seg(ui, "shell_theme", theme_rect, &theme_items, w::THEME_TIP, &c) {
-                    if (i == 1) != self.dark_mode {
-                        self.run_command(ctx, CommandId::ToggleTheme);
-                    }
+                let (theme_icon, theme_tip) = if self.dark_mode { (theme::ph::MOON, w::DARK_TIP) } else { (theme::ph::SUN, w::LIGHT_TIP) };
+                if one_button(ui, "shell_theme", theme_rect, theme_icon, theme_tip, &c) {
+                    self.run_command(ctx, CommandId::ToggleTheme);
                 }
                 rects.push(("Theme".to_string(), theme_rect));
 
-                // settings: a menu with the dialog, the zoom, help and about
+                // settings: the Settings window
                 let r = ui
                     .scope_builder(egui::UiBuilder::new().max_rect(gear_rect), |ui| {
                         let v = ui.visuals_mut();
@@ -434,10 +447,13 @@ impl MicroParquetApp {
                         ui.spacing_mut().button_padding = egui::Vec2::ZERO;
                         ui.spacing_mut().interact_size.y = 0.0;
                         let btn = egui::Button::new(egui::RichText::new(theme::ph::GEAR_SIX).size(theme::SHELL_GEAR_ICON).color(c.text2)).min_size(gear_rect.size()).corner_radius(theme::SHELL_GEAR_RADIUS);
-                        egui::containers::menu::MenuButton::from_button(btn).config(crate::ui::kit::overlays::menu_config()).ui(ui, |ui| self.shell_settings_menu(ui, ctx)).0.on_hover_text(w::SETTINGS_TIP)
+                        ui.add(btn).on_hover_text(w::SETTINGS_TIP)
                     })
                     .inner;
                 rects.push(("Settings".to_string(), r.rect));
+                if r.clicked() {
+                    self.run_command(ctx, CommandId::Settings);
+                }
             });
         rects
     }
@@ -585,27 +601,5 @@ impl MicroParquetApp {
                 self.command_menu_item(ui, ctx, *id);
             }
         }
-    }
-
-    /// The settings menu of the top bar.
-    fn shell_settings_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        ui.spacing_mut().interact_size.y = theme::MENU_ROW_H;
-        self.command_menu_item(ui, ctx, CommandId::Settings);
-        let zoom_title = format!("Zoom  {}", crate::ui::zoom::percent_text(self.ui_zoom));
-        crate::ui::kit::overlays::menu_button(ui, zoom_title, |ui| self.zoom_menu_contents(ui, ctx));
-        ui.separator();
-        if ui.button(format!("{}  Assistant (F1)", theme::ph::CHAT_CIRCLE_TEXT)).clicked() {
-            ui.close();
-            self.toggle_assistant();
-        }
-        if ui.button("Python packages\u{2026}").clicked() {
-            ui.close();
-            self.open_python_packages();
-        }
-        if ui.button(format!("{}  Design kit", theme::ph::PALETTE)).clicked() {
-            ui.close();
-            self.kit_gallery.open = true;
-        }
-        self.command_menu_item(ui, ctx, CommandId::About);
     }
 }

@@ -1,4 +1,4 @@
-//! v6 P4: the Python packages dialog (Settings ▸ Python packages…). The prototype has no such dialog, so it is built from the
+//! v6 P4: the Python packages dialog (Settings ▸ Tools & help ▸ Python packages). The prototype has no such dialog, so it is built from the
 //! About dialog's sizes: a list of what the Python pack holds, "Add from files…" (wheels or a folder of them, no internet),
 //! "Remove" for what was added, and a plain message for every refusal. Python is looked for (files only) when it is opened.
 
