@@ -1,5 +1,5 @@
 //! v6 S3: the Settings dialog, as the prototype draws it (Pivotry-v6.html, `openSettingsModal`): a header "Settings", a 190 px list
-//! on the left (Display, Units, Calendar, As-of date, House colours, Sort lists, Toolbar & panels, Edition, About) and the section
+//! on the left (Display, Units, Calendar, As-of date, House colours, Sort lists, Toolbar & panels, Edition, Tools & help, About) and the section
 //! on the right (560 px at most). Edits go through the step log (`log_settings_changes`, the one change path of F2).
 //! Wording is in `ui::v6::words::settings`, sizes in `theme` (`SET_*`, with the prototype's class in the comment).
 
@@ -137,6 +137,9 @@ impl MicroParquetApp {
                                             SettingsSection::Edition => {
                                                 settings_edition(ui, &c, &mut rects)
                                             }
+                                            SettingsSection::Tools => {
+                                                self.settings_tools(ui, &c, &mut rects)
+                                            }
                                             SettingsSection::About => self.settings_about(ui, &c, &mut rects),
                                         }
                                     });
@@ -174,6 +177,32 @@ impl MicroParquetApp {
                 if r.clicked() && self.dark_mode != dark {
                     self.dark_mode = dark;
                     theme::apply_ui_theme(ctx, self.dark_mode, self.ui_zoom);
+                }
+            }
+        });
+        // the whole-app zoom now, as in the zoom menu of the status bar
+        row(ui, w::ZOOM_NOW, |ui| {
+            let plus = pv_button_xs(ui, w::ZOOM_IN, c).on_hover_text(w::ZOOM_IN_TIP);
+            rects.push(("Zoom in".to_string(), plus.rect));
+            ui.label(crate::ui::zoom::percent_text(self.ui_zoom));
+            let minus = pv_button_xs(ui, w::ZOOM_OUT, c).on_hover_text(w::ZOOM_OUT_TIP);
+            rects.push(("Zoom out".to_string(), minus.rect));
+            if plus.clicked() {
+                self.zoom_in(ctx);
+            } else if minus.clicked() {
+                self.zoom_out(ctx);
+            }
+            // (left of + and −, which stay where they are)
+            let same = (self.ui_zoom - self.default_zoom()).abs() < 0.001; // not a size: two zooms that are the same
+            if !same {
+                let keep = pv_button_xs(ui, w::ZOOM_KEEP, c).on_hover_text(w::ZOOM_KEEP_TIP);
+                rects.push((w::ZOOM_KEEP.to_string(), keep.rect));
+                let reset = pv_button_xs(ui, w::ZOOM_RESET, c).on_hover_text(w::ZOOM_RESET_TIP);
+                rects.push((w::ZOOM_RESET.to_string(), reset.rect));
+                if keep.clicked() {
+                    self.zoom_set_default(self.ui_zoom);
+                } else if reset.clicked() {
+                    self.zoom_reset(ctx);
                 }
             }
         });
@@ -240,13 +269,25 @@ impl MicroParquetApp {
                 }
             }
         });
-        divider(ui, c);
-        ui.horizontal(|ui| {
-            if pv_button_xs(ui, w::DESIGN_KIT, c).clicked() {
-                self.kit_gallery.open = true;
-                self.ws.settings_open = false;
-            }
-        });
+    }
+
+    /// Assistant, Python packages and Design kit: each opens its own window, and this one closes.
+    fn settings_tools(&mut self, ui: &mut egui::Ui, c: &ShellColours, rects: Rects) {
+        for (name, note) in [(w::ASSISTANT, w::ASSISTANT_NOTE), (w::PACKAGES, w::PACKAGES_NOTE), (w::KIT, w::KIT_NOTE)] {
+            row(ui, name, |ui| {
+                let b = pv_button_xs(ui, w::OPEN, c);
+                rects.push((format!("Open {name}"), b.rect));
+                ui.label(egui::RichText::new(note).color(c.muted).size(theme::SET_TEXT_NOTE));
+                if b.clicked() {
+                    self.ws.settings_open = false;
+                    match name {
+                        w::ASSISTANT => self.set_assistant_open(true),
+                        w::PACKAGES => self.open_python_packages(),
+                        _ => self.kit_gallery.open = true,
+                    }
+                }
+            });
+        }
     }
 
     fn settings_units(&mut self, ui: &mut egui::Ui, c: &ShellColours, rects: Rects) {

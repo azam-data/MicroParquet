@@ -36,7 +36,7 @@ fn bar(r: &Rig, name: &str) -> Option<egui::Rect> {
 }
 
 #[test]
-fn s3_the_list_is_the_prototypes_nine_sections_in_its_order() {
+fn s3_the_list_is_the_prototypes_sections_in_its_order_with_tools_and_help_before_about() {
     let labels: Vec<&str> = SettingsSection::ALL.iter().map(|s| s.label()).collect();
     assert_eq!(
         labels,
@@ -49,6 +49,7 @@ fn s3_the_list_is_the_prototypes_nine_sections_in_its_order() {
             "Sort lists",
             "Toolbar & panels",
             "Edition",
+            "Tools & help",
             "About"
         ]
     );
@@ -80,8 +81,8 @@ fn s3_every_section_draws_inside_the_window_and_the_list_keeps_its_190_px() {
                 .collect();
             assert_eq!(
                 nav.len(),
-                9,
-                "{}: {:?}: the nine entries are drawn",
+                10,
+                "{}: {:?}: the ten entries are drawn",
                 r.what,
                 s
             );
@@ -112,6 +113,8 @@ fn s3_display_holds_the_prototypes_rows() {
     for want in [
         "Theme Light",
         "Theme Dark",
+        "Zoom in",
+        "Zoom out",
         "Default app zoom",
         "Rail starts folded",
         "Open the window maximised",
@@ -305,6 +308,92 @@ fn s3_save_a_viewer_copy_copies_the_saved_file_and_refuses_unsaved_work() {
     );
 }
 
+/// The owner's asks of 27 Dec: the gear opens Settings itself, with the old menu's entries inside.
+#[test]
+fn s3_the_gear_opens_settings_with_the_old_menus_entries_inside() {
+    let mut r = rig("s3_gear", SIZES[0], false);
+    let gear = bar(&r, "Settings").unwrap().center();
+    r.step(vec![egui::Event::PointerMoved(gear)]);
+    r.click(gear);
+    assert!(r.app.ws.settings_open && r.app.ws.settings_section == SettingsSection::Display, "one click on the gear opens the window at Display");
+    let set = |r: &Rig, n: &str| r.app.ws.settings_rects.iter().find(|(m, _)| m == n).map(|(_, b)| b.center());
+    r.app.open_settings(Some(SettingsSection::Display));
+    r.draw(3);
+    let z = r.app.ui_zoom;
+    let c = set(&r, "Zoom in").expect("Zoom now");
+    r.step(vec![egui::Event::PointerMoved(c)]);
+    r.click(c);
+    assert!(r.app.ui_zoom > z, "+ zooms the app in: {z} -> {}", r.app.ui_zoom);
+    r.draw(3);
+    let c = set(&r, "Make default").expect("another zoom can be made the default");
+    r.step(vec![egui::Event::PointerMoved(c)]);
+    r.click(c);
+    assert!((r.app.default_zoom() - r.app.ui_zoom).abs() < 0.001);
+    for (n, opened) in [
+        ("Open Assistant (F1)", (|a| a.assistant.open) as fn(&MicroParquetApp) -> bool),
+        ("Open Python packages", |a| a.shell6.python_packages.is_some()),
+        ("Open Design kit", |a| a.kit_gallery.open),
+    ] {
+        let mut r = rig("s3_gear_tools", SIZES[0], false);
+        r.app.open_settings(Some(SettingsSection::Tools));
+        r.draw(4);
+        let c = set(&r, n).unwrap_or_else(|| panic!("Tools & help has {n}"));
+        r.step(vec![egui::Event::PointerMoved(c)]);
+        r.click(c);
+        assert!(opened(&r.app) && !r.app.ws.settings_open, "{n} opens its own window");
+    }
+}
+
+/// One button each: it shows the one in use, a click changes it, and the bar stays where it was.
+#[test]
+fn s3_the_mode_and_theme_buttons_show_the_one_in_use_and_a_click_changes_it() {
+    let mut r = rig("s3_one_button", SIZES[0], false);
+    let texts = |r: &mut Rig, at: egui::Rect| {
+        let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
+        crate::ui::layout_tests::collect_painted(&out.shapes).texts.into_iter().filter(|(_, b, _)| at.contains(*b)).map(|(t, _, _)| t).collect::<Vec<_>>()
+    };
+    let (mode, look) = (bar(&r, "Mode").unwrap(), bar(&r, "Theme").unwrap());
+    assert_eq!((texts(&mut r, mode), texts(&mut r, look)), (vec!["Author".to_string()], vec![theme::ph::SUN.to_string()]));
+    r.step(vec![egui::Event::PointerMoved(look.center())]);
+    r.click(look.center());
+    r.step(vec![egui::Event::PointerMoved(mode.center())]);
+    r.click(mode.center());
+    r.draw(3);
+    assert!(r.app.dark_mode && r.app.shell6.mode == AppMode::Viewer);
+    assert_eq!((bar(&r, "Mode").unwrap(), bar(&r, "Theme").unwrap()), (mode, look), "the buttons stay in place");
+    assert_eq!((texts(&mut r, mode), texts(&mut r, look)), (vec!["Viewer".to_string()], vec![theme::ph::MOON.to_string()]));
+    r.click(mode.center());
+    assert!(r.app.shell6.mode == AppMode::Author, "and back");
+}
+
+/// The viewer copy is in the Projects menu; unsaved work is saved first, then the copy is made beside it.
+#[test]
+fn s3_projects_save_a_viewer_copy_saves_the_project_first_and_says_it_holds_no_data() {
+    use micro_parquet::commands::CommandId;
+    let menu: Vec<CommandId> = micro_parquet::workspace::PROJECT_MENU.concat();
+    let at = |id| menu.iter().position(|c| *c == id).unwrap();
+    assert_eq!(at(CommandId::ProjectViewerCopy), at(CommandId::ProjectSaveAs) + 1, "right under Save project as");
+    let mut r = rig("s3_copy_author", SIZES[0], false);
+    let p = r.app.paths.root_dir.join(format!("Pack.{}", micro_parquet::project::PROJECT_EXT));
+    let copy = viewer_copy_path(&p).unwrap();
+    r.app.project.test_pick = Some(p.clone());
+    r.app.run_command(&r.ctx.clone(), CommandId::ProjectViewerCopy);
+    r.draw(3);
+    assert!(r.app.shell6.viewer_copy_open && !p.exists() && !copy.exists(), "the window comes first");
+    crate::ui::render_tests::assert_dialog_fits(&r.ctx, crate::ui::v6::words::viewer::WINDOW, "viewer copy");
+    let cancel = r.app.shell6.viewer_copy_rects[0].1.center();
+    r.step(vec![egui::Event::PointerMoved(cancel)]);
+    r.click(cancel);
+    assert!(!r.app.shell6.viewer_copy_open && !p.exists() && !copy.exists(), "Cancel writes nothing");
+    r.app.viewer_copy_confirmed();
+    r.draw(3);
+    assert!(!micro_parquet::project::load_project(&p).unwrap().viewer_only, "the project is saved as an ordinary one");
+    assert!(micro_parquet::project::load_project(&copy).unwrap().viewer_only, "the copy opens in Viewer mode");
+    assert!(r.app.status_message.contains("no data"), "{}", r.app.status_message);
+    assert_eq!(r.app.project.path.as_ref(), Some(&p), "the project stays the one that is open");
+    assert!(r.app.shell6.mode == AppMode::Author);
+}
+
 #[test]
 fn s3_opening_a_viewer_copy_starts_viewer_mode_and_switching_to_author_clears_the_flag() {
     let mut app = test_app("s3_open_viewer");
@@ -376,6 +465,7 @@ fn s3_write_the_pictures() {
             SettingsSection::Colours,
             SettingsSection::Toolbar,
             SettingsSection::Edition,
+            SettingsSection::Tools,
             SettingsSection::About,
         ] {
             let mut r = rig("s3_shot", (1.25, 1536.0 / 1.25, 820.0), dark);
@@ -396,8 +486,29 @@ fn s3_write_the_pictures() {
         }
         let mut r = rig("s3_shot_viewer", (1.25, 1536.0 / 1.25, 820.0), dark);
         r.app.activate_panel6(Panel6::Home);
+        r.draw(4);
+        write(&mut r, "Author", dark);
+        let p = bar(&r, "Projects").unwrap().center();
+        r.step(vec![egui::Event::PointerMoved(p)]);
+        r.click(p);
+        for _ in 0..4 {
+            r.input.time = Some(r.input.time.unwrap_or(0.0) + 0.25);
+            r.draw(2);
+        }
+        write(&mut r, "Projects-menu", dark);
+        let mut r = rig("s3_shot_copy", (1.25, 1536.0 / 1.25, 820.0), dark);
+        r.app.project.active = true;
+        r.app.project.path = Some(r.app.paths.root_dir.join("ALCO Pack.mpproj"));
+        r.app.open_viewer_copy();
+        for _ in 0..4 {
+            r.input.time = Some(r.input.time.unwrap_or(0.0) + 0.25);
+            r.draw(2);
+        }
+        write(&mut r, "Viewer-copy", dark);
+        r.app.shell6.viewer_copy_open = false;
         r.app.set_shell_mode(AppMode::Viewer);
         r.draw(4);
+        write(&mut r, "Viewer", dark);
         write(&mut r, "Viewer", dark);
     }
 }

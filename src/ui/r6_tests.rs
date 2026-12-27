@@ -79,7 +79,8 @@ fn check(s: &mut Shot) {
         assert!(names.contains(&need), "{what}: the top bar has {need}: {names:?}");
     }
     // v6 S1: the app's name beside the logo is the last thing a narrow window drops (after the search and the name box narrow)
-    assert_eq!(names.contains(&"Name"), screen.width() > 1000.0, "{what}: the app's name shows in a wide window only: {names:?}");
+    // (one button each for the mode and the theme leaves room for it at 800 px too; the overlap check below holds either way)
+    assert!(names.contains(&"Name") || screen.width() < 1000.0, "{what}: the app's name shows in a wide window: {names:?}");
     let (top, tools): (Vec<_>, Vec<_>) = bar.iter().cloned().partition(|(n, _)| TOP_BAR_ITEMS.contains(&n.as_str()));
     for (n, r) in &top {
         assert!(r.top() >= -0.5 && r.bottom() <= theme::SHELL_TOP_BAR_H + 0.5, "{what}: {n} is in the top bar: {r:?}");

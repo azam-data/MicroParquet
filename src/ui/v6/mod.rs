@@ -151,11 +151,13 @@ pub mod words {
     pub const SEARCH: &str = "Search\u{2026}";
     pub const SEARCH_KEY: &str = "Ctrl+K";
     pub const SEARCH_TIP: &str = "Search commands, fields, measures (Ctrl+K)";
-    pub const MODE_TIP: &str = "Switch Authoring vs Viewer mode";
+    pub const AUTHOR_TIP: &str = "Author mode. Click for Viewer mode (read-only)";
+    pub const VIEWER_TIP: &str = "Viewer mode (read-only). Click for Author mode";
     pub const AUTHOR: &str = "Author";
     pub const VIEWER: &str = "Viewer";
-    pub const THEME_TIP: &str = "Toggle Light / Dark Mode";
-    pub const SETTINGS_TIP: &str = "Workspace Settings";
+    pub const LIGHT_TIP: &str = "Light theme. Click for dark";
+    pub const DARK_TIP: &str = "Dark theme. Click for light";
+    pub const SETTINGS_TIP: &str = "Settings, zoom, Assistant, Python packages, About";
     pub const NAME_TIP: &str = "The project's name. Click to rename it (the project file is renamed too)";
     /// The name box of a project that has no name yet (Auto-Explore on a plain file starts one).
     pub const UNTITLED_PROJECT: &str = "Untitled project";
@@ -261,10 +263,20 @@ pub mod words {
         pub const COPY_SUFFIX: &str = "(viewer copy)";
         pub const SHOW_FOLDER: &str = "Show the saved file in its folder";
         pub const NEED_PROJECT: &str = "There is no saved project to copy. Ask the author to save the project first.";
-        pub const NEED_SAVED: &str = "The project has changes that are not saved. Switch to Author mode and save it first.";
-        pub const COPY_DONE: &str = "Saved a copy. Attach it to an email or a Teams chat; it opens in Viewer mode, which shows only Dashboard, KPIs and Report:";
+        pub const NEED_SAVED: &str = "The project has changes that are not saved. Save it first (in Author mode).";
+        pub const COPY_DONE: &str = "Viewer copy saved. It holds no data, so send the data files too:";
+        /// The window that comes before the copy is made (the owner's ask, 27 Dec: say what the copy is and is not).
+        pub const WINDOW: &str = "Save a viewer copy";
+        pub const WINDOW_LEAD: &str = "A viewer copy is a second project file that opens in Viewer mode: only Dashboard, KPIs, Report and Slides, read-only.";
+        pub const WINDOW_NO_DATA: &str = "The copy holds no data. The other person also needs the project's data files, and can switch to Author mode.";
+        pub const WINDOW_ONLY_FIGURES: &str = "To send only the figures, export the dashboard or report to PDF, PowerPoint or HTML instead.";
+        pub const WINDOW_NAME: &str = "Saved beside the project as";
+        pub const WINDOW_SAVES_FIRST: &str = "The project has changes that are not saved. They are saved first.";
+        pub const WINDOW_NEW_FIRST: &str = "This work is not a project yet. You choose the project's name first, then the copy is saved beside it.";
+        pub const WINDOW_SAVE: &str = "Save viewer copy";
+        pub const WINDOW_SAVE_BOTH: &str = "Save project and viewer copy";
         pub const COPY_FAILED: &str = "The copy could not be saved:";
-        pub const FOLDER_DONE: &str = "Folder opened: attach the file to an email or a Teams chat:";
+        pub const FOLDER_DONE: &str = "Folder opened. The project file holds no data, so send the data files too:";
         pub const FOLDER_FAILED: &str = "The folder could not be opened:";
     }
 
@@ -274,6 +286,23 @@ pub mod words {
         pub const THEME: &str = "Theme";
         pub const LIGHT: &str = "Light";
         pub const DARK: &str = "Dark";
+        pub const ZOOM_NOW: &str = "Zoom now";
+        pub const ZOOM_OUT: &str = "\u{2212}";
+        pub const ZOOM_OUT_TIP: &str = "Zoom out (Ctrl+-)";
+        pub const ZOOM_IN: &str = "+";
+        pub const ZOOM_IN_TIP: &str = "Zoom in (Ctrl+=)";
+        pub const ZOOM_RESET: &str = "Back to default";
+        pub const ZOOM_RESET_TIP: &str = "Go back to the default zoom (Ctrl+0)";
+        pub const ZOOM_KEEP: &str = "Make default";
+        pub const ZOOM_KEEP_TIP: &str = "Start the app at this zoom";
+        /// Tools & help (the owner's ask, 27 Dec): the entries of the old gear menu.
+        pub const ASSISTANT: &str = "Assistant (F1)";
+        pub const ASSISTANT_NOTE: &str = "Answers from the guide book, offline";
+        pub const PACKAGES: &str = "Python packages";
+        pub const PACKAGES_NOTE: &str = "Libraries for Python steps and charts";
+        pub const KIT: &str = "Design kit";
+        pub const KIT_NOTE: &str = "The app's colours, buttons and text styles";
+        pub const OPEN: &str = "Open";
         pub const ZOOM: &str = "Default app zoom";
         pub const ZOOM_OFFICE: &str = "125% (office laptop)";
         pub const ZOOM_CHOICES: [i32; 3] = [100, 125, 150];
@@ -284,7 +313,6 @@ pub mod words {
         pub const DENSITY: &str = "Density";
         pub const COMPACT: &str = "Compact";
         pub const COMFORTABLE: &str = "Comfortable";
-        pub const DESIGN_KIT: &str = "Design kit\u{2026}";
         pub const CURRENCY_ROW: &str = "Currency";
         pub const CURRENCY_HINT: &str = "None, or type USD, BDT…";
         pub const MONEY_IN: &str = "Money shown in";

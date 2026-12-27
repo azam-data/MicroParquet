@@ -76,6 +76,9 @@ pub struct Shell6Ui {
     pub sent_tables: std::collections::HashMap<u64, micro_parquet::step_replay::SendTo>,
     /// v6 P4: the Python packages dialog, while it is open.
     pub python_packages: Option<crate::ui::v6::python_packages::PackagesDialog>,
+    /// The window that explains a viewer copy before it is made is open, and where its buttons were drawn (for the tests).
+    pub viewer_copy_open: bool,
+    pub viewer_copy_rects: Vec<(String, egui::Rect)>,
     /// v6 P6: the Python help dialog is open.
     pub python_help: bool,
     /// The window that gives a table its nickname, while it is open.
@@ -168,6 +171,8 @@ impl Default for Shell6Ui {
             notebook: None,
             code_last: Default::default(),
             python_packages: None,
+            viewer_copy_open: false,
+            viewer_copy_rects: Vec::new(),
             python_help: false,
             nickname: None,
             data: Default::default(),

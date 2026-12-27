@@ -33,6 +33,8 @@ pub enum AfterPrompt {
     /// Open this project file.
     OpenPath(PathBuf),
     CloseProject,
+    /// Save the viewer copy beside the project just saved.
+    ViewerCopy,
 }
 
 /// What the project dialogs drew, for the render tests.
@@ -294,6 +296,7 @@ impl MicroParquetApp {
             CommandId::ProjectRecent => self.active_tool = ActiveToolModal::ProjectRecent,
             CommandId::ProjectSave => self.project_save(None),
             CommandId::ProjectSaveAs => self.project_save_as(None),
+            CommandId::ProjectViewerCopy => self.open_viewer_copy(),
             CommandId::ProjectClose => self.project_request(AfterPrompt::CloseProject),
             CommandId::ProjectNextMonth => self.open_next_month(),
             _ => {}
@@ -325,6 +328,7 @@ impl MicroParquetApp {
             }
             AfterPrompt::OpenPath(p) => self.project_open_path(p),
             AfterPrompt::CloseProject => self.project_close(),
+            AfterPrompt::ViewerCopy => self.save_viewer_copy(),
         }
     }
 
@@ -1015,6 +1019,7 @@ impl MicroParquetApp {
             AfterPrompt::NewProject => "before a new project starts",
             AfterPrompt::OpenProject | AfterPrompt::OpenPath(_) => "before another project opens",
             AfterPrompt::CloseProject => "before the project closes",
+            AfterPrompt::ViewerCopy => "before the viewer copy is made",
         };
         theme::modal(PROMPT_TITLE).small().open(&mut open).show(ctx, |d| {
             d.body(|ui| {
