@@ -276,6 +276,11 @@ pub fn ask(world: &World, port: u16, task: &Task, told: Told) -> anyhow::Result<
                 r.note = format!("its reply could not be read: {}", why.chars().take(200).collect::<String>());
                 break;
             }
+            // the first message always fits, so only what the model asked for since can have grown this long
+            if status == 400 && why.contains("context size") && !r.replies.is_empty() {
+                r.note = "the conversation grew too long for the model".into();
+                break;
+            }
             bail!("The model program answered with status {status}: {why}");
         }
         let n = |p: &str| v.pointer(p).and_then(Value::as_f64).unwrap_or(0.0);
