@@ -110,6 +110,8 @@ pub mod v6;
 pub mod value_picker;
 pub mod zoom;
 #[cfg(test)]
+mod cell_cache_tests;
+#[cfg(test)]
 mod export_tests;
 #[cfg(test)]
 mod layout_tests;

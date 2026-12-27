@@ -14,6 +14,7 @@ Projects you saved in build 52119013936 still open.
 - [ ] The gear opens Settings at once. Display has the zoom; Tools & help has Assistant, Python packages and Design kit.
 - [ ] Top right shows one mode (Author or Viewer) and one icon (sun or moon). A click on each changes it.
 - [ ] Projects ▾ ▸ Save a viewer copy of the project: the window says the copy holds no data; the copy opens in Viewer mode.
+- [ ] **The table on screen.** It could now and then show values of the page before. Sort, filter and page through a table, and compare a few cells with an Excel export. If a cell on screen looked wrong in the first half, look at it again.
 - [ ] Visuals ▸ + New Visual opens the ordinary chart builder. **More charts…** there opens the design gallery.
 - [ ] Design gallery: the panel at the left is not cut at its right edge.
 - [ ] Design "Value ridges": the top of the tallest ridge is whole. Look also at Rate bubbles, Bond timeline, the cash tide, Maturity wall, Limits on one line and District spikes with your own numbers: nothing is cut.

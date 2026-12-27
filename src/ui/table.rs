@@ -268,6 +268,11 @@ fn cell_text_and_state(
     }
 }
 
+/// The columns whose texts are in the cache, by address. A weak handle keeps the address from being used again for another column
+/// while its texts are kept, without keeping the values: without it, a new page could land on the address of a page that was
+/// closed and be shown with the old page's texts.
+type KnownColumns = HashMap<usize, std::sync::Weak<dyn polars::series::SeriesTrait>>;
+
 /// DS3.2 / DS5.1: Visible-window cell string cache so scrolling/idle table frames avoid re-formatting every visible cell.
 pub(crate) fn cached_cell_text(
     c: &polars::prelude::Series,
@@ -282,7 +287,7 @@ pub(crate) fn cached_cell_text(
     use std::hash::{Hash, Hasher};
 
     thread_local! {
-        static CACHE: RefCell<HashMap<(usize, usize, u64), (std::sync::Arc<str>, CellVisual)>> = RefCell::new(HashMap::new());
+        static CACHE: RefCell<(KnownColumns, HashMap<(usize, usize, u64), (std::sync::Arc<str>, CellVisual)>)> = RefCell::new(Default::default());
     }
 
     let series_id = c.as_ref() as *const dyn polars::series::SeriesTrait as *const () as usize;
@@ -301,15 +306,17 @@ pub(crate) fn cached_cell_text(
     let key = (series_id, r_idx, h.finish());
 
     CACHE.with(|cache| {
-        if let Some(hit) = cache.borrow().get(&key) {
+        if let Some(hit) = cache.borrow().1.get(&key) {
             return hit.clone();
         }
         let (txt, state) = cell_text_and_state(c, r_idx, col_formats, num_format, global_decimals);
         let entry: (std::sync::Arc<str>, CellVisual) = (std::sync::Arc::from(txt), state);
-        let mut map = cache.borrow_mut();
+        let (known, map) = &mut *cache.borrow_mut();
         if map.len() > 4096 {
             map.clear();
+            known.clear();
         }
+        known.entry(series_id).or_insert_with(|| std::sync::Arc::downgrade(&c.0));
         map.insert(key, entry.clone());
         entry
     })

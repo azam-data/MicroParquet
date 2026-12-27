@@ -26,6 +26,15 @@ reproduced on the old code (`tests/v6_review.rs` fails there). The saved file fo
 | Web page with several tables | the first was opened | the largest, and said |
 | Next month, with a typed as-of date | the date stayed on last month without a word | said in the confirmation |
 
+Found on 28 Dec, by a screen test that failed once on GitHub:
+
+| Where | Before | Now |
+|---|---|---|
+| The grid, after a page, filter, sort or refresh | it could show the texts of the page before, when the new page landed in the same memory | the kept texts belong to one page only |
+| Formula measures worked out one after another | a table of the same size could get the answer of the table before it | the kept answers belong to one table only |
+
+Both came with the new design; no published version has them. Exports, pivots and totals were not touched by the first one.
+
 ## Choices
 - The relative path comes before the saved one: both are the same place until a folder is copied or moved.
 - Working copies are kept for a week and used again while the file is unchanged; they are made again when needed.
