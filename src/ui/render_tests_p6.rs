@@ -812,12 +812,9 @@ fn u6_the_default_zoom_runs_from_50_to_200_percent_in_5_percent_steps() {
     for (ppp, w, h) in SCREENS {
         let mut rig = term_rig("p6u6e", ppp, w, h);
         let what = rig.what.clone();
-        // Settings > Zoom > Default zoom > 60%
-        rig.draw(3);
-        let view = rig.app.ws.bar_rects.iter().find(|(n, _)| n == "Settings").map(|(_, b)| *b).expect("Settings");
-        rig.click(view.center());
-        let p = rig.draw(3);
-        let zoom = p.boxes.iter().find(|(t, _)| t.starts_with("Zoom  ")).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: Settings has Zoom"));
+        // the zoom label of the status bar > Default zoom > 60%
+        rig.draw(5);
+        let zoom = status_report(&rig.ctx).expect("status bar").zoom;
         rig.click(zoom.center());
         let p = rig.draw(3);
         let default = p.boxes.iter().find(|(t, _)| t.starts_with("Default zoom:")).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the Zoom menu has Default zoom"));

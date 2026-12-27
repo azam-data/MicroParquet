@@ -49,6 +49,9 @@ Do them in Pivotry. Do the first one and the last two in MicroParquet too. Start
 - [ ] The control total in the status bar is the same as in Excel, and the Δ is 0.00.
 - [ ] Open the Excel file: you can choose the sheet.
 - [ ] Paste clipboard: copy a small range in Excel, then press the button.
+- [ ] The gear opens Settings at once. Display has the zoom; Tools & help has Assistant, Python packages and Design kit.
+- [ ] Top right shows one mode (Author or Viewer) and one icon (sun or moon). A click on each changes it.
+- [ ] Projects ▾ ▸ Save a viewer copy of the project: the window says the copy holds no data; the copy opens in Viewer mode.
 
 ## 3. Data page
 - [ ] Heading ▾: filter, sort, change type, fill down. Each adds a step on the right; Ctrl+Z takes it back.
@@ -137,6 +140,6 @@ Do them in Pivotry. Do the first one and the last two in MicroParquet too. Start
 - [ ] Import one of your Jupyter notebooks (.ipynb); export one and open it in Jupyter.
 
 ## 11. A glance in the dark theme
-- [ ] Press the moon and click through the nine pages: nothing is unreadable.
+- [ ] Press the sun at the top right (it turns into a moon) and click through the nine pages: nothing is unreadable.
 
 Note anything odd with a full-screen picture (PrtScn) and the page's name.

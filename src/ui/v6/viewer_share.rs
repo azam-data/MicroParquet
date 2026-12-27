@@ -1,10 +1,13 @@
 //! v6 S3: the Share menu of Viewer mode (the prototype's `openViewerShare`): what a reader can send on: the dashboard as PDF,
 //! PowerPoint or HTML, the numbers in Excel, a copy of the project file, and the saved file shown in its folder. The app sends no
-//! email: the file is attached by the person.
+//! email: the file is attached by the person. Also the window that says what a viewer copy is before it is made (Projects ▾ in Author
+//! mode, Share ▾ in Viewer mode).
 
 use super::words::viewer as w;
 use crate::ui::dashboard_export::{ExportDlg, ExportFormat};
 use crate::ui::prelude::*;
+use crate::ui::project::AfterPrompt;
+use crate::ui::window_kit as kit;
 use micro_parquet::shell6::Panel6;
 
 /// Where the copy of a project goes: next to it, with "(viewer copy)" in the name. Never over the project itself.
@@ -57,14 +60,14 @@ impl MicroParquetApp {
         ui.separator();
         if ui
             .button(format!(
-                "{}   .{}",
+                "{}\u{2026}   .{}",
                 w::COPY,
                 micro_parquet::edition::PROJECT_EXT
             ))
             .clicked()
         {
             ui.close();
-            self.save_viewer_copy();
+            self.open_viewer_copy();
         }
         if ui.button(w::SHOW_FOLDER).clicked() {
             ui.close();
@@ -72,7 +75,79 @@ impl MicroParquetApp {
         }
     }
 
-    /// A copy of the saved project file, beside it. It is the same file: whoever opens it can switch to Viewer mode.
+    /// Opens the window that comes before a viewer copy.
+    pub(crate) fn open_viewer_copy(&mut self) {
+        // code being typed is part of the work
+        self.code_keep();
+        self.slides_keep();
+        self.project.dirty = self.project.active && self.project_unsaved();
+        self.shell6.viewer_copy_open = true;
+    }
+
+    /// The window before a viewer copy: what it is, that it holds no data, and its name. In Author mode unsaved work is saved first.
+    pub(crate) fn render_viewer_copy(&mut self, ctx: &egui::Context) {
+        if !self.shell6.viewer_copy_open {
+            return;
+        }
+        let read_only = self.shell6.mode.is_read_only();
+        let saved = self.project.path.clone().filter(|_| self.project.active);
+        let unsaved = self.project.dirty || saved.is_none();
+        let problem = match (read_only, &saved) {
+            (true, None) => Some(w::NEED_PROJECT),
+            (true, Some(_)) if self.project.dirty => Some(w::NEED_SAVED),
+            _ => None,
+        };
+        let (mut open, mut save, mut cancel) = (true, false, super::small_window::esc_closes(ctx));
+        let mut rects = Vec::new();
+        theme::modal(w::WINDOW).medium().open(&mut open).show(ctx, |d| {
+            d.body(|ui| {
+                ui.add(egui::Label::new(w::WINDOW_LEAD).wrap());
+                kit::gap(ui);
+                kit::strip(ui, kit::Tone::Look, w::WINDOW_NO_DATA);
+                kit::gap(ui);
+                kit::note(ui, w::WINDOW_ONLY_FIGURES);
+                if let Some(to) = saved.as_deref().and_then(viewer_copy_path) {
+                    kit::gap(ui);
+                    kit::label(ui, w::WINDOW_NAME);
+                    let name = to.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                    ui.add(egui::Label::new(theme::mono(name)).truncate()).on_hover_text(to.display().to_string());
+                }
+                if let Some(why) = problem {
+                    kit::gap(ui);
+                    kit::strip(ui, kit::Tone::Stopped, why);
+                } else if unsaved {
+                    kit::gap(ui);
+                    kit::note(ui, if saved.is_none() { w::WINDOW_NEW_FIRST } else { w::WINDOW_SAVES_FIRST });
+                }
+            });
+            d.footer(|ui| {
+                ui.horizontal_wrapped(|ui| {
+                    save = kit::main_button(ui, if unsaved && problem.is_none() { w::WINDOW_SAVE_BOTH } else { w::WINDOW_SAVE }, problem);
+                    let b = ui.button(kit::words::CANCEL);
+                    cancel |= b.clicked();
+                    rects.push(("Cancel".to_string(), b.rect));
+                });
+            });
+        });
+        self.shell6.viewer_copy_rects = rects;
+        self.shell6.viewer_copy_open = open && !cancel && !save;
+        if save {
+            self.viewer_copy_confirmed();
+        }
+    }
+
+    /// The window's button: the copy, after the project is saved when it has changes (or no file yet).
+    pub(crate) fn viewer_copy_confirmed(&mut self) {
+        let unsaved = self.project.dirty || !self.project.active || self.project.path.is_none();
+        if unsaved && !self.shell6.mode.is_read_only() {
+            self.project_save(Some(AfterPrompt::ViewerCopy));
+        } else {
+            self.save_viewer_copy();
+        }
+    }
+
+    /// A copy of the saved project file, beside it, that opens in Viewer mode. It holds no data, as the project itself holds none,
+    /// and whoever opens it can switch to Author mode.
     pub(crate) fn save_viewer_copy(&mut self) {
         let Some(path) = self.project.path.clone().filter(|_| self.project.active) else {
             self.status_message = w::NEED_PROJECT.to_string();
