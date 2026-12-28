@@ -33,6 +33,7 @@ pub mod thumbnail;
 pub mod tokens;
 pub mod visual;
 pub mod visual_draw;
+pub mod visual_filters;
 pub mod maps;
 pub mod wave_a;
 pub mod wave_b;

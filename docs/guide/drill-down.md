@@ -15,7 +15,7 @@ Lets you click a bar to see what is inside it. A chart can have **drill levels**
 1. In the Chart tab open "Drill levels" and add the columns, top first (move them up or down, or remove them). When the category is a date, one click offers "Year › Quarter › Month › Day". The chart's category is the top level; the chart always shows the level you are at.
 2. Click a bar, column, line point, area point, donut part or heatmap cell. The tooltip says what a click does ("Click to drill into Month"; at the last level "Last level: a click does nothing").
 3. The subtitle states the path ("Filtered: Branch = Dhaka, Month = Jan"). Click a name in the breadcrumb to go back to that level, or press Backspace (or Alt+Left) while the pointer is over the chart.
-4. Right-click a mark for: **Drill down**, **Show rows**, **Keep only this** and **Exclude this**. Keep and Exclude add a filter to the chart, listed in "Filters on this chart", where you can remove it.
+4. Right-click a mark for: **Drill down**, **Show rows**, **Keep only this** and **Exclude this**. Keep and Exclude add a filter to the chart, listed in the Filters box of the side panel ("Filters on this chart" in the studio), where you can change or remove it.
 5. **Show rows** opens a tab named "Rows: Branch = Dhaka, Month = Jan" with the source's steps plus a filter for the path, the mark and (for a stacked or grouped chart) its series. Its row count and sum are the mark's.
 6. In a pivot tab, double-click a value cell (totals included) or right-click it and choose "Show rows". It filters by every row and column field of that cell, date parts too, and by the pivot's own filters.
 

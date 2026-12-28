@@ -1168,9 +1168,10 @@ impl ChartSpec {
         let field = c.part.as_ref().map(|p| p.name.clone()).unwrap_or_else(|| c.column.clone());
         let field = if c.lookup.is_some() { field.replacen(" \u{b7} ", " \u{203a} ", 1) } else { field };
         // a comparison with a limit (Phase 8 W9): "Open Date \u{b7} Month-Year \u{2265} Aug 2025"
+        let limit = |v: &str| if c.part.is_none() { grouped(v.trim()) } else { v.trim().to_string() };
         match c.op {
-            CondOp::Gt | CondOp::Gte | CondOp::Lt | CondOp::Lte => return format!("{} {} {}", field, c.op.label(), c.value.trim()),
-            CondOp::Between => return format!("{} between {} and {}", field, c.value.trim(), c.value2.trim()),
+            CondOp::Gt | CondOp::Gte | CondOp::Lt | CondOp::Lte => return format!("{} {} {}", field, c.op.label(), limit(&c.value)),
+            CondOp::Between => return format!("{} between {} and {}", field, limit(&c.value), limit(&c.value2)),
             CondOp::Equals | CondOp::NotEquals if c.values.is_empty() && !c.or_blank && !c.no_match && !c.blank_key && !c.value.trim().is_empty() => {
                 return format!("{} {} {}", field, if c.op == CondOp::NotEquals { "\u{2260}" } else { "=" }, c.value.trim());
             }
@@ -1286,4 +1287,22 @@ impl ChartSpec {
             _ => vec![level.condition(value, keep)],
         }
     }
+}
+
+/// A plain number with commas in its whole part ("10000000.5" is "10,000,000.5"); any other text as it is.
+pub fn grouped(v: &str) -> String {
+    let (sign, rest) = v.strip_prefix('-').map(|r| ("-", r)).unwrap_or(("", v));
+    let (whole, tail) = rest.split_once('.').map(|(w, t)| (w, format!(".{t}"))).unwrap_or((rest, String::new()));
+    let digits = |s: &str| s.chars().all(|c| c.is_ascii_digit());
+    if whole.is_empty() || !digits(whole) || !digits(tail.trim_start_matches('.')) {
+        return v.to_string();
+    }
+    let mut out = String::new();
+    for (i, d) in whole.chars().enumerate() {
+        if i > 0 && (whole.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(d);
+    }
+    format!("{sign}{out}{tail}")
 }

@@ -276,6 +276,8 @@ mod v6_t5_tests;
 #[cfg(test)]
 mod v6_u2_tests;
 #[cfg(test)]
+mod v6_vf_tests;
+#[cfg(test)]
 mod v6_u3_tests;
 #[cfg(test)]
 mod v6_q3_tests;
