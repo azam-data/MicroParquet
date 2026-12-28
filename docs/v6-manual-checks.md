@@ -99,8 +99,6 @@ Do them in Pivotry. Do the first one and the last two in MicroParquet too. Start
 ## 6. Visuals and KPIs
 - [ ] + New Visual: branch on X, Balance on Y1, the rate on Y2: bars with a line, the rate on the right side.
 - [ ] The same several-month file: the chart shows the last date only, with a note under it.
-- [ ] Filters: press the funnel on the X field and untick two values: the bars go. In the Filters box, + Add another column. The total equals a pivot with the same filters. × on a chip brings the rows back.
-- [ ] Press the funnel on Balance: At least 10,000,000, Apply. Compare with the same filter on the Data page.
 - [ ] In a project, close the table of a chart: the chart says so. Reopen brings the table back.
 - [ ] Pop out: the chart opens in its own window. Drag it to a second screen. Close it: the chart comes back.
 - [ ] KPIs: + KPI from a column, and + New KPI card with your measure. The rate card ends in %.
