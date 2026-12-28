@@ -130,16 +130,25 @@ fn e4_save_as_step_adds_the_query_and_open_result_in_new_tab_opens_a_tab() {
 }
 
 #[test]
-fn e4_tidy_changes_keywords_only_and_escape_closes_keeping_the_query() {
+fn e4_tidy_lays_the_query_out_and_escape_closes_keeping_the_query() {
     let mut r = sql_rig("e4_tidy", false);
     set_text(&mut r, "select 'from' from self   \n\n\n\nlimit 2");
     let p = rect_of(&r, sw::TIDY).center();
     r.click(p);
-    assert_eq!(r.app.shell6.step_editor.as_ref().expect("open").text, "SELECT 'from' FROM self\n\nLIMIT 2\n");
+    assert_eq!(r.app.shell6.step_editor.as_ref().expect("open").text, "SELECT 'from'\nFROM self\n\nLIMIT 2\n");
     r.step(vec![egui::Event::Key { key: egui::Key::Escape, physical_key: Some(egui::Key::Escape), pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }]);
     r.draw(3);
     assert!(r.app.shell6.step_editor.is_none(), "Escape closes it");
-    assert_eq!(r.app.project.saved_code[0].cells[0].text, "SELECT 'from' FROM self\n\nLIMIT 2\n", "and the table keeps the query");
+    assert_eq!(r.app.project.saved_code[0].cells[0].text, "SELECT 'from'\nFROM self\n\nLIMIT 2\n", "and the table keeps the query");
+}
+
+#[test]
+fn e4_tidy_says_why_it_left_an_unfinished_query_alone() {
+    let mut r = sql_rig("e4_tidy_no", false);
+    set_text(&mut r, "select 'from from self");
+    press(&mut r, sw::TIDY);
+    assert_eq!(r.app.shell6.step_editor.as_ref().expect("open").text, "select 'from from self");
+    assert!(matches!(pane(&r), Pane::Message { ok: false, ref text } if text.contains("quote mark ' on line 1 is not closed")), "{:?}", pane(&r));
 }
 
 #[test]

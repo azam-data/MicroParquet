@@ -97,6 +97,7 @@ pub mod steps_lang;
 pub mod step_replay;
 pub mod split_tables;
 pub mod sql_run;
+pub mod sql_tidy;
 #[cfg(feature = "banking")]
 pub mod rules;
 pub mod connectors;

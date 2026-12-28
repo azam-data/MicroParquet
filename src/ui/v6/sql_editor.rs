@@ -10,6 +10,7 @@ use crate::ui::theme_steplog as t;
 use crate::ui::v6::model::{galley, line_h, Mc};
 use crate::ui::v6::words::sqleditor as w;
 use micro_parquet::sql_run::{self, SqlPreview, Tok};
+use micro_parquet::sql_tidy;
 use micro_parquet::step_replay::StepLogDone;
 
 /// The editor's colours (`.tok-*`): the same palette as the step language.
@@ -169,11 +170,14 @@ impl MicroParquetApp {
             Act::OpenTab => self.sql_add_step(text, true),
             Act::ImportSql => self.sql_import(),
             Act::ExportSql => self.sql_export(text),
-            Act::Tidy => {
-                if let Some(e) = self.shell6.step_editor.as_mut() {
-                    e.text = sql_run::tidy(text);
+            Act::Tidy => match sql_tidy::tidy(text) {
+                Ok(tidied) => {
+                    if let Some(e) = self.shell6.step_editor.as_mut() {
+                        e.text = tidied;
+                    }
                 }
-            }
+                Err(e) => self.step_editor_say(false, format!("{e:#}")),
+            },
             Act::Copy => {
                 ctx.copy_text(text.to_string());
                 self.status_message = "Copied the query.".to_string();

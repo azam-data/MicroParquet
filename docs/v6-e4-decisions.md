@@ -14,8 +14,7 @@
   path as before). The pane says what happened. A bad query is never added.
 - **Snippets** are made from the open table's own columns (First 100 rows, Row count, Total <number> by <text>, Top 5 by
   <number>), and the "Tables and columns" list shows the table as `self` with its columns (a click inserts `"Column"`).
-- **Tidy** uppercases SELECT, FROM, JOIN, WHERE, GROUP BY, ORDER BY, LIMIT only outside 'text', "column names" and `--` notes,
-  trims line ends and blank runs (`sql_run::tidy`).
+- **Tidy** splits the query over lines, indents it and writes keywords in capitals (`sql_tidy::tidy`, `docs/v6-sql-tidy-decisions.md`).
 - The query is kept in the table's SQL tab text when the editor closes, so nothing typed is lost.
 
 ## Choices
