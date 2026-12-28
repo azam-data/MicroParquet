@@ -682,6 +682,12 @@ pub const MENU_ROW_H: f32 = 24.0;
 pub const LIST_MAX_H_S: f32 = 120.0;
 pub const LIST_MAX_H_M: f32 = 180.0;
 pub const LIST_MAX_H_L: f32 = 240.0;
+/// Dragging a row of a scrolled list: how near an edge the list starts to scroll (points), its full speed (points a
+/// second), the longest frame it counts (so a slow frame does not jump), and how faint the dragged row is.
+pub const DRAG_SCROLL_ZONE: f32 = 32.0;
+pub const DRAG_SCROLL_SPEED: f32 = 600.0;
+pub const DRAG_SCROLL_MAX_DT: f32 = 0.1;
+pub const DRAGGED_ROW_OPACITY: f32 = 0.4;
 // input fields
 pub const FIELD_W_S: f32 = 90.0;
 pub const COND_OP_W: f32 = 150.0;

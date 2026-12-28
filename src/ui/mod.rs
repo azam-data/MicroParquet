@@ -272,6 +272,8 @@ mod v6_ob_tests;
 #[cfg(test)]
 mod v6_split_tests;
 #[cfg(test)]
+mod v6_sort_drag_tests;
+#[cfg(test)]
 mod v6_t5_tests;
 #[cfg(test)]
 mod v6_u2_tests;

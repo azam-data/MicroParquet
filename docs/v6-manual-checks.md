@@ -7,7 +7,16 @@ check: the real Windows app, real Microsoft Office, and your own eyes.
 Use `synthetic_2000_rows.csv`, one Excel file with two sheets, and one PDF table. Keep them off GitHub.
 Projects saved by build 51839135584 or earlier are refused with a plain message. Projects saved by the final build keep opening in every later version.
 
-## New since the morning build of 28 December (build 52188564906): only this
+## New since build 52237960695: only this
+Everything you already ticked stays ticked, and projects you saved in the final builds still open.
+
+- [ ] Settings ▸ Sort lists: fill a list from Term Period and drag a term by its dots from the bottom to the top. The list scrolls by itself, and Save list keeps the order. A pivot by Term Period then shows that order.
+- [ ] Visuals, a chart with A/C type on X: press the small funnel on the X field and untick two types. Their bars go. Click the chip in the Filters box to change it; × brings the bars back.
+- [ ] Filters box ▸ + Add: filter by a column that is not on the chart. The total equals a pivot with the same filter. (If the filter leaves no rows on the file's last date, the chart shows an earlier balance with a note, and the pivot shows 0. Charts will follow pivots in the next release.)
+- [ ] The funnel on Balance: At least 10,000,000, Apply. It tests each row, not the bar's total. Compare with the same filter on the Data page.
+- [ ] Charts you already checked: open one or two saved ones. Without a filter their numbers are the same as before. Right-click a bar ▸ Keep only this still works, and now shows as a chip in the Filters box.
+
+## New since the morning build of 28 December (build 52188564906)
 - [ ] SQL editor: paste a long query on one line, press Tidy / Format. SELECT, FROM, WHERE and so on are on lines of their own, and Run gives the same result as before.
 - [ ] SQL editor: leave out a closing bracket or quote and press Tidy / Format. The query stays as it was, and a message says which one is open.
 
