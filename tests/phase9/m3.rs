@@ -140,6 +140,22 @@ fn m3_a_daily_tab_closes_at_the_last_balance_and_the_average_carries_the_balance
     assert_eq!(why.first().map(String::as_str), Some("No balance before 1 Nov 2026 for 'Accounts'"));
 }
 
+/// The as-of date is the table's, whatever the pivot's own filters leave: a branch with no row on the last date has no balance there,
+/// never the balance of an earlier date. (A chart, which reads the last date of the rows left, names the earlier date in a note.)
+#[test]
+fn m3_a_filter_that_empties_the_last_date_never_brings_back_an_earlier_balance() {
+    let dd = dir("p9m3_filter_last_date");
+    let df = DataFrame::new(vec![strs("Branch", &["BR-01", "BR-02", "BR-01"]).into(), dates("Date", &["2026-11-30", "2026-11-30", "2026-12-18"]).into(), nums("Balance", &[200.0, 20.0, 300.0])]).expect("data");
+    let mut s = spec(&["Branch"], &[], vec![time("Balance", TimeAgg::ClosingBalance)], &[]);
+    s.filters = vec![micro_parquet::models::PivotFilter { field: "Branch".into(), values: vec![Some("BR-02".into())] }];
+    let b = run(&dd, &df, scope(&dd, settings(1), "2026-12-18", vec![]), &s);
+    for row in ["BR-02", "Grand total"] {
+        let v = at(&b, row, "Closing balance of Balance");
+        assert!(v.is_none_or(|v| v == 0.0), "{row}: {v:?} is not of 18 Dec ({:?})", b.notes.iter().map(|n| n.text.clone()).collect::<Vec<_>>());
+        println!("{row}: {v:?} {:?}", b.notes.iter().map(|n| n.text.clone()).collect::<Vec<_>>());
+    }
+}
+
 #[test]
 fn m3_with_no_snapshot_on_or_before_the_start_the_average_is_blank_with_the_message_and_never_zero() {
     let dd = dir("p9m3_noprior");
