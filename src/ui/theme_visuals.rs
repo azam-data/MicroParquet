@@ -142,3 +142,10 @@ pub const VIS_PY_PAD: f32 = 6.25;
 pub const VIS_CHART_MIN_H: f32 = 40.0;
 /// The rows the notes under a visual may take before they end in "…" (the whole text is on hover).
 pub const VIS_NOTE_ROWS: usize = 2;
+
+/// The box of a visual's filter (not in the prototype; the look of the Pivots page's filter box, `PIV_POP_*`): its width, its gap to
+/// the inspector, the list of fields, and the funnel on a field's chip.
+pub const VIS_FILTER_W: f32 = 290.0;
+pub const VIS_FILTER_GAP: f32 = 6.25;
+pub const VIS_FILTER_LIST_H: f32 = 260.0;
+pub const VIS_FILTER_ICON: f32 = 10.0;

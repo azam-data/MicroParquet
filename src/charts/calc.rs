@@ -168,6 +168,7 @@ fn compute_base(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
     let level = spec.at_level();
     let spec = &level;
     let conditions = spec.row_conditions();
+    let earlier = earlier_date_note(&lf, spec, &conditions)?;
     let lf = if conditions.is_empty() { lf } else { crate::engine::filter_by_conditions(lf, &conditions).context("Chart: the drill path or the chart's filters could not be applied")? };
     // the date parts of the category, series or facet (W2) are added as columns first
     let fields = spec.date_fields();
@@ -209,7 +210,26 @@ fn compute_base(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
     };
     data.notes.extend(warnings);
     data.notes.extend(closing_notes);
+    data.notes.extend(earlier);
     Ok(data)
+}
+
+/// A balance is read on the last date of the rows the filters leave. When a filter on something else than the date takes out every
+/// row of the table's last date, the balances are of an earlier one: the chart says so, never shows them silently.
+fn earlier_date_note(lf: &LazyFrame, spec: &ChartSpec, conditions: &[crate::models::FilterCondition]) -> Result<Option<String>> {
+    let Some(date) = spec.closing.first().map(|c| c.date.clone()) else { return Ok(None) };
+    let on_date: Vec<_> = conditions.iter().filter(|c| c.lookup.is_none() && c.column == date).cloned().collect();
+    if on_date.len() == conditions.len() || !date_periods(spec).is_empty() {
+        return Ok(None);
+    }
+    let last = |conditions: &[crate::models::FilterCondition]| -> Result<Option<i32>> {
+        let rows = if conditions.is_empty() { lf.clone() } else { crate::engine::filter_by_conditions(lf.clone(), conditions).context("Chart: the drill path or the chart's filters could not be applied")? };
+        let d = rows.select([col(date.as_str()).cast(DataType::Date).max().cast(DataType::Int32).alias("d")]).collect().with_context(|| format!("Chart: the dates of '{date}' could not be read"))?;
+        Ok(d.column("d")?.i32()?.get(0))
+    };
+    let (Some(all), Some(left)) = (last(&on_date)?, last(conditions)?) else { return Ok(None) };
+    let word = |d: i32| chrono::NaiveDate::from_ymd_opt(1970, 1, 1).and_then(|e| e.checked_add_signed(chrono::Duration::days(d.into()))).map(|d| d.format("%-d %b %Y").to_string()).unwrap_or_default();
+    Ok((left < all).then(|| format!("The filters leave no rows on the last date, {}: the balances shown are of {}.", word(all), word(left))))
 }
 
 /// The columns that split the chart by the date its balances are on (the date itself, a part of it, a Calendar field), with their words.
