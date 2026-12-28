@@ -157,6 +157,10 @@ NAMES = ["Overview", "Summary", "Split", "Board View", "ALCO Table", "Breakdown"
 
 
 def page_name(o, *more):
+    if o.rng.random() < 0.3:
+        # names that read like a part of the request: all of it is the name
+        c, v = o.pick("cat"), o.rng.choice(o.pick("cat").values)
+        return o.rng.choice([f"{v} only", f"Only {v}", f"{o.things.capitalize()} by {c.name.replace('_', ' ')}", f"Totals per {c.name.replace('_', ' ')}", f"All {o.things}", f"{v} by month", f"Without {v}"])
     return o.rng.choice([o.rng.choice(NAMES), *more])
 
 

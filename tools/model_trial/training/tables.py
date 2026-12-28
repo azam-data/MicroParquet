@@ -289,7 +289,7 @@ def world(rng, domain):
     """The tables of one made-up project."""
     data = data_table(rng, domain)
     out = [data]
-    if rng.random() < 0.6:
+    if data.of("cat") and rng.random() < 0.6:
         out.append(lookup_table(rng, data))
     out.append(messy_table(rng))
     out.append(wide_table(rng))

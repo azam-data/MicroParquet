@@ -31,6 +31,8 @@ def weighted(rng, items):
 def slip(rng, o, lines, names):
     """The same commands with one mistake a model makes, for it to learn how to read an error. The app must refuse them."""
     text = "\n".join(lines)
+    if " / 100" in text and any(c.kind == "rate" and c.name in text for c in o.t.cols) and rng.random() < 0.8:
+        return text.replace(" / 100", "", 1)
     cats = [c for c in o.t.cols if c.kind == "cat"]
     if lines[0].startswith("Table.Filter(") and rng.random() < 0.6:
         # the value looked for in another column, or its meaning written for its code

@@ -84,7 +84,7 @@ fn check() -> anyhow::Result<()> {
             println!("{} requests, {} with a right answer, {} where it should ask. The model reads about {} characters first.", tasks.len(), done.len(), tasks.iter().filter(|t| t.answer.is_empty()).count(), chat::prompt_size(world, t, Told::All)?);
         }
     }
-    for p in forgive::problems() {
+    for p in guard::problems().into_iter().chain(forgive::problems()) {
         bad += 1;
         println!("{p}");
     }

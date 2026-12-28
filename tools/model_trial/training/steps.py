@@ -478,7 +478,7 @@ def k_names(o):
     c = messy(o, "spaced")
     new = o.name(c.name.replace("_", " ") + " Std", "Name Clean", "Standard Name")
     o.cols = o.cols + [Col(new, "text", [])]
-    return Step(CLEAN, [f"add a column {new} with {o.call(c)} written one way, using the app's name cleaning", f"standardise the names in {c.name} into a new column {new}", f"normalise {c.name} into {new}"], f"Text.NormaliseNames(Prev, {s(c.name)}, {s(new)})", new=[new])
+    return Step(CLEAN, [f"add a column {new} with {o.call(c)} written one way, using the app's name cleaning", f"standardise the names in {c.name} into a new column {new}", f"normalise {c.name} into {new}", f"put the cleaned spelling of {o.call(c)} in {new}, with the app's own name cleaning", f"add {new}: {c.name} with every name spelt one way, by the app's cleaning"], f"Text.NormaliseNames(Prev, {s(c.name)}, {s(new)})", new=[new])
 
 
 # ---- new columns
@@ -562,7 +562,17 @@ def n_interest(o):
     x, y = o.call(b), o.call(r)
     word, div, names = o.rng.choice([("one year", "", ["Annual Interest", "Interest Year"]), ("a year", "", ["Yearly Income", "Interest"]), ("one month", " / 12", ["Monthly Interest", "Interest Month"]), ("one quarter", " / 4", ["Quarter Interest"]), ("one day (365 days a year)", " / 365", ["Interest Day", "Per Day"]), ("90 days on a 360-day year", " * 90 / 360", ["Interest 90D"])])
     new = o.name(*names)
-    return added(o, new, f"{q(b.name)} * {q(r.name)} / 100{div}", [f"add {new}: the interest on {x} for {word}, {y} is in percent", f"work out the interest for {word} from {x} and {y} (percent) in {new}", f"add a column {new} with {b.name} times {r.name} percent, for {word}"])
+    return added(o, new, f"{q(b.name)} * {q(r.name)} / 100{div}", [f"add {new}: the interest on {x} for {word}, {y} is in percent", f"work out the interest for {word} from {x} and {y} (percent) in {new}", f"add a column {new} with {b.name} times {r.name} percent, for {word}",
+                                                                                f"add {new}: {x} times {y}, for {word}", f"how much interest does each {o.t.thing} bring in {word}? put it in {new}", f"add the interest of {word} on {b.name} at {r.name} as {new}", f"calculate {new} from {b.name} and {r.name}, the interest for {word}"])
+
+
+def t_interest(o):
+    """A rate is held in percent: the interest in taka is the balance times the rate over 100, in a total as well."""
+    b, r, k = o.pick("balance"), o.pick("rate"), o.pick("cat")
+    word, div, names = o.rng.choice([("a year", "", ["Yearly Interest", "Interest A Year"]), ("a month", " / 12", ["Interest A Month", "Month Interest"]), ("a day, 365 days a year", " / 365", ["Interest A Day", "Day Interest"])])
+    a, by = alias(o, names, [k.name]), o.call(k, False)
+    after_totals(o, [k], [("", "", a)])
+    return Step(TOTALS, [f"give me the interest for {word} per {by}, from {b.name} and {r.name}: columns {k.name} and {a}", f"show the total interest of {word} by {by} as {k.name} and {a}", f"make a table with the interest for {word} on {o.call(b)} at {o.call(r)} for each {by}, columns {k.name}, {a}"], query(o, [q(k.name), f"SUM({q(b.name)} * {q(r.name)} / 100{div}) AS {q(a)}"], group=q(k.name)), [f"how much interest comes from each {by} in {word}? Columns {k.name} and {a}"], new=[a])
 
 
 def n_flag(o):
@@ -837,31 +847,36 @@ def b_band(o):
 def b_limit(o):
     a, b, k = o.pick("limit"), o.pick("balance"), o.rng.choice([10, 20, 40, 50, 75])
     line = f"Bank.LimitUtilisation(Prev, limit_col = {s(a.name)}, bal_col = {s(b.name)}, ccf_pct = {k:.1f})"
-    return Step(BANK, [f"work out limit utilisation from {a.name} and {b.name} with a credit conversion factor of {k} percent", f"show how much of {o.call(a)} is used by {o.call(b)}, the unused part counts for {k}%", f"add the limit usage and exposure, CCF {k}%"], line)
+    return Step(BANK, [f"work out limit utilisation from {a.name} and {b.name} with a credit conversion factor of {k} percent", f"show how much of {o.call(a)} is used by {o.call(b)}, the unused part counts for {k}%", f"add the limit usage and exposure, CCF {k}%", f"work out how far the limits are drawn, unused part at {k} percent", f"add the use of each limit with {k}% of the undrawn part counted"], line, [f"how much of its limit has every {o.t.thing} used? Count the free part at {k} percent", f"limit utilisation please, credit conversion factor {k}%"])
 
 
 def b_shock(o):
     b, r, m, (d, said) = o.pick("balance"), o.pick("rate"), o.pick("due"), b_date(o)
-    bps = o.rng.choice([-200, -100, -75, 25, 75, 150, 200, 250])
-    way = f"rates {'rise' if bps > 0 else 'fall'} by {abs(bps)} basis points" if o.rng.random() < 0.5 else f"a shock of {bps:+} bps"
+    bps = o.rng.choice([-200, -100, -75, 25, 50, 75, 150, 200, 250])
+    way = f"rates {'rise' if bps > 0 else 'fall'} by {abs(bps)} basis points"
+    way2 = o.rng.choice([way.replace("rise", "go up").replace("fall", "go down"), f"a shock of {bps:+} bps"])
+    sides = [c for c in o.cols if set(c.values) == {"Asset", "Liability"}]
+    side = s(sides[0].name) if sides else "none"
+    tell = o.rng.choice([f"{sides[0].name} says asset or liability", f"the side is in {sides[0].name}"]) if sides else "there is no side column"
     if o.rng.random() < 0.55:
-        line = f"Bank.RateShock(Prev, bal_col = {s(b.name)}, rate_col = {s(r.name)}, mat_col = {s(m.name)}, cutoff_date = {s(d)}, shock_bps = {bps:.1f}, side_col = none, reprice_col = none, beta_file = none, product_col = none, floor_pct = none)"
-        return Step(BANK, [f"work out the change in net interest income for {way} from {said}. There is no side column, beta file, repricing date, product column or floor", f"show the NII effect of {way}, as of {said}, with no side, repricing date, beta file, product or floor"], line)
+        line = f"Bank.RateShock(Prev, bal_col = {s(b.name)}, rate_col = {s(r.name)}, mat_col = {s(m.name)}, cutoff_date = {s(d)}, shock_bps = {bps:.1f}, side_col = {side}, reprice_col = none, beta_file = none, product_col = none, floor_pct = none)"
+        rest = o.rng.choice(["no beta file, repricing date, product column or floor", "without a repricing date, beta file, product or floor"])
+        return Step(BANK, [f"work out the change in net interest income for {way2} from {said}, {tell}, {rest}", f"show the NII effect of {way2}, as of {said}, {tell}, {rest}"], line, [f"what does net interest income do if {way}? Start from {said}. {capital(tell)}. {capital(rest)}", f"how does NII change when {way}, counted from {said}? {capital(tell)}, {rest}"])
     k, y = o.rng.choice([1, 2, 4, 12]), o.rng.choice([0.0833, 0.25, 1.0])
-    line = f"Bank.Duration(Prev, bal_col = {s(b.name)}, rate_col = {s(r.name)}, mat_col = {s(m.name)}, cutoff_date = {s(d)}, compounding_freq = {k}, shock_bps = {bps:.1f}, default_sight_years = {y}, side_col = none)"
-    return Step(BANK, [f"work out duration and the change in economic value for {way} as of {said}, compounding {k} time{'s' if k > 1 else ''} a year, items without a date count as {y} years. No side column", f"duration, DV01 and EVE for {way}, from {said}, compounding {k} a year, sight items {y} years, no side column"], line)
+    line = f"Bank.Duration(Prev, bal_col = {s(b.name)}, rate_col = {s(r.name)}, mat_col = {s(m.name)}, cutoff_date = {s(d)}, compounding_freq = {k}, shock_bps = {bps:.1f}, default_sight_years = {y}, side_col = {side})"
+    return Step(BANK, [f"work out duration and the change in economic value for {way2} as of {said}, compounding {k} time{'s' if k > 1 else ''} a year, items without a date count as {y} years, {tell}", f"duration, DV01 and EVE for {way2}, from {said}, compounding {k} a year, sight items {y} years, {tell}"], line)
 
 
 SINGLE = [(f_value, 9), (f_not_value, 9), (f_list, 8), (f_number, 7), (f_out, 5), (f_between, 4), (f_date, 7), (f_blank, 4), (f_text, 3), (f_two, 8), (f_or, 8), (f_sort, 5), (f_sort2, 4), (f_top, 6), (f_rows, 4),
           (c_keep, 6), (c_drop, 9), (c_move, 8), (c_rename, 4), (c_rename2, 3), (c_copy, 2), (c_index, 3), (c_type, 2), (c_unpivot, 6),
-          (k_round, 6), (k_upper, 4), (k_distinct, 4), (k_trim, 5), (k_fill, 4), (k_number, 4), (k_date, 6), (k_split, 5), (k_repeat, 4), (k_names, 2),
-          (n_unit, 5), (n_minus, 7), (n_known, 5), (n_plus, 4), (n_share, 9), (n_times, 4), (n_convert, 2), (n_interest, 7), (n_flag, 6), (n_levels, 6), (n_bin, 4), (n_rank, 6), (n_parts, 5), (n_periods, 7),
+          (k_round, 6), (k_upper, 4), (k_distinct, 4), (k_trim, 5), (k_fill, 4), (k_number, 4), (k_date, 6), (k_split, 5), (k_repeat, 4), (k_names, 6),
+          (n_unit, 5), (n_minus, 7), (n_known, 5), (n_plus, 4), (n_share, 9), (n_times, 4), (n_convert, 2), (n_interest, 22), (n_flag, 6), (n_levels, 6), (n_bin, 4), (n_rank, 6), (n_parts, 5), (n_periods, 7),
           (t_group, 30), (t_short, 7), (t_where, 14), (t_having, 9), (t_order, 9), (t_all, 5), (t_check, 4),
-          (b_bucket, 6), (b_band, 4), (b_limit, 4), (b_shock, 5)]
+          (t_interest, 10), (b_bucket, 12), (b_band, 9), (b_limit, 14), (b_shock, 16)]
 
 # steps that may come after or before others in one request
 CHAINED = [f_out, f_between, f_sort2, f_or, n_levels, n_rank, n_times, n_unit, n_parts, c_type, c_unpivot, c_unpivot, c_rename2, c_copy, k_distinct, t_where, t_all, f_top, f_top, f_top, f_value, f_value, f_not_value, f_not_value, f_list, f_number, f_date, f_blank, f_two, f_sort, f_rows, c_keep, c_drop, c_drop, c_move, c_rename, c_rename, c_index, c_unpivot, k_round, k_round, k_upper, k_trim, k_trim, k_fill, k_fill, k_number, k_number, k_date, k_date, k_repeat, k_split,
-           n_unit, n_minus, n_plus, n_share, n_share, n_interest, n_flag, n_periods, t_group, t_group, t_short, t_order]
+           n_unit, n_minus, n_plus, n_share, n_share, n_interest, n_interest, t_interest, n_flag, n_periods, t_group, t_group, t_short, t_order]
 
 
 def scope(o):

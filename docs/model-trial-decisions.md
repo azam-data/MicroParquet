@@ -55,3 +55,12 @@ The owner asked whether a smaller Qwen3.5-2B can do the same job, and runs it on
 - **Trained from the original model, not from round 1:** nothing of round 1 has to be found and added, and what it learned by heart does not come along. It takes about 7 hours of training in place of 2.5, well within Kaggle's 12 for one run.
 - **Tested three ways:** as in round 1; with less chance in its words (temperature 0.1); and with the refusal of unknown filter values as well. Which way to use is chosen on the earlier 150, not on the unseen 100.
 - **The unseen 100 stay unseen.** Their report was opened once, and four of their misses were read by accident. No example or rule was made from them, and the new columns were checked against the names in their tables.
+
+## Round 2 of the 4B
+
+**Round 1 (29 Dec 2026, Colab T4):** unseen 90 of 100 right and 5 wrong but taken by the app; earlier 140 of 150 and 6. It reaches 90% right but not the 3% line for wrong answers.
+
+- **The examples of the 2B's round 2, with more of what the earlier 150 showed to be too rare:** interest from a rate in percent, also as a total by group (a rate not divided by 100 makes interest 100 times too big; about 1 in 140 examples had it, now about 1 in 40), the banking commands (twice as many, with a column that says asset or liability), name cleaning, and names that read like part of the request ("ACT only").
+- **Interest without the division by 100 is refused** in the `checked` way of running (`guard.rs`), as a balance times a rate held in percent.
+- **On Kaggle, from the original model:** 8 hours of training is about 4,400 examples, against 1,560 in round 1, and fits one run of 12 hours. Going on from round 1 would mean bringing files over from the owner's Google Drive, and that model learned from instructions without the columns' values.
+- **To be run only if round 2 of the 2B shows that the new examples help.**

@@ -80,6 +80,9 @@ def spec(rng):
             if rng.random() < share:
                 w, say, span = rng.choice(pool)
                 out.append((w, kind, say, span, None))
+        if rng.random() < 0.4:
+            w, say = rng.choice([("Book Side", ["book side", "side"]), ("AL Type", ["asset or liability type"]), ("Sheet Side", ["side of the balance sheet"])])
+            out.append((w, "cat", say, ["Asset", "Liability"], None))
     amounts, counts = rng.sample(AMOUNTS, rng.randint(2, 4)), rng.sample(COUNTS, rng.choice([1, 1, 2]))
     if rng.random() < 0.5:
         # two columns that something can be worked out from

@@ -195,6 +195,9 @@ impl World {
         let columns: Vec<String> = self.frame(table)?.get_column_names().iter().map(|c| c.to_string()).collect();
         let text = &crate::forgive::tidy(text, table, &columns);
         crate::guard::plain_average(text, &columns)?;
+        if self.values_checked {
+            crate::guard::percent_kept(text, &columns)?;
+        }
         let calls = syntax::read_calls(text)?;
         if calls.is_empty() {
             anyhow::bail!("There is no command in the text.");

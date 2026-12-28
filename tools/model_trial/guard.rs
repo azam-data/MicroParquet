@@ -77,3 +77,36 @@ pub fn values_exist(conditions: &[FilterCondition], rows: &DataFrame) -> anyhow:
     }
     Ok(())
 }
+
+/// Refuses interest worked out from a rate held in percent as if it were a share: the figure would be 100 times too big. A rate times
+/// a balance over the balance is a weighted average, which stays in percent.
+pub fn percent_kept(text: &str, columns: &[String]) -> anyhow::Result<()> {
+    let squeezed: String = text.to_lowercase().chars().filter(|c| !matches!(c, ' ' | '"' | '\\' | '(' | ')')).collect();
+    let (rates, balances): (Vec<&String>, Vec<&String>) = (columns.iter().filter(|c| is_rate(None, c)).collect(), columns.iter().filter(|c| is_balance(None, c)).collect());
+    let bare = |c: &str| c.to_lowercase().replace(' ', "");
+    for line in squeezed.lines().filter(|l| l.starts_with("table.addcolumn") || l.starts_with("table.sql")) {
+        for r in &rates {
+            for b in &balances {
+                let product = [format!("{}*{}", bare(b), bare(r)), format!("{}*{}", bare(r), bare(b))].iter().any(|p| line.contains(p.as_str()));
+                let scaled = ["100", "0.01", "1200", "36500", "36000"].iter().any(|n| line.contains(n));
+                let average = line.contains(&format!("/sum{}", bare(b)));
+                if product && !scaled && !average {
+                    anyhow::bail!("{r} is in percent (9.5 means 9.5%), so {b} * {r} is 100 times too big. For interest write {b} * {r} / 100.");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Proves `percent_kept` on a few lines: what is wrong, or nothing.
+pub fn problems() -> Vec<String> {
+    let columns = ["Loan Balance".to_string(), "Interest_Rate".to_string()];
+    let lines = [
+        (false, r#"Table.AddColumn(Prev, "Day", "\"Loan Balance\" * Interest_Rate / 365")"#),
+        (true, r#"Table.AddColumn(Prev, "Day", "\"Loan Balance\" * Interest_Rate / 100 / 365")"#),
+        (true, r#"Table.Sql(Prev, "SELECT SUM(\"Loan Balance\" * Interest_Rate) / SUM(\"Loan Balance\") AS Avg_Rate FROM self")"#),
+        (false, r#"Table.Sql(Prev, "SELECT SUM(Interest_Rate * \"Loan Balance\") AS Interest FROM self")"#),
+    ];
+    lines.iter().filter(|(fine, l)| percent_kept(l, &columns).is_ok() != *fine).map(|(fine, l)| format!("the check of percent rates should {} {l}", if *fine { "take" } else { "refuse" })).collect()
+}
