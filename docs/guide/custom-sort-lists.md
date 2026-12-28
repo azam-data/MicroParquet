@@ -25,7 +25,7 @@ Puts text values in the order a bank reads them, not the order of the alphabet. 
 ## 5. Step by step
 
 1. Settings ▸ "Sort lists" (or Ctrl+K: "custom sort lists"). Click "+ New list".
-2. Type the Name. Add values with "Add value", or paste one per line in "Add several values" and click "Add these lines". "Move up", "Move down" and the cross change the order.
+2. Type the Name. Add values with "Add value", or paste one per line in "Add several values" and click "Add these lines". To move a value, drag the dots beside its number to its new place; the list scrolls when you reach its top or bottom edge, and Esc cancels. "Move up" and "Move down" move it one place, and the cross removes it.
 3. Or open a file, choose a column in "Fill from column" and click "Fill from column": its distinct values arrive in natural order, ready to reorder.
 4. Click "Save list". "Rename" changes the name of the selected list; "Delete" asks first.
 5. In Sort, each level has an "Order" choice: Natural, one of your lists, or Tenor. "Lowest first" follows the list; "Highest first" reverses it.

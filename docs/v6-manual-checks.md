@@ -94,6 +94,7 @@ Projects saved by any earlier test build are refused with a plain message. That 
 
 ## Saved code
 - [ ] SQL editor: write a query, close the editor, save the project, open it again. The query is in the list at the left, under its name.
+- [ ] Settings ▸ Sort lists: fill a list from Term Period and drag a term by its dots from the bottom to the top. The list scrolls by itself, and Save list keeps the order.
 - [ ] SQL editor: paste a long query on one line, press Tidy / Format. SELECT, FROM, WHERE and so on are on lines of their own, and Run gives the same result as before.
 - [ ] SQL editor and Python editor: + New, type a name, Save, Rename, Delete. None of them needs a run.
 - [ ] Open a CSV and type a nickname in Columns and types. In the SQL editor of another table: `SELECT * FROM nickname`.
