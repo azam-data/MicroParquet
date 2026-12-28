@@ -131,6 +131,7 @@ Do them in Pivotry. Do the first one and the last two in MicroParquet too. Start
 
 ## Saved code
 - [ ] SQL editor: write a query, close the editor, save the project, open it again. The query is in the list at the left, under its name.
+- [ ] SQL editor: paste a long query on one line, press Tidy / Format. SELECT, FROM, WHERE and so on are on lines of their own, and Run gives the same result as before.
 - [ ] SQL editor and Python editor: + New, type a name, Save, Rename, Delete. None of them needs a run.
 - [ ] Open a CSV and type a nickname in Columns and types. In the SQL editor of another table: `SELECT * FROM nickname`.
 
