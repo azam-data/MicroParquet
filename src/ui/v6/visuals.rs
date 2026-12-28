@@ -253,6 +253,9 @@ impl MicroParquetApp {
         if let (true, Some(e), Some(s)) = (show_inspector, active.as_ref(), spec.as_ref()) {
             let side = egui::Rect::from_min_max(egui::pos2(body.right() - inspector_w, body.top()), body.max);
             self.visual_inspector(ui, side, &m, e.id, s, &mut acts, &mut rects);
+            self.visual_filter_box(ui, side, &m, e.id, s, &mut rects);
+        } else {
+            self.shell6.visuals_page.filter = None;
         }
         self.ws.hint_rects = rects;
         for a in acts {

@@ -158,6 +158,28 @@ mod tests {
         assert_eq!(total(&d), 9.0, "{:?}", d.values);
     }
 
+    /// BR-02 has no row on 18 Dec: filtered to it, the balance is of November, and the chart says so. A filter on the date itself is
+    /// the reader's own choice of date, so nothing is said.
+    #[test]
+    fn a_filter_that_empties_the_last_date_is_named() {
+        use crate::models::{CondOp, FilterCondition};
+        let base = TabSource::SingleFile { path: "x.csv".into(), is_parquet: false, config: Default::default() };
+        let run = |c: FilterCondition| {
+            let spec = ChartSpec { category: "Branch".into(), by_value: false, measures: vec![m("Balance", ChartAgg::Sum, None)], filters: vec![c], ..Default::default() };
+            compute(table(), &mark(spec, &table(), &base).expect("marked")).expect("a chart")
+        };
+        let named = |d: &crate::chart::ChartData| d.notes.iter().any(|n| n.contains("no rows on the last date, 18 Dec 2026") && n.contains("are of 30 Nov 2026"));
+        let d = run(FilterCondition { column: "Branch".into(), op: CondOp::InList, values: vec!["BR-02".into()], ..Default::default() });
+        assert_eq!((total(&d), named(&d)), (20.0, true), "{:?}", d.notes);
+        // rows are tested one by one, before they are added up
+        let d = run(FilterCondition { column: "Balance".into(), op: CondOp::Lte, value: "200".into(), ..Default::default() });
+        assert_eq!((total(&d), named(&d)), (220.0, true), "{:?}", d.notes);
+        let d = run(FilterCondition { column: "As_Of_Date".into(), op: CondOp::Lte, value: "2026-11-30".into(), ..Default::default() });
+        assert_eq!((total(&d), named(&d)), (220.0, false), "{:?}", d.notes);
+        let d = run(FilterCondition { column: "Branch".into(), op: CondOp::InList, values: vec!["BR-01".into()], ..Default::default() });
+        assert_eq!((total(&d), named(&d)), (300.0, false), "{:?}", d.notes);
+    }
+
     #[test]
     fn split_by_the_date_every_date_shows_its_own_balance() {
         let d = chart("As_Of_Date", vec![m("Balance", ChartAgg::Sum, None)]);

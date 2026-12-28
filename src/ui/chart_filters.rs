@@ -58,7 +58,7 @@ impl FieldKey {
         }
     }
 
-    fn of_condition(c: &FilterCondition) -> Self {
+    pub(crate) fn of_condition(c: &FilterCondition) -> Self {
         match &c.lookup {
             Some(l) => Self::of_lookup(l),
             None => Self::of(&c.column, &c.part),
@@ -85,9 +85,15 @@ pub struct ChartFilterState {
 impl MicroParquetApp {
     /// Asks the worker for the values of the open tick list's field (`search`: only those that contain it).
     pub(crate) fn chart_picker_request(&mut self, key: &FieldKey, search: Option<String>) {
-        let Some(tab) = self.chart.tab_id.and_then(|id| self.tabs.iter().find(|t| t.id == id)).or_else(|| self.tabs.get(self.active_tab)) else {
+        let Some(id) = self.chart.tab_id.filter(|id| self.tabs.iter().any(|t| t.id == *id)).or_else(|| self.tabs.get(self.active_tab).map(|t| t.id)) else {
             return;
         };
+        self.chart_picker_request_of(id, key, search);
+    }
+
+    /// The same for a field of tab `src` (the table a visual reads).
+    pub(crate) fn chart_picker_request_of(&mut self, src: u64, key: &FieldKey, search: Option<String>) {
+        let Some(tab) = self.tabs.iter().find(|t| t.id == src) else { return };
         let mut steps = tab.steps[..tab.exec_steps.min(tab.steps.len())].to_vec();
         if let Some(p) = &key.part {
             steps.push(TransformStep::date_field_step(p));
@@ -464,7 +470,7 @@ impl MicroParquetApp {
 
 /// Why the filter being added cannot be added yet, in words; `None` when it can. A value by a part is checked as the part (W9);
 /// by Date it is a day written YYYY-MM-DD.
-fn add_problem(c: &FilterCondition) -> Option<String> {
+pub(crate) fn add_problem(c: &FilterCondition) -> Option<String> {
     if c.value.trim().is_empty() {
         return Some("Enter a value.".to_string());
     }
