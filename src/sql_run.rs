@@ -147,8 +147,6 @@ pub(crate) const KEYWORDS: &[&str] = &[
     "END", "AND", "OR", "NOT", "IN", "IS", "NULL", "LIKE", "BETWEEN", "DISTINCT", "UNION", "ALL", "WITH", "OVER", "PARTITION", "USING",
 ];
 pub(crate) const FUNCTIONS: &[&str] = &["SUM", "COUNT", "AVG", "ROUND", "MIN", "MAX", "COALESCE", "ABS", "CAST", "LOWER", "UPPER", "LENGTH", "SUBSTR", "TRIM", "CONCAT", "FLOOR", "CEIL"];
-/// The keywords the Tidy button writes in capitals (the prototype's list; "LEFT JOIN" and the like come out of the words).
-const TIDY_WORDS: &[&str] = &["SELECT", "FROM", "LEFT", "INNER", "JOIN", "WHERE", "GROUP", "BY", "ORDER", "LIMIT"];
 
 /// Cuts `text` into pieces `(from, to, kind)` that together cover it. A `--` note, a 'text' and a "column name" are one
 /// piece each, so nothing inside them is taken for a keyword.
@@ -207,36 +205,6 @@ pub fn tokens(text: &str) -> Vec<(usize, usize, Tok)> {
     out
 }
 
-/// The Tidy button: no spaces at the end of a line, no run of blank lines, the main keywords in capitals (never inside a
-/// 'text', a "column name" or a `--` note), one new line at the end.
-pub fn tidy(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for (from, to, kind) in tokens(text) {
-        let piece = &text[from..to];
-        if kind == Tok::Keyword && TIDY_WORDS.contains(&piece.to_ascii_uppercase().as_str()) {
-            out.push_str(&piece.to_ascii_uppercase());
-        } else {
-            out.push_str(piece);
-        }
-    }
-    let lines: Vec<&str> = out.lines().map(|l| l.trim_end()).collect();
-    let mut joined = String::new();
-    let mut blanks = 0;
-    for l in lines {
-        if l.is_empty() {
-            blanks += 1;
-            if blanks > 1 {
-                continue;
-            }
-        } else {
-            blanks = 0;
-        }
-        joined.push_str(l);
-        joined.push('\n');
-    }
-    format!("{}\n", joined.trim())
-}
-
 /// The join kinds' names in the join dialog (kept here so `models.rs` stays under its size cap).
 impl crate::models::SqlJoinKind {
     pub fn label(&self) -> &'static str {
@@ -272,12 +240,6 @@ mod tests {
         let n = Series::new("n".into(), &[Some(1_234_567_i64), None]);
         assert_eq!(cell_text(&n, 0).unwrap(), "1,234,567");
         assert_eq!(cell_text(&n, 1).unwrap(), "");
-    }
-
-    #[test]
-    fn tidy_writes_keywords_in_capitals_but_leaves_text_and_notes_alone() {
-        let t = tidy("select \"from\", 'where x'   from self -- group by it  \n\n\n\nlimit 5");
-        assert_eq!(t, "SELECT \"from\", 'where x'   FROM self -- group by it\n\nLIMIT 5\n");
     }
 
     #[test]
