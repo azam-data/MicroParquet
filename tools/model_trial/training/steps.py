@@ -5,10 +5,17 @@ from both before the example is used."""
 import datetime as dt
 import re
 
+import pool
 from say import args, capital, cols, day, either, lit, lst, month_end, nice, number, plain, plural, q, rec, s
 from tables import Col, styled
 
 FILTER, COLUMNS, CLEAN, CALC, TOTALS, BANK = "Filter and sort", "Columns", "Cleaning", "New columns", "Totals and SQL", "Banking"
+
+
+def reads_as(code, meaning):
+    """Whether the letters of a code come in this order in its meaning: OPN in open."""
+    left = iter(meaning.lower())
+    return all(x in left for x in code.lower())
 
 
 class No(Exception):
@@ -51,8 +58,12 @@ class Open:
 
     def value(self, col, v):
         m = col.meaning.get(v)
-        if m and self.rng.random() < 0.6:
+        r = self.rng.random()
+        if m and r < 0.5:
             return self.rng.choice([f"{m} ({v})", f"{v} ({m})"])
+        # the meaning alone, where the code can be read off it
+        if m and r < 0.75 and (v in pool.FLAGS or reads_as(v, m)):
+            return m
         return v.lower() if not m and v[:1].isalpha() and not v.isupper() and self.rng.random() < 0.25 else v
 
     def name(self, *words):
@@ -360,7 +371,7 @@ def c_index(o):
     new, a, by = o.name("Row No", "SL", "Line", "Seq"), o.rng.choice([1, 1, 1, 0, 10, 501]), o.rng.choice([1, 1, 1, 1, 10])
     more = f" in steps of {by}" if by > 1 else ""
     o.cols = o.cols + [Col(new, "index", [])]
-    return Step(COLUMNS, [f"number the rows from {a}{more} in a new column {new}", f"add a row number column {new} starting at {a}{', going up by ' + str(by) if by > 1 else ''}", f"add a serial number called {new}, first row is {a}{more}"], f"Table.AddIndex(Prev, {s(new)}, {a}, {by})", new=[new])
+    return Step(COLUMNS, [f"number the rows from {a}{more} in a new column {new}", f"add a row number column {new} starting at {a}{', going up by ' + str(by) if by > 1 else ''}", f"add a serial number called {new}, first row is {a}{more}", f"add a running number {new}, beginning with {a}{more}", f"count the rows in {new}, starting from {a}{more}"], f"Table.AddIndex(Prev, {s(new)}, {a}, {by})", new=[new])
 
 
 def c_type(o):
@@ -375,7 +386,7 @@ def c_unpivot(o):
     if o.t.shape != "wide" or len(o.cols) != len(o.t.cols) or any(a is not b for a, b in zip(o.cols, o.t.cols)):
         raise No
     keep, heads, p = o.cols[0], o.cols[1:], o.t.period
-    o.cols = [keep, Col("Attribute", "text", []), Col("Value", "count", [])]
+    o.cols = [keep, Col("Attribute", "cat", [p], [h.name for h in heads]), Col("Value", "count", [])]
     return Step(COLUMNS, [f"turn the {p} columns into rows", f"unpivot the {plural(p)}, keep {keep.name}", f"make one row for each {keep.name} and {p}", f"stack {either([h.name for h in heads])} into rows next to {keep.name}"], f"Table.Unpivot(Prev, {cols([keep.name])}, true)", [f"I want {keep.name}, Attribute and Value instead of a column per {p}"], how="any")
 
 
@@ -490,6 +501,10 @@ SUMS = [("Basic Pay", "Allowance", ["Gross Pay", "Total Pay"], "gross pay"), ("N
 SHARES = [("Revenue", "Quantity", ["Price Each", "Revenue Per Piece"], "revenue per piece", 1), ("Bill Amount", "Units Used", ["Cost Per Unit", "Unit Price"], "bill per unit", 1), ("BDT Amount", "USD Amount", ["FX Rate", "Taka Per Dollar"], "taka per dollar", 1), ("Loan Balance", "Credit Limit", ["Usage Pct", "Used Pct"], "share of the limit in use", 100), ("Card Balance", "Card Limit", ["Usage Pct", "Used Pct"], "share of the card limit used", 100), ("Spent", "Approved Cost", ["Spent Pct", "Budget Used"], "share of the approved cost already spent", 100), ("Collected", "Bill Amount", ["Collection Pct", "Paid Pct"], "part of the bill collected", 100), ("Discount", "Revenue", ["Discount Pct"], "discount against revenue", 100), ("Tax", "Net Amount", ["Tax Pct"], "tax against the net amount", 100), ("Stock Value", "On Hand", ["Value Each"], "value per piece", 1), ("Past Due", "Loan Balance", ["Past Due Pct"], "past due against the loan balance", 100)]
 
 
+PAIRS, SUMS, SHARES = PAIRS + pool.PAIRS, SUMS + pool.SUMS, SHARES + pool.SHARES
+CLEAR = ("profit", "unused limit", "free limit", "revenue after discount", "amount after the fee", "gain over the book cost", "amount with charges", "pay with bonus")
+
+
 def both(o, table):
     found = [(p, a, b) for p in table for a in o.cols for b in o.cols if a.name == styled(p[0], o.t.style) and b.name == styled(p[1], o.t.style)] if o.t.shape == "data" else []
     if not found:
@@ -505,7 +520,7 @@ def n_minus(o):
 
 def n_known(o):
     """What the words mean is clear from the columns that are there: no reason to ask."""
-    p, a, b = both(o, [x for x in PAIRS if x[3] in ("profit", "unused limit", "free limit", "revenue after discount", "amount after the fee")])
+    p, a, b = both(o, [x for x in PAIRS if x[3] in CLEAR])
     new = o.name(*p[2])
     return added(o, new, f"{q(a.name)} - {q(b.name)}", [f"add the {p[3]} of each {o.t.thing} as {new}", f"add a column {new} with the {p[3]}", f"work out the {p[3]} in a new column {new}"], [f"how much is the {p[3]} on every {o.t.thing}? Put it in {new}"])
 
@@ -845,8 +860,20 @@ SINGLE = [(f_value, 9), (f_not_value, 9), (f_list, 8), (f_number, 7), (f_out, 5)
           (b_bucket, 6), (b_band, 4), (b_limit, 4), (b_shock, 5)]
 
 # steps that may come after or before others in one request
-CHAINED = [f_value, f_value, f_not_value, f_not_value, f_list, f_number, f_date, f_blank, f_two, f_sort, f_rows, c_keep, c_drop, c_drop, c_move, c_rename, c_rename, c_index, c_unpivot, k_round, k_round, k_upper, k_trim, k_trim, k_fill, k_fill, k_number, k_number, k_date, k_date, k_repeat, k_split,
+CHAINED = [f_out, f_between, f_sort2, f_or, n_levels, n_rank, n_times, n_unit, n_parts, c_type, c_unpivot, c_unpivot, c_rename2, c_copy, k_distinct, t_where, t_all, f_top, f_top, f_top, f_value, f_value, f_not_value, f_not_value, f_list, f_number, f_date, f_blank, f_two, f_sort, f_rows, c_keep, c_drop, c_drop, c_move, c_rename, c_rename, c_index, c_unpivot, k_round, k_round, k_upper, k_trim, k_trim, k_fill, k_fill, k_number, k_number, k_date, k_date, k_repeat, k_split,
            n_unit, n_minus, n_plus, n_share, n_share, n_interest, n_flag, n_periods, t_group, t_group, t_short, t_order]
+
+
+def scope(o):
+    """The rows a longer request is about, said before what to do with them: (the words, with the rest to follow, the command)."""
+    rng = o.rng
+    if rng.random() < 0.6:
+        c = o.pick("cat")
+        v = rng.choice(c.values)
+        x, line = o.value(c, v), table_filter([rec(column=s(c.name), op=s("Equals"), value=s(v))])
+        return rng.choice([f"for the {x} {o.things} only, ", f"for {o.call(c, False)} {x}, ", f"only for {x}: ", f"take just the {x} {o.things} and ", f"looking only at {x} in {c.name}, ", f"of the {x} {o.things}, keep nothing else, and "]), line
+    said, r, _, _ = condition(o, ("num", "num", "date", "blank"))
+    return rng.choice([f"for the {o.things} where {said}, leaving the others out, ", f"take only the rows where {said} and ", f"keep to the {o.things} where {said} and "]), table_filter([r])
 
 
 def commands_in(lines):

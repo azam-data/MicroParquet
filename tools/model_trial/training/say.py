@@ -84,6 +84,35 @@ BEFORE = ["please ", "can you ", "could you ", "I want to ", "I need you to ", "
 AFTER = [", please", " please", " for me", ", thanks", " now"]
 
 
+# other words for the start of an order, so that the same few do not open every example
+OTHER = [("keep only the rows", ["leave only the rows", "limit it to the rows"]), ("keep only", ["leave only", "leave just", "narrow it down to"]), ("show only", ["just show", "limit the table to", "let me see only"]), ("keep the", ["hold on to the", "leave in only the", "stay with the"]), ("remove", ["take away", "strip out", "clear out", "delete"]), ("drop", ["remove", "cut out", "lose"]), ("delete the", ["remove the", "erase the"]), ("add a column", ["create a column", "insert a column", "put in a column", "I need a column"]), ("add a measure", ["define a measure", "set up a measure", "build a measure"]), ("make a measure", ["define a measure", "write a measure"]), ("make a pivot", ["build a pivot", "set up a pivot", "put together a pivot"]), ("create a pivot", ["build a pivot", "prepare a pivot"]), ("make a bar chart", ["draw a bar chart", "plot a bar chart"]), ("sort by", ["order by", "put in order by", "arrange by"]), ("rename", ["change the name of", "relabel"]), ("give me", ["get me", "I need", "work out", "list"]), ("show", ["display", "give me", "present"]), ("turn", ["change", "convert"]), ("work out", ["calculate", "compute"]), ("round", ["round off"])]
+
+
+def reworded(rng, text):
+    if rng.random() < 0.35:
+        for old, new in OTHER:
+            if text.startswith(old + " "):
+                # "change the name of X to Y" and "relabel X to Y" both hold for one column only
+                if old == "rename" and " and " in text or old == "round" and text.startswith(("round off", "round up", "round down")):
+                    return text
+                return rng.choice(new) + text[len(old):]
+    return text
+
+
+# what people write around a request and that changes nothing
+FIRST = ["this is for the June pack. ", "for the ALCO paper: ", "quick one. ", "hi, ", "one more thing: ", "my manager wants this. ", "I'm cleaning up this file. ", "ok next. ", "for tomorrow's meeting, ", "sorry, one change: ", "small job: ", "we do this every month. "]
+LAST = [" That's all.", " Thanks!", " Nothing else.", " I'll check it after.", " Leave everything else as it is.", " It is for the monthly report."]
+
+
+def around(rng, text):
+    r = rng.random()
+    if r < 0.09:
+        return rng.choice(FIRST) + text
+    if r < 0.15:
+        return text.rstrip(".") + ("" if text[-1] == "?" else ".") + rng.choice(LAST)
+    return text
+
+
 def polite(rng, text):
     """An order with the small words people put around it."""
     r = rng.random()

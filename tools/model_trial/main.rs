@@ -21,9 +21,17 @@ use tasks::Task;
 use world::{Pages, World};
 
 const USAGE: &str = "model_trial check
-model_trial run <folder> <port> <model name> <all|short> <every|unseen> [how many requests]
+model_trial run <folder> <port> <model name> <all|short|values|steady|checked> <every|unseen> [how many requests]
 model_trial lessons <folder>
 model_trial report <folder>";
+
+/// How the model is asked: what it is told, how much chance is left in its words, and whether a filter value the column does not
+/// have is refused.
+struct Way {
+    told: Told,
+    chance: f64,
+    values_checked: bool,
+}
 
 /// The requests that share one set of tables.
 struct Part {
@@ -97,8 +105,9 @@ pub fn read_records(path: &Path) -> anyhow::Result<Vec<Record>> {
 }
 
 /// Asks what is not answered yet, and saves each answer as soon as it is graded.
-fn run(folder: &Path, port: u16, name: &str, told: Told, first: usize, most: usize) -> anyhow::Result<()> {
-    let parts = load()?;
+fn run(folder: &Path, port: u16, name: &str, way: Way, first: usize, most: usize) -> anyhow::Result<()> {
+    let mut parts = load()?;
+    parts.iter_mut().for_each(|p| p.world.values_checked = way.values_checked);
     let tasks: Vec<(&World, &Task)> = parts.iter().flat_map(|p| p.tasks.iter().map(|t| (&p.world, t))).filter(|(_, t)| t.id >= first).collect();
     let path = folder.join(format!("answers-{name}.jsonl"));
     let old = read_records(&path)?;
@@ -119,7 +128,7 @@ fn run(folder: &Path, port: u16, name: &str, told: Told, first: usize, most: usi
     let order = (0..tasks.len()).map(|i| i * step % tasks.len());
     let left: Vec<&(&World, &Task)> = order.filter_map(|i| tasks.get(i)).take(most).filter(|(_, t)| !have.contains(&t.id)).collect();
     for (i, (world, t)) in left.iter().enumerate() {
-        let r = chat::ask(world, port, t, told)?;
+        let r = chat::ask(world, port, t, way.told, way.chance)?;
         println!("{}/{}  {:<16} {:>5.1}s  {}", i + 1, left.len(), format!("{:?}", r.end), r.seconds, t.ask.chars().take(70).collect::<String>());
         writeln!(file, "{}", serde_json::to_string(&r)?)?;
         file.flush()?;
@@ -137,9 +146,13 @@ fn main() -> anyhow::Result<()> {
     match arg(0) {
         Some("run") => {
             let port = arg(2).and_then(|p| p.parse().ok()).with_context(|| USAGE)?;
-            let told = match arg(4) {
-                Some("all") => Told::All,
-                Some("short") => Told::Short,
+            let way = |told, chance, values_checked| Way { told, chance, values_checked };
+            let way = match arg(4) {
+                Some("all") => way(Told::All, chat::TEMPERATURE, false),
+                Some("short") => way(Told::Short, chat::TEMPERATURE, false),
+                Some("values") => way(Told::Values, chat::TEMPERATURE, false),
+                Some("steady") => way(Told::Values, chat::STEADY, false),
+                Some("checked") => way(Told::Values, chat::STEADY, true),
                 _ => bail!("{USAGE}"),
             };
             let first = match arg(5) {
@@ -151,7 +164,7 @@ fn main() -> anyhow::Result<()> {
                 Some(n) => n.parse().context("How many requests must be a whole number.")?,
                 None => usize::MAX,
             };
-            run(&folder, port, arg(3).with_context(|| USAGE)?, told, first, most)
+            run(&folder, port, arg(3).with_context(|| USAGE)?, way, first, most)
         }
         Some("lessons") => {
             let parts = load()?;

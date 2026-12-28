@@ -30,6 +30,8 @@ pub struct Pages {
 pub struct World {
     pub tables: Vec<Table>,
     pub temp: PathBuf,
+    /// Refuse a filter on a value the column does not have (guard.rs).
+    pub values_checked: bool,
 }
 
 /// What a submission did: the table's rows after the steps, and the pages.
@@ -50,7 +52,7 @@ impl World {
     pub fn new(dir: &Path, make: impl FnOnce(&Path) -> anyhow::Result<Vec<Table>>) -> anyhow::Result<World> {
         let temp = dir.join("temp");
         std::fs::create_dir_all(&temp)?;
-        Ok(World { tables: make(&dir.join("tables"))?, temp })
+        Ok(World { tables: make(&dir.join("tables"))?, temp, values_checked: false })
     }
 
     pub fn table(&self, name: &str) -> anyhow::Result<&Table> {
@@ -208,6 +210,14 @@ impl World {
                 let step = steps_lang::read_steps(&one).map_err(|e| anyhow::anyhow!("{}", format!("{e:#}").replacen("Line 1:", &format!("Line {}:", c.line), 1)))?;
                 steps.extend(step);
                 lines.push(c.line);
+            }
+        }
+        if self.values_checked {
+            for (i, step) in steps.iter().enumerate() {
+                // a step before this one that does not run is reported below
+                if let (Some((conditions, ..)), Ok(so_far)) = (step.as_filter_group(), self.run(&self.table(table)?.source, &steps[..i], lines.get(..i).unwrap_or(&lines))) {
+                    crate::guard::values_exist(&conditions, &so_far)?;
+                }
             }
         }
         let frame = self.run(&self.table(table)?.source, &steps, &lines).map_err(|e| {

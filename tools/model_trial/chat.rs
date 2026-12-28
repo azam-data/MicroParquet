@@ -2,7 +2,8 @@
 
 use crate::grade::{difference, right_numbers};
 use crate::tasks::Task;
-use crate::world::{Outcome, Pages, World};
+use crate::guard::text_values;
+use crate::world::{cell, Outcome, Pages, World};
 use anyhow::{bail, Context};
 use micro_parquet::llm::http;
 use micro_parquet::steps_lang::guide::{command_text, CommandGuide};
@@ -16,7 +17,9 @@ const TRIES: usize = 3;
 /// Replies in all, look-ups included.
 const TURNS: usize = 8;
 /// Always taking the likeliest word made Qwen3.5-4B repeat itself without end on the first request, so a little chance is left in.
-const TEMPERATURE: f64 = 0.6;
+pub const TEMPERATURE: f64 = 0.6;
+/// For a trained model, which no longer repeats itself: close to always the likeliest word.
+pub const STEADY: f64 = 0.1;
 /// Word-pieces. The longest right answer needs about 150.
 const LONGEST_REPLY: u32 = 400;
 const ANSWER_LIMIT: Duration = Duration::from_secs(600);
@@ -120,8 +123,36 @@ Rules:
 pub enum Told {
     /// Rules with examples, and a line about each command: for a model nobody has trained.
     All,
-    /// Short rules and the commands' names: what the training examples are written with.
+    /// Short rules and the commands' names: what the examples of training round 1 were written with.
     Short,
+    /// The same, and the values the open table's columns hold: from training round 2 on.
+    Values,
+}
+
+/// A text column with more different values than this is not listed: it holds names or numbers of accounts, not kinds.
+const MOST_VALUES: usize = 14;
+
+/// The values of each text column that has few, and the first and last day of each date column. The first rows alone don't show
+/// which column a value belongs to.
+fn values(world: &World, table: &str) -> anyhow::Result<String> {
+    let df = world.frame(table)?;
+    let mut out = String::new();
+    for c in df.get_columns() {
+        let blank = if c.null_count() > 0 { ", some blank" } else { "" };
+        if c.dtype().is_temporal() {
+            let days = c.drop_nulls().sort(Default::default())?;
+            if let (Ok(a), Ok(b)) = (days.get(0), days.get(days.len().saturating_sub(1))) {
+                out.push_str(&format!("{}: from {} to {}{blank}\n", c.name(), cell(&a), cell(&b)));
+            }
+        } else if let Some(found) = text_values(c)? {
+            if found.len() <= MOST_VALUES {
+                // a value with stray spaces is put in quotes, so that they show
+                let odd = |v: &String| if v.trim() != v || v.contains("  ") || v.contains(',') { format!("{v:?}") } else { v.clone() };
+                out.push_str(&format!("{}: {}{blank}\n", c.name(), found.iter().map(odd).collect::<Vec<_>>().join(", ")));
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// Commands kept for files of older versions. A trained model is not shown them.
@@ -159,7 +190,7 @@ pub fn system(world: &World, table: &str, before: &str, told: Told) -> anyhow::R
                 s.push_str(&format!("{}: {}\n", c.name, c.about.split(". ").next().unwrap_or_default().trim_end_matches('.')));
             }
         }
-        Told::Short => {
+        Told::Short | Told::Values => {
             s.push_str(SHORT_RULES);
             s.push_str("\nThe commands, by page:\n");
             s.push_str(&names());
@@ -173,6 +204,9 @@ pub fn system(world: &World, table: &str, before: &str, told: Told) -> anyhow::R
     }
     let open = world.table(table)?;
     s.push_str(&format!("\nThe open table is {}. Its first rows:\n{}\n", open.name, open.sample));
+    if told == Told::Values {
+        s.push_str(&format!("\nWhat its columns hold:\n{}", values(world, table)?));
+    }
     if !before.is_empty() {
         s.push_str(&format!("\nAlready made in the project:\n{before}\n"));
     }
@@ -259,14 +293,14 @@ fn strings(v: Option<&Value>) -> Vec<String> {
 }
 
 /// Puts one request to the model on `port` and grades what it did.
-pub fn ask(world: &World, port: u16, task: &Task, told: Told) -> anyhow::Result<Record> {
+pub fn ask(world: &World, port: u16, task: &Task, told: Told, chance: f64) -> anyhow::Result<Record> {
     let start = if task.before.is_empty() { Pages::default() } else { world.submit(task.table, &Pages::default(), task.before)?.pages };
     let want: Option<Outcome> = if task.answer.is_empty() { None } else { Some(world.submit(task.table, &start, task.answer)?) };
     let mut messages = vec![json!({"role": "system", "content": system(world, task.table, task.before, told)?}), json!({"role": "user", "content": task.ask})];
     let mut r = Record { id: task.id, area: task.area.into(), ask: task.ask.into(), end: End::GaveUp, note: String::new(), sent: vec![], errors: vec![], looked_up: vec![], replies: vec![], seconds: 0.0, read_tokens: 0, read_ms: 0.0, written_tokens: 0, written_ms: 0.0 };
     let started = Instant::now();
     'turns: for _ in 0..TURNS {
-        let body = json!({"messages": messages, "tools": tools(), "tool_choice": "auto", "temperature": TEMPERATURE, "top_p": 0.8, "top_k": 20, "seed": 1, "max_tokens": LONGEST_REPLY, "stream": false, "cache_prompt": true, "chat_template_kwargs": {"enable_thinking": false}});
+        let body = json!({"messages": messages, "tools": tools(), "tool_choice": "auto", "temperature": chance, "top_p": 0.8, "top_k": 20, "seed": 1, "max_tokens": LONGEST_REPLY, "stream": false, "cache_prompt": true, "chat_template_kwargs": {"enable_thinking": false}});
         let (status, text) = http(port, "POST", "/v1/chat/completions", Some(&body.to_string()), ANSWER_LIMIT)?;
         let v: Value = serde_json::from_str(&text).context("The model program's reply was not understood.")?;
         if status != 200 {

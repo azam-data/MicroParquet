@@ -38,3 +38,20 @@ The second run gave 73% for both the 4B and the 9B. The owner chose to train the
 - **The finished file is made like the untrained one** (Q4_K_M, with the same published table of which weights matter), so the two compare fairly.
 - **Tried here before it was handed over:** the whole notebook ran on Qwen3.5-0.8B without a graphics card, with a stop and a restart. The real 4B was exported here untrained and matched the published file weight for weight (0.9999). Not tried: the T4 itself, its speed and its memory (worked out as about 11 of 15 GB).
 - **Two faults found that way:** the training text listed the tools in another order than llama-server does, and a newer file writer made files that llama.cpp 9923 can't open. The writer is now one of the same time (llama-cpp-python 0.3.34).
+
+## Training the 2B
+
+The owner asked whether a smaller Qwen3.5-2B can do the same job, and runs it on Kaggle.
+
+**Round 1 (28 Dec 2026, Kaggle T4):** the 4B's examples and tests. Unseen 75 of 100 right and 15 wrong but taken by the app; earlier 137 of 150. Below the line.
+
+**What went wrong,** read from the misses in the earlier 150 and the scores by kind of request: mostly the right command on the wrong column (closed accounts looked for in Segment, term deposits in Side), and longer requests with a part left out or changed. The model was shown only the first four rows, so it often could not know which column holds a value: "CLS" is in none of them. The made-up examples taught the same guess.
+
+**Round 2:**
+
+- **The model is told what the columns hold:** the values of a text column with up to 14 different ones, and the first and last day of a date column. The finished feature should do the same. The way without it stays for models trained before (`short`).
+- **More different examples, not more of the same.** 420 projects in place of 96, most of them put together from a pool of about 100 columns (`pool.py`) in a shuffled order. More long requests (28% in place of 13%), said in more ways, such as "for the closed ones only, ...". More requests to ask about, among them a figure for which one of the two columns is missing.
+- **A filter value the column does not have can be refused** (`guard.rs`), with the column that does have it. About 7% of the examples show such an error or a wrong name, and the way out.
+- **Trained from the original model, not from round 1:** nothing of round 1 has to be found and added, and what it learned by heart does not come along. It takes about 7 hours of training in place of 2.5, well within Kaggle's 12 for one run.
+- **Tested three ways:** as in round 1; with less chance in its words (temperature 0.1); and with the refusal of unknown filter values as well. Which way to use is chosen on the earlier 150, not on the unseen 100.
+- **The unseen 100 stay unseen.** Their report was opened once, and four of their misses were read by accident. No example or rule was made from them, and the new columns were checked against the names in their tables.

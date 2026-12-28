@@ -52,7 +52,9 @@ fn open_world(folder: &Path, name: &str, temp: &Path) -> anyhow::Result<World> {
     }
     list.sort();
     let as_text: Vec<&str> = text.iter().map(String::as_str).collect();
-    World::new(&temp.join(name), |d| tables::make(d, &list, &as_text))
+    let mut world = World::new(&temp.join(name), |d| tables::make(d, &list, &as_text))?;
+    world.values_checked = true;
+    Ok(world)
 }
 
 fn call(id: usize, name: &str, args: Value) -> Value {
@@ -83,7 +85,7 @@ fn does_something(world: &World, table: &str, start: &Pages, got: &Outcome) -> a
 
 /// The conversation of one request, or why it can't be used.
 fn conversation(world: &World, x: &Request) -> anyhow::Result<Vec<Value>> {
-    let mut m = vec![json!({"role": "system", "content": system(world, &x.table, &x.before, Told::Short)?}), json!({"role": "user", "content": x.ask})];
+    let mut m = vec![json!({"role": "system", "content": system(world, &x.table, &x.before, Told::Values)?}), json!({"role": "user", "content": x.ask})];
     if x.answer.is_empty() {
         m.push(call(1, "ask_user", json!({"question": x.question})));
         return Ok(m);

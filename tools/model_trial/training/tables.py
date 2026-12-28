@@ -6,6 +6,8 @@ import datetime as dt
 import random
 import re
 
+import pool
+
 TODAY = dt.date(2026, 6, 30)
 
 
@@ -189,13 +191,19 @@ DOMAINS = {
 
 
 def data_table(rng, domain):
-    names, thing, spec = DOMAINS[domain]
+    names, thing, spec = pool.spec(rng) if domain == "pool" else DOMAINS[domain]
     style = rng.choices([s for s, _ in STYLES], [w for _, w in STYLES])[0]
     n = rng.randint(36, 70)
     # the key column, and most of the others, so the same subject does not always look the same
     keep = [c for c in spec if c[1] == "id" or c[1] in ("balance", "rate", "limit") or rng.random() < 0.88]
+    if rng.random() < 0.5:
+        # another order of the columns, the number of the row still first
+        rest = [c for c in keep if c[1] != "id"]
+        rng.shuffle(rest)
+        keep = [c for c in keep if c[1] == "id"] + rest
     cols, data = [], []
     for words, kind, say, values, meaning in keep:
+        values = values or PEOPLE
         blanks = kind == "name" or (kind == "due" and rng.random() < 0.5)
         if kind in ("cat", "name"):
             used = rng.sample(values, min(len(values), rng.randint(3, 6) if kind == "cat" else 4))
@@ -226,6 +234,9 @@ def data_table(rng, domain):
             v[0], v[1] = v[0] or (values[0] if kind == "name" else "2027-03-15"), ""
         cols.append(Col(styled(words, style), kind, say, values if kind in ("cat", "name") else None, meaning, blanks))
         data.append(v)
+    if rng.random() < 0.5:
+        # the first rows, all the model sees, may lack some of the values
+        data = [list(c) for c in zip(*sorted(zip(*data), key=lambda r: r[1]))]
     return Table(rng.choice(names), thing, cols, [list(r) for r in zip(*data)], domain=domain, style=style)
 
 
@@ -234,9 +245,9 @@ def messy_table(rng):
     style = rng.choices([s for s, _ in STYLES], [w for _, w in STYLES])[0]
     order = rng.choices(["Dmy", "Mdy", "Iso"], [6, 2, 1])[0]
     sep, codes = rng.choice(["-", "/", "|", ".", "_"]), rng.sample(BRANCH_CODES, 3)
-    group = rng.choice([("Office", CITIES), ("Team", ["Alpha", "Bravo", "Cobra", "Delta"]), ("District", CITIES), ("Section", ["Import", "Export", "Local", "Retail"])])
-    person = rng.choice(["Party", "Supplier Name", "Payee", "Customer Name"])
-    amount, date, code = rng.choice(["Amount", "Value", "Total Taka", "Net Pay"]), rng.choice(["Pay Date", "Entry Date", "Bill Date"]), rng.choice(["Ref Code", "File No", "Batch"])
+    group = rng.choice([("Office", CITIES), ("Team", ["Alpha", "Bravo", "Cobra", "Delta"]), ("District", CITIES), ("Section", ["Import", "Export", "Local", "Retail"]), ("Batch Name", ["Red Batch", "Blue Batch", "Green Batch", "White Batch"]), ("Desk", ["Front Desk", "Cash Desk", "Loan Desk", "Trade Desk"])])
+    person = rng.choice(["Party", "Supplier Name", "Payee", "Customer Name", "Shop Name", "Beneficiary", "Company"])
+    amount, date, code = rng.choice(["Amount", "Value", "Total Taka", "Net Pay", "Sum Paid", "Dr Amount", "Bill Taka"]), rng.choice(["Pay Date", "Entry Date", "Bill Date", "Day", "Cheque Date", "Receipt Day"]), rng.choice(["Ref Code", "File No", "Batch", "Voucher Ref", "Tag", "Long Code"])
     names = [("  " * rng.randint(0, 1)) + n.replace(" ", " " * rng.randint(1, 3)) + (" " * rng.randint(0, 2)) for n in rng.sample(FIRMS, 6)]
     names[0] = " " + names[0].strip().lower() + " "
     groups = rng.sample(group[1], 4)
@@ -256,12 +267,12 @@ def messy_table(rng):
 
 def wide_table(rng):
     """One number column per period."""
-    first, values = rng.choice([("Branch", CITIES), ("Item", ["Lamp", "Chair", "Desk", "Shelf", "Rug"]), ("Team", ["Alpha", "Bravo", "Cobra", "Delta", "Echo"]), ("Division", ["Khulna", "Sylhet", "Rangpur", "Barishal"])])
-    heads, period = rng.choice([(["Apr", "May", "Jun"], "month"), (["Jul", "Aug", "Sep", "Oct"], "month"), (["2023", "2024", "2025"], "year"), (["FY23", "FY24", "FY25"], "year"), (["H1", "H2"], "half"), (["Week1", "Week2", "Week3", "Week4"], "week")])
+    first, values = rng.choice([("Branch", CITIES), ("Item", ["Lamp", "Chair", "Desk", "Shelf", "Rug"]), ("Team", ["Alpha", "Bravo", "Cobra", "Delta", "Echo"]), ("Division", ["Khulna", "Sylhet", "Rangpur", "Barishal"]), ("Product Line", ["Savings Book", "Car Loan", "Card", "Remit"]), ("Officer Name", PEOPLE), ("Expense Head", ["Rent", "Power", "Travel", "Repairs", "Printing"])])
+    heads, period = rng.choice([(["Apr", "May", "Jun"], "month"), (["Jul", "Aug", "Sep", "Oct"], "month"), (["2023", "2024", "2025"], "year"), (["FY23", "FY24", "FY25"], "year"), (["H1", "H2"], "half"), (["Q1", "Q2", "Q3", "Q4"], "quarter"), (["Jan 26", "Feb 26", "Mar 26", "Apr 26"], "month"), (["Plan", "Real"], "figure"), (["Week1", "Week2", "Week3", "Week4"], "week")])
     values = rng.sample(values, min(len(values), rng.randint(4, 6)))
     rows = [[v] + [str(rng.randint(80, 900)) for _ in heads] for v in values]
     cols = [Col(first, "cat", [first.lower()], values)] + [Col(h, "period", [h]) for h in heads]
-    return Table(rng.choice(["Targets", "By_Period", "Summary Sheet", "Trend_Table"]), first.lower(), cols, rows, "wide", period=period)
+    return Table(rng.choice(["Targets", "By_Period", "Summary Sheet", "Trend_Table", "Cross Tab", "Side_By_Side"]), first.lower(), cols, rows, "wide", period=period)
 
 
 def lookup_table(rng, data):
@@ -302,4 +313,4 @@ def write(folder, tables):
 def make_worlds(seed, count):
     rng = random.Random(seed)
     names = list(DOMAINS)
-    return [world(rng, names[i % len(names)]) for i in range(count)]
+    return [world(rng, "pool" if rng.random() < 0.62 else names[i % len(names)]) for i in range(count)]

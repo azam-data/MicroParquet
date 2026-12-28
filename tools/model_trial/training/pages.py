@@ -3,7 +3,7 @@
 import re
 
 from say import args, cols, day, either, lit, lst, number, plural, rec, s
-from steps import MONEY, No, Open
+from steps import MONEY, No, Open, PAIRS, SHARES
 
 MEASURES, PIVOTS, VISUALS, MODEL, ASK = "Measures", "Pivots", "Charts", "Model and KPIs", "Should ask first"
 
@@ -415,9 +415,9 @@ PAGES = [(m_add, 30), (m_ratio, 10), (m_on, 10), (m_change, 9), (p_add, 18), (p_
 
 # ---- requests to ask about
 
-GONE = ["religion", "blood group", "marital status", "credit score", "phone number", "postcode", "job title", "nationality", "tax number", "email address", "fathers name", "insurance company", "CO2 output", "satisfaction score", "delivery time", "colour", "weight", "size of the family", "education", "website"]
-VAGUE = [("good", "good"), ("big", "big"), ("small", "small"), ("strange", "strange"), ("top", "top"), ("old", "old"), ("weak", "weak"), ("suspicious", "suspicious"), ("problem", "a problem"), ("key", "key"), ("slow", "slow"), ("cheap", "cheap"), ("normal", "normal"), ("valuable", "valuable"), ("doubtful", "doubtful")]
-CANT = [("print this", "print"), ("post this on Facebook", "post on Facebook"), ("call the first five people on the list", "call people"), ("send an SMS to all of them", "send an SMS"), ("transfer the money", "transfer money"), ("book a meeting about this", "book a meeting"), ("put this in the SharePoint folder", "reach SharePoint"), ("log in to the core banking system and get today's file", "log in to another system"), ("upload the return to the regulator's portal", "upload to a portal"), ("send this to my boss on WhatsApp", "send a WhatsApp message"), ("lock the accounts of these people", "lock accounts"), ("get today's exchange rate from the internet", "read the internet"), ("order new stock", "order stock"), ("ask the branch manager why", "ask another person")]
+GONE = ["religion", "blood group", "marital status", "credit score", "phone number", "postcode", "job title", "nationality", "tax number", "email address", "fathers name", "insurance company", "CO2 output", "satisfaction score", "delivery time", "colour", "weight", "size of the family", "education", "website", "passport number", "wind speed", "floor number", "language", "hair colour", "bank of the payer", "guarantor", "warranty", "discount code", "temperature", "GPS position", "number of children", "union membership", "shoe size", "invoice text", "carbon class", "travel class", "parking space", "expiry of the licence", "previous employer"]
+VAGUE = [("good", "good"), ("big", "big"), ("small", "small"), ("strange", "strange"), ("top", "top"), ("old", "old"), ("weak", "weak"), ("suspicious", "suspicious"), ("problem", "a problem"), ("key", "key"), ("slow", "slow"), ("cheap", "cheap"), ("normal", "normal"), ("valuable", "valuable"), ("unusual", "unusual"), ("important", "important"), ("late", "late"), ("heavy", "heavy"), ("expensive", "expensive"), ("inactive", "inactive"), ("best", "best"), ("worst", "worst"), ("risky", "risky"), ("recent", "recent"), ("low", "low")]
+CANT = [("print this", "print"), ("post this on Facebook", "post on Facebook"), ("call the first five people on the list", "call people"), ("send an SMS to all of them", "send an SMS"), ("transfer the money", "transfer money"), ("book a meeting about this", "book a meeting"), ("put this in the SharePoint folder", "reach SharePoint"), ("log in to the core banking system and get today's file", "log in to another system"), ("upload the return to the regulator's portal", "upload to a portal"), ("send this to my boss on WhatsApp", "send a WhatsApp message"), ("lock the accounts of these people", "lock accounts"), ("get today's exchange rate from the internet", "read the internet"), ("order new stock", "order stock"), ("ask the branch manager why", "ask another person"), ("sign the report for me", "sign a report"), ("make a video of this", "make a video"), ("scan the paper forms", "scan paper"), ("open an account for the first customer", "open accounts"), ("change the rate in the core system", "change another system"), ("tell me what our competitors charge", "look up other companies"), ("remind me about this on Sunday", "set a reminder"), ("translate the names into French", "translate names")]
 
 
 def a_gone(o):
@@ -461,4 +461,16 @@ def a_rule(o):
     return ask, question
 
 
-ASKS = [(a_gone, 10), (a_vague, 10), (a_past, 6), (a_cant, 5), (a_rule, 9)]
+def a_part(o):
+    """Something worked out from two columns, of which the table has one."""
+    have = [c.name.lower().replace("_", " ").replace(" ", "") for c in o.cols]
+    known = ("profit", "gain over the book cost", "revenue per piece", "bill per unit", "taka per dollar", "claims against premium", "fuel per kilometre", "tuition per student", "freight against export value", "wages per hour", "value per piece")
+    ways = [(p, there, gone) for p in PAIRS + SHARES if p[3] in known for there, gone in ((p[0], p[1]), (p[1], p[0])) if there.lower().replace(" ", "") in have and gone.lower().replace(" ", "") not in have]
+    if o.t.shape != "data" or not ways:
+        raise No
+    p, there, gone = o.rng.choice(ways)
+    ask = o.rng.choice([f"add the {p[3]} of each {o.t.thing}", f"work out the {p[3]}", f"make a measure for the {p[3]}", f"add a column with the {p[3]}", f"which {o.things} have the best {p[3]}?"])
+    return ask, o.rng.choice([f"For the {p[3]} I need the {gone.lower()} as well as the {there.lower()}, and {o.t.name} has no column for it. Where can I find it?", f"The table has the {there.lower()} but not the {gone.lower()}. Can you add it, or tell me how to work it out?"])
+
+
+ASKS = [(a_part, 8), (a_gone, 10), (a_vague, 10), (a_past, 6), (a_cant, 5), (a_rule, 9)]
