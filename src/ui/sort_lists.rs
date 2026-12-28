@@ -13,6 +13,10 @@ pub struct SortListRects {
     pub list_rows: Vec<(String, egui::Rect)>,
     pub editor: egui::Rect,
     pub value_rows: Vec<egui::Rect>,
+    /// The part of each value row that is dragged (the grip and the number).
+    pub grips: Vec<egui::Rect>,
+    /// The visible part of the values.
+    pub values_view: egui::Rect,
     /// (name, rect) of the fields and the row buttons of the first value row.
     pub fields: Vec<(String, egui::Rect)>,
     pub buttons: Vec<(String, egui::Rect)>,
@@ -22,7 +26,7 @@ pub struct SortListRects {
 impl Default for SortListRects {
     fn default() -> Self {
         let n = egui::Rect::NOTHING;
-        Self { list: n, list_rows: Vec::new(), editor: n, value_rows: Vec::new(), fields: Vec::new(), buttons: Vec::new(), message: n }
+        Self { list: n, list_rows: Vec::new(), editor: n, value_rows: Vec::new(), grips: Vec::new(), values_view: n, fields: Vec::new(), buttons: Vec::new(), message: n }
     }
 }
 
@@ -36,6 +40,74 @@ pub struct ListEditor {
     pub columns: String,
     /// The name of the saved list this was opened from (`None` for a new list).
     pub opened_from: Option<String>,
+}
+
+/// The value being dragged to another place: its index in the list.
+struct DraggedValue(usize);
+
+/// The gap a value let go at `y` goes into: 0 is before the first row, `rows.len()` after the last.
+fn gap_at(rows: &[egui::Rect], y: f32) -> usize {
+    rows.iter().filter(|r| r.center().y < y).count()
+}
+
+/// How far to scroll in `dt` seconds for a pointer at `y`: up near the top of `view`, down near its bottom, faster
+/// the closer to the edge and at full speed outside it. Positive shows earlier rows, as egui counts it.
+fn edge_scroll(view: egui::Rect, y: f32, dt: f32) -> f32 {
+    let zone = theme::DRAG_SCROLL_ZONE.min(view.height() * theme::HALF);
+    if zone <= 0.0 {
+        return 0.0;
+    }
+    let up = ((view.top() + zone - y) / zone).clamp(0.0, 1.0);
+    let down = ((y - (view.bottom() - zone)) / zone).clamp(0.0, 1.0);
+    (up - down) * theme::DRAG_SCROLL_SPEED * dt
+}
+
+/// The grip and number of value row `i`. `number_w`: the width of the longest number, so the boxes line up.
+fn grip(ui: &mut egui::Ui, i: usize, number_w: f32) -> egui::Response {
+    let tk = theme::tokens(ui.visuals().dark_mode);
+    let size = egui::vec2(theme::REP_GRIP_W + number_w, ui.spacing().interact_size.y);
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::drag());
+    let resp = resp.on_hover_text("Drag to another place");
+    let ink = if resp.hovered() || resp.dragged() { tk.accent } else { tk.muted };
+    ui.painter().text(rect.left_center(), egui::Align2::LEFT_CENTER, theme::ph::DOTS_SIX_VERTICAL, egui::FontId::new(theme::REP_GRIP_TEXT, theme::family_bold()), ink);
+    ui.painter().text(rect.right_center(), egui::Align2::RIGHT_CENTER, i + 1, egui::FontId::new(theme::TEXT_MONO, theme::family_mono_semibold()), tk.ink);
+    let started = resp.dragged() && ui.input(|x| x.pointer.is_decidedly_dragging());
+    if started && !egui::DragAndDrop::has_any_payload(ui.ctx()) {
+        egui::DragAndDrop::set_payload(ui.ctx(), DraggedValue(i));
+    } else if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+    }
+    resp
+}
+
+/// While a value is dragged over the rows: scrolls at the edges, shows where it would go and its name at the pointer.
+/// Returns (value, gap) once it is let go.
+fn drag_values(ui: &mut egui::Ui, rows: &[egui::Rect], values: &[String]) -> Option<(usize, usize)> {
+    let from = egui::DragAndDrop::payload::<DraggedValue>(ui.ctx())?.0;
+    let pointer = ui.input(|x| x.pointer.interact_pos())?;
+    let (Some(value), Some(first), Some(last)) = (values.get(from), rows.first(), rows.last()) else {
+        return None;
+    };
+    let view = ui.clip_rect();
+    let gap = gap_at(rows, pointer.y.clamp(view.top(), view.bottom()));
+    if ui.input(|x| x.pointer.any_released()) {
+        egui::DragAndDrop::clear_payload(ui.ctx());
+        return Some((from, gap));
+    }
+    let m = crate::ui::v6::model::colours(ui.visuals().dark_mode);
+    let half_gap = ui.spacing().item_spacing.y * theme::HALF;
+    let y = rows.get(gap).map_or(last.bottom() + half_gap, |r| r.top() - half_gap);
+    let y = y.clamp(view.top() + theme::SLD_DROP_H * theme::HALF, view.bottom() - theme::SLD_DROP_H * theme::HALF);
+    let line = egui::Rect::from_center_size(egui::pos2(first.center().x, y), egui::vec2(first.width(), theme::SLD_DROP_H));
+    ui.painter().rect_filled(line, theme::SLD_DROP_OUT, m.c.accent);
+    let name = if value.trim().is_empty() { format!("Value {}", from + 1) } else { value.clone() };
+    crate::ui::v6::field_list::label_at_pointer(ui.ctx(), &name, &m);
+    let scroll = edge_scroll(view, pointer.y, ui.input(|x| x.stable_dt).min(theme::DRAG_SCROLL_MAX_DT));
+    if scroll != 0.0 {
+        ui.scroll_with_delta_animation(egui::vec2(0.0, scroll), egui::style::ScrollAnimation::none());
+        ui.ctx().request_repaint();
+    }
+    None
 }
 
 #[derive(Default)]
@@ -123,6 +195,16 @@ impl SortListsState {
             }
         }
         n
+    }
+
+    /// Moves value `from` into `gap` (0 is before the first value, the count after the last); the others keep their order.
+    pub fn move_value(&mut self, from: usize, gap: usize) {
+        let values = &mut self.editor.values;
+        if from >= values.len() || gap > values.len() {
+            return;
+        }
+        let v = values.remove(from);
+        values.insert(if gap > from { gap - 1 } else { gap }, v);
     }
 
     /// Saves the list as typed. A change to a stored list of the same name is asked for first.
@@ -288,10 +370,16 @@ impl MicroParquetApp {
         let mut remove: Option<usize> = None;
         let mut swap: Option<(usize, usize)> = None;
         let n = self.sort_lists.editor.values.len();
-        egui::ScrollArea::vertical().id_salt("sort_list_values").max_height(theme::LIST_MAX_H_L).auto_shrink([false, true]).show(ui, |ui| {
+        let mut moved: Option<(usize, usize)> = None;
+        let dragged = egui::DragAndDrop::payload::<DraggedValue>(ui.ctx()).map(|d| d.0);
+        let number_w = ui.painter().layout_no_wrap(n.to_string(), egui::FontId::new(theme::TEXT_MONO, theme::family_mono_semibold()), egui::Color32::PLACEHOLDER).size().x;
+        let area = egui::ScrollArea::vertical().id_salt("sort_list_values").max_height(theme::LIST_MAX_H_L).auto_shrink([false, true]).show(ui, |ui| {
             for (i, v) in self.sort_lists.editor.values.iter_mut().enumerate() {
                 let row = ui.horizontal(|ui| {
-                    ui.label(theme::mono_semibold(format!("{}", i + 1)));
+                    if dragged == Some(i) {
+                        ui.set_opacity(theme::DRAGGED_ROW_OPACITY);
+                    }
+                    rects.grips.push(grip(ui, i, number_w).rect);
                     let r = ui.add(egui::TextEdit::singleline(v).desired_width(theme::GAP_COMBO_W));
                     if i == 0 {
                         rects.fields.push(("Value 1".to_string(), r.rect));
@@ -318,7 +406,12 @@ impl MicroParquetApp {
                 });
                 rects.value_rows.push(row.response.rect);
             }
+            moved = drag_values(ui, &rects.value_rows, &self.sort_lists.editor.values);
         });
+        rects.values_view = area.inner_rect;
+        if let Some((from, gap)) = moved {
+            self.sort_lists.move_value(from, gap);
+        }
         if let Some((a, b)) = swap {
             self.sort_lists.editor.values.swap(a, b);
         }
