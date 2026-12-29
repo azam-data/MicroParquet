@@ -10,10 +10,10 @@ use crate::ui::project::AfterPrompt;
 use crate::ui::window_kit as kit;
 use micro_parquet::shell6::Panel6;
 
-/// Where the copy of a project goes: next to it, with "(viewer copy)" in the name. Never over the project itself.
+/// Where the copy of a project goes: next to it, with "(viewer copy)" in the name and the ending of new projects. Never over the project itself.
 pub fn viewer_copy_path(project: &std::path::Path) -> Option<std::path::PathBuf> {
     let stem = project.file_stem()?.to_string_lossy().to_string();
-    let ext = project.extension()?.to_string_lossy().to_string();
+    let ext = micro_parquet::edition::PROJECT_EXT;
     let dir = project.parent()?;
     let mut n = 1;
     loop {

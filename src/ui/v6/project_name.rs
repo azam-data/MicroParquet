@@ -3,7 +3,7 @@
 
 use super::words as w;
 use crate::ui::prelude::*;
-use micro_parquet::project::PROJECT_EXT;
+use micro_parquet::project::{project_called, with_project_ext};
 
 /// The characters a file name can't hold on Windows.
 const BAD_CHARS: [char; 9] = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
@@ -33,9 +33,14 @@ impl MicroParquetApp {
         }
         let old = self.project.name.clone();
         if let Some(path) = self.project.path.clone() {
-            let target = path.with_file_name(format!("{name}.{PROJECT_EXT}"));
-            if target.exists() {
-                return Err(format!("A project called '{name}' is already in {}. Pick another name.", target.parent().map(|p| p.display().to_string()).unwrap_or_default()));
+            // only the name changes: an older project keeps its ending
+            let target = match path.extension() {
+                Some(ext) => path.with_file_name(format!("{name}.{}", ext.to_string_lossy())),
+                None => with_project_ext(path.with_file_name(&name)),
+            };
+            let dir = path.parent().unwrap_or(std::path::Path::new(""));
+            if target.exists() || project_called(dir, &name).is_some() {
+                return Err(format!("A project called '{name}' is already in {}. Pick another name.", dir.display()));
             }
             std::fs::rename(&path, &target).map_err(|e| format!("Could not rename the project file to '{name}': {e}. Check that the file is not open elsewhere and the folder can be written to."))?;
             self.settings.recent_projects.retain(|r| std::path::Path::new(r) != path);

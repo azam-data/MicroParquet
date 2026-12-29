@@ -21,20 +21,28 @@ pub const APP_ABOUT: &str = "Portable CSV/Parquet & Banking Analytics Engine";
 #[cfg(not(feature = "banking"))]
 pub const APP_ABOUT: &str = "Offline Portable BI & CSV/Parquet Workstation";
 
+/// The ending a new project file gets (`.mpproj` and `.pvproj` until 29 Dec 2026; those files keep opening and keep their ending).
 #[cfg(feature = "banking")]
-pub const PROJECT_EXT: &str = "mpproj";
+pub const PROJECT_EXT: &str = "mpbi";
 #[cfg(not(feature = "banking"))]
-pub const PROJECT_EXT: &str = "pvproj";
+pub const PROJECT_EXT: &str = "pvbi";
+
+/// The file type shown in the window that saves a project.
+#[cfg(feature = "banking")]
+pub const PROJECT_SAVE_LABEL: &str = "MicroParquet project (.mpbi)";
+#[cfg(not(feature = "banking"))]
+pub const PROJECT_SAVE_LABEL: &str = "Pivotry project (.pvbi)";
+
+/// The file type shown in the window that opens a project. Both apps read each other's projects.
+#[cfg(feature = "banking")]
+pub const PROJECT_FILTER_LABEL: &str = "Project (.mpbi, .mpproj, .pvbi, .pvproj)";
+#[cfg(not(feature = "banking"))]
+pub const PROJECT_FILTER_LABEL: &str = "Project (.pvbi, .pvproj, .mpbi, .mpproj)";
 
 #[cfg(feature = "banking")]
-pub const PROJECT_FILTER_LABEL: &str = "MicroParquet project (.mpproj)";
+pub const ACCEPTED_PROJECT_EXTS: &[&str] = &["mpbi", "mpproj", "pvbi", "pvproj"];
 #[cfg(not(feature = "banking"))]
-pub const PROJECT_FILTER_LABEL: &str = "Pivotry project (.pvproj, .mpproj)";
-
-#[cfg(feature = "banking")]
-pub const ACCEPTED_PROJECT_EXTS: &[&str] = &["mpproj"];
-#[cfg(not(feature = "banking"))]
-pub const ACCEPTED_PROJECT_EXTS: &[&str] = &["pvproj", "mpproj"];
+pub const ACCEPTED_PROJECT_EXTS: &[&str] = &["pvbi", "pvproj", "mpbi", "mpproj"];
 
 /// v6 E2: the step log and recipe file (the step language as text). Both apps read both names.
 #[cfg(feature = "banking")]
@@ -103,8 +111,7 @@ mod tests {
             assert!(HAS_BANKING);
             assert_eq!(APP_NAME, "MicroParquet");
             assert_eq!(APP_ABOUT, "Portable CSV/Parquet & Banking Analytics Engine");
-            assert_eq!(PROJECT_EXT, "mpproj");
-            assert_eq!(ACCEPTED_PROJECT_EXTS, &["mpproj"]);
+            assert_eq!(PROJECT_EXT, "mpbi");
             assert_eq!(PORTABLE_DIR_NAME, "portable_data");
             assert_eq!(MACOS_APP_SUPPORT_DIR, "MicroParquet");
             assert_eq!(DEFAULT_MONEY_UNIT, "Crore");
@@ -117,8 +124,7 @@ mod tests {
             assert!(!HAS_BANKING);
             assert_eq!(APP_NAME, "Pivotry");
             assert_eq!(APP_ABOUT, "Offline Portable BI & CSV/Parquet Workstation");
-            assert_eq!(PROJECT_EXT, "pvproj");
-            assert_eq!(ACCEPTED_PROJECT_EXTS, &["pvproj", "mpproj"]);
+            assert_eq!(PROJECT_EXT, "pvbi");
             assert_eq!(PORTABLE_DIR_NAME, "pivotry_data");
             assert_eq!(MACOS_APP_SUPPORT_DIR, "Pivotry");
             assert_eq!(DEFAULT_MONEY_UNIT, "Plain");
@@ -130,20 +136,15 @@ mod tests {
 
     #[test]
     fn project_extension_check_handles_case_and_leading_dot() {
-        assert!(is_project_extension("mpproj"));
-        assert!(is_project_extension(".mpproj"));
+        // the ending of new files comes first; both apps open both apps' files, old endings too
+        assert_eq!(ACCEPTED_PROJECT_EXTS[0], PROJECT_EXT);
+        for ext in ["mpbi", "pvbi", "mpproj", "pvproj", ".mpbi", ".PVBI", ".PVPROJ"] {
+            assert!(is_project_extension(ext), "{ext}");
+        }
         assert!(is_project_extension("MPPROJ"));
         assert!(is_project_extension(".MpProj"));
         assert!(!is_project_extension("csv"));
         assert!(!is_project_extension(""));
         assert!(!is_project_extension("."));
-
-        #[cfg(feature = "banking")]
-        assert!(!is_project_extension("pvproj"));
-        #[cfg(not(feature = "banking"))]
-        {
-            assert!(is_project_extension("pvproj"));
-            assert!(is_project_extension(".PVPROJ"));
-        }
     }
 }

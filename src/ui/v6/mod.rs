@@ -367,11 +367,16 @@ pub mod words {
         pub const GOOD_EVENING: &str = "Good evening";
         pub const EYEBROW: &str = "Local-First Analytical Workspace";
         pub const TITLE_TAIL: &str = "open a file and start.";
-        pub const SUB: &str = "No project needed to start: everything works on an unsaved session, and Save turns it into a project (.mpproj).";
+        // the owner's shorter endings (29 Dec 2026) stand where the prototype says .mpproj
+        pub const SUB: &str = if micro_parquet::edition::HAS_BANKING {
+            "No project needed to start: everything works on an unsaved session, and Save turns it into a project (.mpbi)."
+        } else {
+            "No project needed to start: everything works on an unsaved session, and Save turns it into a project (.pvbi)."
+        };
         pub const NEW_PROJECT: &str = "New Project";
         pub const NEW_PROJECT_TIP: &str = "Start a new, empty project";
         pub const OPEN_PROJECT: &str = "Open Project";
-        pub const OPEN_PROJECT_TIP: &str = "Open a saved project (.mpproj)";
+        pub const OPEN_PROJECT_TIP: &str = if micro_parquet::edition::HAS_BANKING { "Open a saved project (.mpbi)" } else { "Open a saved project (.pvbi)" };
         pub const IMPORT_BLUEPRINT: &str = "Import Power BI / JSON Blueprint";
         pub const IMPORT_BLUEPRINT_TIP: &str = "Add dashboard pages from a JSON blueprint";
         pub const BRING: &str = "Bring Data In";

@@ -10,8 +10,8 @@ use crate::ui::prelude::*;
 use crate::ui::window_kit as kit;
 use micro_parquet::commands::CommandId;
 use micro_parquet::project::{
-    build_project_progress, changed_since_saved, hashing_text, load_project, look_in_folder, opened_summary, project_dir_of, project_name, push_recent, source_rows, short_date, write_project, Excluded, HashCache, Opener,
-    Prepared, Project, ProjectTab, SourceRow, SourceStatus, TabSnapshot, PROJECT_EXT,
+    build_project_progress, changed_since_saved, hashing_text, load_project, look_in_folder, opened_summary, project_dir_of, project_name, push_recent, with_project_ext, source_rows, short_date, write_project, Excluded, HashCache, Opener,
+    Prepared, Project, ProjectTab, SourceRow, SourceStatus, TabSnapshot,
 };
 use micro_parquet::tab_jobs::{ProjectBuilt, ProjectChecked, ProjectLoaded};
 use std::collections::BTreeMap;
@@ -107,7 +107,7 @@ pub struct ProjectState {
     /// The line "9 tabs opened, 1 failed: …" of the last open.
     pub last_summary: String,
     pub rects: ProjectRects,
-    /// The model of the project: its links (Phase 9 M0), saved in the `.mpproj`.
+    /// The model of the project: its links (Phase 9 M0), saved in the project file.
     pub model: micro_parquet::model::Model,
     /// The project's dashboard (Phase 10); kept so saving the project again never drops it.
     pub dashboard: Option<micro_parquet::dashboard::Dashboard>,
@@ -126,7 +126,7 @@ pub struct ProjectState {
     pub nicknames: HashMap<u64, String>,
     /// v6 S3: the project is a viewer copy (it opened in Viewer mode); saving keeps that until the author switches to Author mode.
     pub viewer_only: bool,
-    /// Saved Extended Chart Studio charts (Group C), persisted in `.pvproj`/`.mpproj`.
+    /// Saved Extended Chart Studio charts (Group C), persisted in the project file.
     pub extended_charts: Vec<micro_parquet::project::SavedExtendedChart>,
     /// What the app knows of the links: the key checks, the open Links dialog.
     pub model_ui: crate::ui::model::ModelState,
@@ -343,12 +343,12 @@ impl MicroParquetApp {
         #[cfg(not(test))]
         {
             let dir = micro_parquet::project::projects_dir();
-            let mut d = rfd::FileDialog::new().add_filter(micro_parquet::edition::PROJECT_FILTER_LABEL, micro_parquet::edition::ACCEPTED_PROJECT_EXTS).set_directory(if dir.is_dir() { dir } else { self.paths.root_dir.clone() });
+            let d = rfd::FileDialog::new().set_directory(if dir.is_dir() { dir } else { self.paths.root_dir.clone() });
             if let Some(name) = save {
-                d = d.set_file_name(format!("{name}.{PROJECT_EXT}"));
-                d.save_file()
+                let ext = micro_parquet::edition::PROJECT_EXT;
+                d.add_filter(micro_parquet::edition::PROJECT_SAVE_LABEL, &[ext]).set_file_name(format!("{name}.{ext}")).save_file()
             } else {
-                d.pick_file()
+                d.add_filter(micro_parquet::edition::PROJECT_FILTER_LABEL, micro_parquet::edition::ACCEPTED_PROJECT_EXTS).pick_file()
             }
         }
     }
@@ -409,13 +409,10 @@ impl MicroParquetApp {
             self.status_message = "The project is being saved. Wait for it to finish, then press New Project again.".to_string();
             return;
         }
-        let Some(mut path) = self.project_pick_file(Some("Untitled")) else {
+        let Some(path) = self.project_pick_file(Some("Untitled")).map(with_project_ext) else {
             self.status_message = "No new project was started.".to_string();
             return;
         };
-        if path.extension().is_none_or(|e| !e.eq_ignore_ascii_case(PROJECT_EXT)) {
-            path.set_extension(PROJECT_EXT);
-        }
         if self.project.path.as_ref() == Some(&path) {
             self.status_message = "That file is the project you have open. Press New Project again and type another name.".to_string();
             return;
@@ -474,12 +471,9 @@ impl MicroParquetApp {
             return;
         }
         let suggested = if self.project.name.is_empty() { "Project".to_string() } else { self.project.name.clone() };
-        let Some(mut path) = self.project_pick_file(Some(&suggested)) else {
+        let Some(path) = self.project_pick_file(Some(&suggested)).map(with_project_ext) else {
             return;
         };
-        if path.extension().is_none_or(|e| !e.eq_ignore_ascii_case(PROJECT_EXT)) {
-            path.set_extension(PROJECT_EXT);
-        }
         self.project_write(path, after);
     }
 
