@@ -1,4 +1,4 @@
-# Projects (.mpproj)
+# Projects (.mpbi, .pvbi)
 
 ## 1. What it does
 
@@ -42,7 +42,7 @@ A project of six kinds of tab (a file, a file with steps, a join, a pivot, a gap
 - A project saved by a newer version is refused: "Update the app".
 - A file with a missing column: refused, with the list of columns, and the tabs built on it do not open. Nothing is guessed.
 - A second Save while one is running: "The project is being saved. Wait for it to finish."
-- **Privacy.** Treat a `.mpproj` like a macro file: it can contain filter values and SQL. Keep it out of folders the data itself may not go to.
+- **Privacy.** Treat a project file like a macro file: it can contain filter values and SQL. Keep it out of folders the data itself may not go to.
 
 ## 6. Python export
 
@@ -50,7 +50,8 @@ None. A project is not a script; use "Copy as Python" on a tab, or a macro, for 
 
 ## 7. Saved in
 
-- The `.mpproj` file (JSON), written where you choose, with a path relative to the project so a project and its files can be moved together.
+- The project file (JSON), `.mpbi` from MicroParquet and `.pvbi` from Pivotry, written where you choose, with a path relative to the project so a project and its files can be moved together.
+- **Files with the older endings.** `.mpproj` and `.pvproj` open too, in both apps. Save keeps the file and its ending; "Save project as…" and a viewer copy use the new one.
 - **Older files keep opening.** A project, macro or recipe saved by this release opens in every later version with nothing lost. A file from a newer version is refused: update the app. Files from earlier test builds are not opened.
 - **The model.** A project that has links, a calendar, column tags, an as-of date or measures keeps them in its `model` section. Open one on this month's files as usual: the open line also says which links are broken ("9 tabs opened; link 'Accounts → Branch master' is broken: 3 duplicate keys"), and the status bar shows "Model: 4 links · 1 broken". Relinking a lookup file to one with a duplicate key makes its link Broken. See [Links between tabs](model-links.md), [Key check](key-check.md) and [A monthly model, start to finish](monthly-model.md).
 - `settings.json`: the last 8 projects.

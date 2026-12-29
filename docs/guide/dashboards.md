@@ -47,7 +47,7 @@ A dashboard has no Python script. Each chart and pivot tab it reads still has it
 
 ## 7. Saved in
 
-- The project file (`.mpproj`), under `dashboard`: pages, items, filters, the click, drill paths and layout. A project saved before Phase 10 opens with no dashboard and is written the same as before until you make one.
+- The project file (`.mpbi`, `.pvbi`), under `dashboard`: pages, items, filters, the click, drill paths and layout. A project saved before Phase 10 opens with no dashboard and is written the same as before until you make one.
 - Not in macros or saved tool runs.
 - Designs: `portable_data/dashboard_templates/` and a copy inside the project.
 

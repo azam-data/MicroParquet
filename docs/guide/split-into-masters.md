@@ -46,7 +46,7 @@ None. The split is part of the table's source, not a step.
 
 ## 7. Saved in
 
-The project (`.mpproj`): the file, the masters you chose and the links. Not the rows.
+The project (`.mpbi`, `.pvbi`): the file, the masters you chose and the links. Not the rows.
 
 ## 8. Related tools
 

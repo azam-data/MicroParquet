@@ -250,13 +250,13 @@ fn s3_the_viewer_copy_is_named_beside_the_project_and_never_overwrites() {
     let c1 = viewer_copy_path(&p).unwrap();
     assert_eq!(
         c1.file_name().unwrap().to_string_lossy(),
-        "ALCO Pack (viewer copy).mpproj"
+        format!("ALCO Pack (viewer copy).{}", micro_parquet::edition::PROJECT_EXT)
     );
     std::fs::write(&c1, b"older copy").unwrap();
     let c2 = viewer_copy_path(&p).unwrap();
     assert_eq!(
         c2.file_name().unwrap().to_string_lossy(),
-        "ALCO Pack (viewer copy) 2.mpproj",
+        format!("ALCO Pack (viewer copy) 2.{}", micro_parquet::edition::PROJECT_EXT),
         "an older copy is kept"
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -288,11 +288,11 @@ fn s3_save_a_viewer_copy_copies_the_saved_file_and_refuses_unsaved_work() {
     assert!(!app
         .paths
         .root_dir
-        .join("Book (viewer copy).mpproj")
+        .join(format!("Book (viewer copy).{}", micro_parquet::edition::PROJECT_EXT))
         .exists());
     app.project.dirty = false;
     app.save_viewer_copy();
-    let copy = app.paths.root_dir.join("Book (viewer copy).mpproj");
+    let copy = app.paths.root_dir.join(format!("Book (viewer copy).{}", micro_parquet::edition::PROJECT_EXT));
     let made = micro_parquet::project::load_project(&copy)
         .unwrap_or_else(|e| panic!("{e:#}: {}", app.status_message));
     assert!(made.viewer_only, "the copy opens in Viewer mode");

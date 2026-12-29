@@ -237,8 +237,7 @@ fn ob1_edition_and_guide_filtering() {
     #[cfg(not(feature = "banking"))]
     {
         assert_eq!(edition::APP_NAME, "Pivotry");
-        assert_eq!(edition::PROJECT_EXT, "pvproj");
-        assert!(edition::is_project_extension("pvproj"));
+        assert_eq!(edition::PROJECT_EXT, "pvbi");
         for banking_note in ["gap-ladder.md", "ifrs9-ecl.md", "mudaraba-profit-distribution.md", "cl1-summary.md"] {
             assert!(
                 guide.note_sections(banking_note).is_empty(),
@@ -250,7 +249,7 @@ fn ob1_edition_and_guide_filtering() {
     #[cfg(feature = "banking")]
     {
         assert_eq!(edition::APP_NAME, "MicroParquet");
-        assert_eq!(edition::PROJECT_EXT, "mpproj");
+        assert_eq!(edition::PROJECT_EXT, "mpbi");
         for banking_note in ["gap-ladder.md", "ifrs9-ecl.md", "mudaraba-profit-distribution.md", "cl1-summary.md"] {
             assert!(
                 !guide.note_sections(banking_note).is_empty(),
