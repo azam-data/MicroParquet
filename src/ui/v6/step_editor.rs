@@ -11,6 +11,7 @@ use micro_parquet::models::MacroRecipe;
 use micro_parquet::step_replay::{StepLogDone, TableCheck};
 use micro_parquet::steps_lang::complete;
 use micro_parquet::steps_lang::log as slog;
+use super::editor_window::Panel;
 use super::step_editor_pages::PagesRead;
 
 /// What the right-hand pane shows.
@@ -27,6 +28,15 @@ pub(crate) enum Pane {
     Sql(Box<micro_parquet::sql_run::SqlPreview>),
     /// v6 P2: a Python run's result or why it stopped, with what it printed.
     Python(Box<super::python_editor::PyPane>),
+    /// The project was changed in the app window since the steps' text was written: nothing was applied.
+    Outdated,
+}
+
+/// Where the editor is drawn: over the app window (with a Pop out button where windows work), or in a window of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Place {
+    Docked { can_pop: bool },
+    Own,
 }
 
 /// Which editor the dialog is: the step log, (E4) the SQL editor or (P2) the Python editor. They share the dialog, the
@@ -53,7 +63,10 @@ pub(crate) struct StepEditor {
     pub text: String,
     /// The text as the app last wrote it: the editor has changes when `text` differs.
     pub shown: String,
-    pub helper: bool,
+    /// The panels that show now.
+    pub show: micro_parquet::settings::EditorPanels,
+    /// The steps and pages as they were when the step editor's text was written (`step_editor_mark`).
+    pub base: String,
     pub pane: Pane,
     pub res_w: f32,
     pub ref_h: f32,
@@ -88,7 +101,7 @@ pub(crate) struct StepEditor {
 
 impl StepEditor {
     pub(crate) fn new(kind: Kind, text: String) -> Self {
-        StepEditor { kind, notebook: false, run_now: false, snippets: Vec::new(), page: "All".to_string(), shown: text.clone(), text, helper: true, pane: Pane::Intro, res_w: t::SLOG_RES_W, ref_h: t::SLOG_REF_H, guide: false, guide_cmd: None, ac: None, ac_pick: 0, ac_off: None, job: None, py_chart: None, numbers: Default::default(), note: None, draft: String::new(), table: Default::default(), renaming: None, deleting: None, said: None, sent: None, first_pane: Pane::Intro }
+        StepEditor { kind, notebook: false, run_now: false, snippets: Vec::new(), page: "All".to_string(), shown: text.clone(), text, show: Default::default(), base: String::new(), pane: Pane::Intro, res_w: t::SLOG_RES_W, ref_h: t::SLOG_REF_H, guide: false, guide_cmd: None, ac: None, ac_pick: 0, ac_off: None, job: None, py_chart: None, numbers: Default::default(), note: None, draft: String::new(), table: Default::default(), renaming: None, deleting: None, said: None, sent: None, first_pane: Pane::Intro }
     }
 
     /// Unsaved text matters only in the step log editor; the other two keep their code in the project when they close.
@@ -108,7 +121,12 @@ pub(crate) enum Act {
     Copy,
     /// G1: insert the clipboard's text at the cursor.
     Paste,
-    Helper,
+    /// Show or hide a panel.
+    Panel(Panel),
+    /// To a window of its own (true), or back into the app window.
+    Pop(bool),
+    /// The step editor's text again from the project.
+    Reload,
     Replay,
     ChooseReplayFile,
     Apply,
@@ -127,8 +145,6 @@ pub(crate) enum Act {
     Cancel,
     /// v6 P3: keep the script as a Python chart (Save as Chart / Save Chart).
     SaveChart,
-    /// v6 P6: open the Python help.
-    PythonHelp,
     ExportJupyter,
     /// The saved code list's buttons, and the notebook's.
     Code(super::saved_code::CodeAct),
@@ -229,15 +245,20 @@ impl MicroParquetApp {
         self.tabs.iter().filter(|t| !self.chart_tabs.contains_key(&t.id)).map(|t| slog::bare_recipe(&t.title, t.steps.clone())).collect()
     }
 
-    fn step_log_text(&self, page: &str) -> String {
+    pub(super) fn step_log_text(&self, page: &str) -> String {
         let page = (page != "All").then_some(page);
         slog::write_log(&self.step_log_tables(), &self.page_states(), &self.project.step_log, page, false)
     }
 
     /// Opens the editor on every page.
     pub(crate) fn open_step_log_editor(&mut self) {
-        let text = self.step_log_text("All");
-        self.shell6.step_editor = Some(StepEditor::new(Kind::Steps, text));
+        if self.editor_stays(Kind::Steps, None, None) {
+            return;
+        }
+        let mut ed = StepEditor::new(Kind::Steps, self.step_log_text("All"));
+        ed.show = *self.editor_panels(Kind::Steps);
+        self.shell6.step_editor = Some(ed);
+        self.step_editor_mark();
     }
 
     pub(crate) fn step_editor_set_pane(&mut self, pane: Pane) {
@@ -250,6 +271,8 @@ impl MicroParquetApp {
 
     fn step_editor_pane(&mut self, pane: Pane) {
         if let Some(e) = self.shell6.step_editor.as_mut() {
+            // something to read opens the result for now; whether it opens with the editor stays the user's choice
+            e.show.result |= !e.notebook && !matches!(pane, Pane::Intro | Pane::Ready(_));
             e.pane = pane;
         }
     }
@@ -315,6 +338,9 @@ impl MicroParquetApp {
         };
         if let Some(s) = sections.iter().find(|(_, s)| s.has_recipe_fields) {
             return self.step_editor_say(false, format!("Line {}: Apply changes takes steps only. A recipe's settings (control column, file types) are loaded with Data \u{25b8} Share \u{25b8} Macros \u{25b8} Load macro.", s.1.line));
+        }
+        if self.shell6.editor_window.out && self.step_editor_outdated() {
+            return;
         }
         let mut changed = 0;
         for (idx, s) in sections {
@@ -425,6 +451,7 @@ impl MicroParquetApp {
             e.page = "All".to_string();
             e.text = text;
         }
+        self.step_editor_mark();
         self.step_editor_say(true, format!("Imported the steps of {n} table(s) from {}.{note} Press \u{2713} Check, then Apply changes.", path.display()));
     }
 
@@ -487,19 +514,16 @@ impl MicroParquetApp {
                 Err(msg) => self.step_editor_say(false, msg),
             };
         }
+        match act {
+            Act::Panel(p) => return self.editor_panel_toggle(p),
+            Act::Pop(out) => return self.editor_pop(out),
+            _ => {}
+        }
         if ed.kind != Kind::Steps {
             return match act {
                 Act::Close => {
-                    if let Some(id) = ed.job {
-                        self.jobs.cancel(id);
-                    }
                     self.code_keep();
-                    self.shell6.step_editor = None;
-                }
-                Act::Helper => {
-                    if let Some(e) = self.shell6.step_editor.as_mut() {
-                        e.helper = !e.helper;
-                    }
+                    self.editor_drop();
                 }
                 Act::Insert(s) => self.step_editor_insert(ctx, &s),
                 Act::Code(a) => self.code_act(a),
@@ -538,11 +562,7 @@ impl MicroParquetApp {
                 ctx.copy_text(ed.text.clone());
                 self.status_message = "Copied the step log.".to_string();
             }
-            Act::Helper => {
-                if let Some(e) = self.shell6.step_editor.as_mut() {
-                    e.helper = !e.helper;
-                }
-            }
+            Act::Reload => self.step_editor_reload(),
             Act::Replay => self.step_editor_pane(Pane::Replay),
             Act::ChooseReplayFile => self.step_editor_replay(&ed.text),
             Act::Apply => self.step_editor_apply(&ed.text),
@@ -557,6 +577,7 @@ impl MicroParquetApp {
                     e.shown = text.clone();
                     e.text = text;
                 }
+                self.step_editor_mark();
             }
             Act::Guide(on) => {
                 if let Some(e) = self.shell6.step_editor.as_mut() {
@@ -570,7 +591,7 @@ impl MicroParquetApp {
             }
             Act::Insert(s) => self.step_editor_insert(ctx, &s),
             Act::Paste => {}
-            Act::Run | Act::SaveStep | Act::OpenTab | Act::ImportSql | Act::ExportSql | Act::Cancel | Act::SaveChart | Act::PythonHelp | Act::ExportJupyter | Act::Code(_) | Act::Notebook(_) | Act::Style(_) | Act::ToScript | Act::Nickname(_) | Act::CloseMessage => {}
+            Act::Run | Act::SaveStep | Act::OpenTab | Act::ImportSql | Act::ExportSql | Act::Cancel | Act::SaveChart | Act::Panel(_) | Act::Pop(_) | Act::ExportJupyter | Act::Code(_) | Act::Notebook(_) | Act::Style(_) | Act::ToScript | Act::Nickname(_) | Act::CloseMessage => {}
         }
     }
 
@@ -589,14 +610,10 @@ impl MicroParquetApp {
         }
     }
 
-    /// Draws the editor when it is open.
-    pub(crate) fn render_step_editor(&mut self, ctx: &egui::Context) {
-        if self.shell6.step_editor.is_none() {
-            return;
-        }
+    /// The editor as a dialog over the app window.
+    pub(super) fn editor_docked(&mut self, ctx: &egui::Context, can_pop: bool) {
         let m = colours(self.dark_mode);
         let screen = ctx.content_rect();
-        let mut acts: Vec<Act> = Vec::new();
         // the scrim: a plain tint that takes the clicks outside the dialog (a click there closes it, as in the prototype,
         // unless there are changes that are not applied)
         let outside = egui::Area::new(egui::Id::unique("slog_scrim"))
@@ -609,40 +626,62 @@ impl MicroParquetApp {
             .inner;
         let size = egui::vec2((screen.width() * t::SLOG_W_FRAC).min(screen.width() - 2.0 * t::SLOG_SCRIM_PAD), (screen.height() * t::SLOG_H_FRAC).min(screen.height() - 2.0 * t::SLOG_SCRIM_PAD));
         let rect = egui::Rect::from_center_size(screen.center(), size);
-        let tables = self.editor_tables();
-        let Some(mut ed) = self.shell6.step_editor.take() else { return };
-        let counts = slog::page_counts(&self.project.step_log);
-        let codes = (ed.kind != Kind::Steps && ed.py_chart.is_none()).then(|| self.code_list(&ed));
-        let mut nb = ed.notebook.then(|| self.shell6.notebook.take().unwrap_or_default());
-        if let Some(nb) = &mut nb {
-            nb.read(&ed.text);
-            nb.poll();
-        }
-        let mut rects = Vec::new();
+        let mut acts = Vec::new();
         egui::Area::new(egui::Id::unique("slog_dialog")).order(egui::Order::Foreground).fixed_pos(rect.min).show(ctx, |ui| {
             ui.set_clip_rect(rect.expand(f32::from(m.shadow_lg.blur) + f32::from(m.shadow_lg.offset[1])));
             let p = ui.painter();
             p.add(m.shadow_lg.as_shape(rect, egui::epaint::CornerRadiusF32::same(t::SLOG_RADIUS)));
             p.rect(rect, egui::epaint::CornerRadiusF32::same(t::SLOG_RADIUS), m.c.surface, egui::Stroke::new(1.0_f32, m.c.border), egui::StrokeKind::Middle);
             ui.allocate_rect(rect, egui::Sense::hover());
-            let bar = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), t::SLOG_BAR_H));
-            toolbar(ui, bar, &ed, &m, &mut acts, &mut rects);
-            let body = egui::Rect::from_min_max(egui::pos2(rect.left(), bar.bottom()), rect.max);
-            body_ui(ui, body, &mut ed, nb.as_mut(), codes.as_ref(), &counts, &tables, &m, &mut acts, &mut rects);
+            acts = self.editor_draw(ui, rect, Place::Docked { can_pop });
         });
+        let dirty = self.shell6.step_editor.as_ref().is_some_and(StepEditor::dirty);
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) || (outside && !dirty) {
+            acts.push(Act::Close);
+        }
+        self.editor_finish(ctx, acts);
+    }
+
+    /// Draws the bar and the panels in `rect`; gives what was pressed.
+    pub(super) fn editor_draw(&mut self, ui: &mut egui::Ui, rect: egui::Rect, place: Place) -> Vec<Act> {
+        let m = colours(self.dark_mode);
+        let mut acts: Vec<Act> = Vec::new();
+        let tables = self.editor_tables();
+        let Some(mut ed) = self.shell6.step_editor.take() else { return acts };
+        let counts = slog::page_counts(&self.project.step_log);
+        let codes = (ed.kind != Kind::Steps && ed.shows(Panel::List)).then(|| self.code_list(&ed));
+        let mut nb = ed.notebook.then(|| self.shell6.notebook.take().unwrap_or_default());
+        if let Some(nb) = &mut nb {
+            nb.read(&ed.text);
+            nb.poll();
+        }
+        let mut rects = Vec::new();
+        let bar = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), t::SLOG_BAR_H));
+        toolbar(ui, bar, &ed, place, &m, &mut acts, &mut rects);
+        let mut body = egui::Rect::from_min_max(egui::pos2(rect.left(), bar.bottom()), rect.max);
+        if ed.shows(Panel::Help) {
+            let help = egui::Rect::from_min_max(egui::pos2(body.right() - t::PY_HELP_W, body.top()), body.max);
+            if super::python_help::panel(ui, help, &m) {
+                self.open_python_packages();
+            }
+            rects.push(("python help".to_string(), help));
+            body.max.x = help.left();
+        }
+        body_ui(ui, body, &mut ed, nb.as_mut(), codes.as_ref(), &counts, &tables, &m, &mut acts, &mut rects);
         if let Some(mut nb) = nb {
             ed.text = nb.script();
             self.shell6.notebook = Some(nb);
-        }
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) || (outside && !ed.dirty()) {
-            acts.push(Act::Close);
         }
         if std::mem::take(&mut ed.run_now) {
             acts.push(Act::Run);
         }
         self.shell6.step_editor_rects = rects;
         self.shell6.step_editor = Some(ed);
-        // a name being typed is kept before what the click asked for; closing comes last
+        acts
+    }
+
+    /// Does what was pressed. A name being typed is kept before what the click asked for; closing comes last.
+    pub(super) fn editor_finish(&mut self, ctx: &egui::Context, mut acts: Vec<Act>) {
         acts.sort_by_key(|a| match a {
             Act::Code(super::saved_code::CodeAct::Rename(..)) => 0,
             Act::Close => 2,
@@ -678,8 +717,6 @@ fn bar_buttons(ed: &StepEditor) -> Vec<Option<(&'static str, Look, Act, Option<&
             Some((w::TIDY, Look::Plain, Act::Tidy, None)),
             Some((w::COPY, Look::Plain, Act::Copy, None)),
             Some((w::PASTE, Look::Plain, Act::Paste, None)),
-            Some((w::HELPER, Look::Plain, Act::Helper, None)),
-            Some((y::HELP, Look::Plain, Act::PythonHelp, None)),
             None,
         ]);
         if ed.notebook {
@@ -706,7 +743,6 @@ fn bar_buttons(ed: &StepEditor) -> Vec<Option<(&'static str, Look, Act, Option<&
             Some((w::TIDY, Look::Plain, Act::Tidy, None)),
             Some((w::COPY, Look::Plain, Act::Copy, None)),
             Some((w::PASTE, Look::Plain, Act::Paste, None)),
-            Some((w::HELPER, Look::Plain, Act::Helper, None)),
             None,
             Some((q::RUN, Look::Primary, Act::Run, None)),
             Some((q::SAVE_STEP, Look::Plain, Act::SaveStep, None)),
@@ -722,14 +758,30 @@ fn bar_buttons(ed: &StepEditor) -> Vec<Option<(&'static str, Look, Act, Option<&
         Some((w::TIDY, Look::Plain, Act::Tidy, None)),
         Some((w::COPY, Look::Plain, Act::Copy, None)),
         Some((w::PASTE, Look::Plain, Act::Paste, None)),
-        Some((w::HELPER, Look::Plain, Act::Helper, None)),
         None,
         Some((w::REPLAY, Look::Plain, Act::Replay, None)),
         Some((w::APPLY, Look::Primary, Act::Apply, None)),
     ]
 }
 
-fn toolbar(ui: &mut egui::Ui, bar: egui::Rect, ed: &StepEditor, m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {
+fn badge_of(ed: &StepEditor) -> &'static str {
+    use crate::ui::v6::words::{pyeditor, sqleditor};
+    match ed.kind {
+        Kind::Sql => sqleditor::BADGE,
+        Kind::Python => pyeditor::BADGE,
+        Kind::Steps => w::BADGE,
+    }
+}
+
+/// The width the badge and Script | Notebook need at the left of the bar (a title gives way to the buttons).
+fn left_width(ui: &egui::Ui, ed: &StepEditor) -> f32 {
+    use crate::ui::v6::words::pyeditor;
+    let badge = t::SLOG_BAR_PAD_X + galley(ui, badge_of(ed), t::SLOG_BADGE_TEXT, theme::family_semibold(), egui::Color32::WHITE, None).size().x + 2.0 * t::SLOG_BADGE_PAD.x + t::SLOG_BAR_GAP;
+    let style = ed.kind == Kind::Python && ed.py_chart.is_none();
+    badge + if style { t::SLOG_TITLE_GAP + super::top_bar::seg_width(ui, &[pyeditor::SCRIPT, pyeditor::NOTEBOOK]) } else { 0.0 }
+}
+
+fn toolbar(ui: &mut egui::Ui, bar: egui::Rect, ed: &StepEditor, place: Place, m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {
     let c = &m.c;
     ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, egui::Stroke::new(1.0_f32, c.border));
     // right: the close button, then the groups
@@ -747,7 +799,33 @@ fn toolbar(ui: &mut egui::Ui, bar: egui::Rect, ed: &StepEditor, m: &Mc, acts: &m
     }
     rects.push((w::CLOSE.to_string(), close));
     x = close.left() - t::SLOG_CLOSE_ML - t::SLOG_BTN_GAP;
-    for item in bar_buttons(ed).into_iter().rev() {
+    // the owner's buttons: its own window, and the panels
+    let window = match place {
+        Place::Docked { can_pop: true } => Some((theme::ph::ARROW_SQUARE_OUT, w::POP_OUT, w::POP_OUT_TIP, true)),
+        Place::Docked { can_pop: false } => None,
+        Place::Own => Some((theme::ph::ARROW_SQUARE_IN, w::DOCK, w::DOCK_TIP, false)),
+    };
+    let buttons = bar_buttons(ed);
+    let window_w = |words: bool| window.map_or(0.0, |(icon, name, ..)| button_size(ui, if words { name } else { icon }, true).x + t::SLOG_BTN_GAP);
+    let divider_w = 2.0 * t::SLOG_DIVIDER_MX + 1.0 + t::SLOG_BTN_GAP;
+    let left_w = left_width(ui, ed);
+    let taken: f32 = buttons.iter().map(|b| b.as_ref().map_or(divider_w, |(label, ..)| button_size(ui, label, true).x + t::SLOG_BTN_GAP)).sum::<f32>() + divider_w;
+    // their words where there is room for them, else icons
+    let words = bar.left() + left_w + taken + super::editor_window::panel_buttons_width(ui, ed, true) + window_w(true) <= x;
+    // the badge gives way last (the editor's own window says the same in its title)
+    let badge_fits = words || bar.left() + left_w + taken + super::editor_window::panel_buttons_width(ui, ed, false) + window_w(false) <= x;
+    if let Some((icon, name, tip, out)) = window {
+        let label = if words { name } else { icon };
+        let s = button_size(ui, label, true);
+        let r = egui::Rect::from_min_size(egui::pos2(x - s.x, bar.center().y - s.y * 0.5), s);
+        if super::editor_window::bar_toggle(ui, r, label, name, false, tip, m) {
+            acts.push(Act::Pop(out));
+        }
+        rects.push((name.to_string(), r));
+        x = r.left() - t::SLOG_BTN_GAP;
+    }
+    x = super::editor_window::panel_buttons(ui, bar, x, ed, words, m, acts, rects);
+    for item in std::iter::once(None).chain(buttons.into_iter().rev()) {
         match item {
             None => {
                 x -= t::SLOG_DIVIDER_MX;
@@ -757,17 +835,8 @@ fn toolbar(ui: &mut egui::Ui, bar: egui::Rect, ed: &StepEditor, m: &Mc, acts: &m
             Some((label, look, act, off)) => {
                 let s = button_size(ui, label, true);
                 let r = egui::Rect::from_min_size(egui::pos2(x - s.x, bar.center().y - s.y * 0.5), s);
-                let on = act == Act::Helper && ed.helper;
-                if on {
-                    // the helper button while the helper shows: `pv-bg-accent-soft border-[var(--accent)]`
-                    ui.painter().rect(r, egui::epaint::CornerRadiusF32::same(theme::XS_BTN_RADIUS), c.accent_soft, egui::Stroke::new(1.0_f32, c.accent), egui::StrokeKind::Middle);
-                    let g = galley(ui, label, theme::XS_BTN_TEXT, theme::family_medium(), c.accent, None);
-                    ui.painter().galley(r.center() - g.size() * 0.5, g, c.accent);
-                    if ui.interact(r, ui.scope_id().with("slog_helper_on"), egui::Sense::click()).clicked() {
-                        acts.push(act.clone());
-                    }
-                } else if button(ui, r, label, look, true, off, m).clicked() {
-                    acts.push(act.clone());
+                if button(ui, r, label, look, true, off, m).clicked() {
+                    acts.push(act);
                 }
                 rects.push((label.to_string(), r));
                 x = r.left() - t::SLOG_BTN_GAP;
@@ -777,30 +846,35 @@ fn toolbar(ui: &mut egui::Ui, bar: egui::Rect, ed: &StepEditor, m: &Mc, acts: &m
     // left: the badge and the title, cut where the buttons start
     let left = bar.left() + t::SLOG_BAR_PAD_X;
     use crate::ui::v6::words::{pyeditor, sqleditor};
-    let (badge_text, title_text) = match ed.kind {
-        Kind::Sql => (sqleditor::BADGE, sqleditor::TITLE),
-        Kind::Python => (pyeditor::BADGE, ""),
-        Kind::Steps => (w::BADGE, w::TITLE),
-    };
+    let badge_text = badge_of(ed);
+    let title_text = ed.name_shown().unwrap_or_else(|| match ed.kind {
+        Kind::Sql => sqleditor::TITLE.to_string(),
+        Kind::Python => String::new(),
+        Kind::Steps => w::TITLE.to_string(),
+    });
     let bg = galley(ui, badge_text, t::SLOG_BADGE_TEXT, theme::family_semibold(), c.accent, None);
     let badge = egui::Rect::from_min_size(egui::pos2(left, bar.center().y - (bg.size().y + 2.0 * t::SLOG_BADGE_PAD.y) * 0.5), bg.size() + 2.0 * t::SLOG_BADGE_PAD);
-    ui.painter().rect_filled(badge, egui::epaint::CornerRadiusF32::same(t::SLOG_BADGE_RADIUS), c.accent_soft);
-    ui.painter().galley(badge.min + t::SLOG_BADGE_PAD, bg, c.accent);
+    let mut title_x = left;
+    if badge_fits {
+        ui.painter().rect_filled(badge, egui::epaint::CornerRadiusF32::same(t::SLOG_BADGE_RADIUS), c.accent_soft);
+        ui.painter().galley(badge.min + t::SLOG_BADGE_PAD, bg, c.accent);
+        title_x = badge.right() + t::SLOG_TITLE_GAP;
+    }
     if ed.kind == Kind::Python && ed.py_chart.is_none() {
         // the owner's choice over the prototype's title: Script or Notebook
         let words = [pyeditor::SCRIPT, pyeditor::NOTEBOOK];
         let size = egui::vec2(super::top_bar::seg_width(ui, &words), super::top_bar::seg_height());
-        let seg = egui::Rect::from_min_size(egui::pos2(badge.right() + t::SLOG_TITLE_GAP, bar.center().y - size.y * 0.5), size);
+        let seg = egui::Rect::from_min_size(egui::pos2(title_x, bar.center().y - size.y * 0.5), size);
         if let Some(i) = super::top_bar::seg(ui, "py_style", seg, &[(words[0], !ed.notebook), (words[1], ed.notebook)], pyeditor::STYLE_TIP, c) {
             acts.push(Act::Style(i == 1));
         }
         rects.push(("style".to_string(), seg));
-        return;
+        title_x = seg.right() + t::SLOG_TITLE_GAP;
     }
-    let room = x - t::SLOG_BAR_GAP - badge.right() - t::SLOG_TITLE_GAP;
-    if room > 0.0 {
-        let tg = galley(ui, title_text, t::SLOG_TITLE_TEXT, theme::family_semibold(), c.text, Some(room));
-        ui.painter().galley(egui::pos2(badge.right() + t::SLOG_TITLE_GAP, bar.center().y - tg.size().y * 0.5), tg, c.text);
+    let room = x - t::SLOG_BAR_GAP - title_x;
+    if room > t::SLOG_TITLE_MIN_W && !title_text.is_empty() {
+        let tg = galley(ui, &title_text, t::SLOG_TITLE_TEXT, theme::family_semibold(), c.text, Some(room));
+        ui.painter().galley(egui::pos2(title_x, bar.center().y - tg.size().y * 0.5), tg, c.text);
     }
 }
 
@@ -809,14 +883,14 @@ fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, nb: Option<
     let c = &m.c;
     let columns = tables.list.as_slice();
     // the pages list
-    let side = egui::Rect::from_min_size(body.min, egui::vec2(if ed.kind == Kind::Steps { t::SLOG_SIDE_W } else if codes.is_some() { t::CODE_SIDE_W } else { 0.0 }, body.height()));
+    let steps_side = ed.kind == Kind::Steps && ed.shows(Panel::List);
+    let side = egui::Rect::from_min_size(body.min, egui::vec2(if codes.is_some() { t::CODE_SIDE_W } else if steps_side { t::SLOG_SIDE_W } else { 0.0 }, body.height()));
     if let Some(list) = codes {
         super::saved_code::side(ui, side, ed, list, m, acts, rects);
     }
     if side.width() > 0.0 {
         ui.painter().vline(side.right() - 0.5, side.y_range(), egui::Stroke::new(1.0_f32, c.border));
     }
-    let steps_side = ed.kind == Kind::Steps;
     let mut y = side.top() + t::SLOG_SIDE_PAD_Y;
     if steps_side {
         let lg = caps(ui, w::PAGES, t::SLOG_SIDE_LABEL, c.muted);
@@ -851,13 +925,14 @@ fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, nb: Option<
     }
 
     // the result pane on the right, and its splitter; a notebook has none: its results are under its cells
-    let split_x = if ed.notebook { body.right() } else { result_side(ui, body, ed, counts, m, acts, rects) };
+    let split_x = if ed.shows(Panel::Result) { result_side(ui, body, side.right(), ed, counts, m, acts, rects) } else { body.right() };
 
     // the editor and, under it, the helper
     let mid = egui::Rect::from_min_max(egui::pos2(side.right(), body.top()), egui::pos2(split_x, body.bottom()));
-    let ref_h = if ed.helper { ed.ref_h.clamp(t::SLOG_REF_MIN_H, (mid.height() * t::SLOG_REF_MAX_FRAC).max(t::SLOG_REF_MIN_H)) } else { 0.0 };
-    ed.ref_h = if ed.helper { ref_h } else { ed.ref_h };
-    let code = if ed.helper { egui::Rect::from_min_max(mid.min, egui::pos2(mid.right(), mid.bottom() - ref_h - t::SLOG_SPLIT)) } else { mid };
+    let helper = ed.shows(Panel::Helper);
+    let ref_h = if helper { ed.ref_h.clamp(t::SLOG_REF_MIN_H, (mid.height() * t::SLOG_REF_MAX_FRAC).max(t::SLOG_REF_MIN_H)) } else { 0.0 };
+    ed.ref_h = if helper { ref_h } else { ed.ref_h };
+    let code = if helper { egui::Rect::from_min_max(mid.min, egui::pos2(mid.right(), mid.bottom() - ref_h - t::SLOG_SPLIT)) } else { mid };
     let names: Vec<String> = columns.iter().flat_map(|(_, c)| c.iter().cloned()).fold(Vec::new(), |mut v, c| {
         if !v.contains(&c) {
             v.push(c);
@@ -869,7 +944,7 @@ fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, nb: Option<
         None => editor(ui, code, ed, &names, columns, m),
     }
     rects.push(("editor".to_string(), code));
-    if ed.helper {
+    if helper {
         let row = egui::Rect::from_min_max(egui::pos2(mid.left(), code.bottom()), egui::pos2(mid.right(), code.bottom() + t::SLOG_SPLIT));
         let rr = ui.interact(row, ui.scope_id().with("slog_split_row"), egui::Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeRow);
         if rr.dragged() {
@@ -1091,9 +1166,11 @@ pub(super) fn accept_suggestion(ctx: &egui::Context, text: &mut String, offered:
 }
 
 /// The result pane at the right of `body` and the splitter before it; gives the splitter's left edge.
-fn result_side(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, counts: &[(String, usize)], m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) -> f32 {
+#[allow(clippy::too_many_arguments)]
+fn result_side(ui: &mut egui::Ui, body: egui::Rect, side_right: f32, ed: &mut StepEditor, counts: &[(String, usize)], m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) -> f32 {
     let c = &m.c;
-    let max_res = (body.width() * t::SLOG_RES_MAX_FRAC).max(t::SLOG_RES_MIN_W);
+    // the text keeps some room beside the list and the help
+    let max_res = (body.width() * t::SLOG_RES_MAX_FRAC).min(body.right() - side_right - t::SLOG_SPLIT - t::SLOG_CODE_MIN_W).max(t::SLOG_RES_MIN_W);
     ed.res_w = ed.res_w.clamp(t::SLOG_RES_MIN_W, max_res);
     let res = egui::Rect::from_min_max(egui::pos2(body.right() - ed.res_w, body.top()), body.max);
     let split = egui::Rect::from_min_max(egui::pos2(res.left() - t::SLOG_SPLIT, body.top()), egui::pos2(res.left(), body.bottom()));
@@ -1197,6 +1274,14 @@ fn result_pane(ui: &mut egui::Ui, res: egui::Rect, ed: &StepEditor, counts: &[(S
                 };
                 text(&line, c.muted, &mut y);
             }
+        }
+        Pane::Outdated => {
+            boxed(ui, inner, &mut y, w::PROJECT_CHANGED, m.bad_soft, m.bad);
+            let r = egui::Rect::from_min_size(egui::pos2(inner.left(), y), button_size(ui, w::RELOAD, true));
+            if button(ui, r, w::RELOAD, Look::Plain, true, None, m).clicked() {
+                acts.push(Act::Reload);
+            }
+            rects.push((w::RELOAD.to_string(), r));
         }
         Pane::Replay => {
             let g = galley(ui, w::REPLAY_TITLE, t::SLOG_RES_TEXT, theme::family_semibold(), c.text, Some(wd));

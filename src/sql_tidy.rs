@@ -1,7 +1,7 @@
 //! The SQL editor's Tidy / Format button: each main part of a query (SELECT, FROM, WHERE ...) on its own line, long lists
-//! and conditions split and indented, keywords in capitals.
+//! and conditions split and indented, keywords and function names in capitals.
 //!
-//! Only spaces, line breaks and the case of keywords change. Quoted text, quoted names and notes are copied as they are, a
+//! Only spaces, line breaks and the case of keywords and function names change. Quoted text, quoted names and notes are copied as they are, a
 //! note's line always ends before the code that follows it, and a word that may be a name (after AS, beside a dot) keeps its
 //! case, because names are case-sensitive in the data engine. The result is read again at the end and refused if anything
 //! else differs.
@@ -420,7 +420,15 @@ fn mark(t: &mut [Piece]) -> Result<()> {
             "END" if f.case && value => Some((1, Role::Keyword)),
             _ => None,
         };
-        let Some((n, role)) = found else { continue };
+        let Some((n, role)) = found else {
+            // The word before a bracket is a function (the engine reads those in any case). Not one: a table's new name with
+            // its columns, and a file reader (read_csv ...), whose name the engine takes in small letters only.
+            let named = f.query && matches!(f.section, Section::Start | Section::With);
+            if next_is("(") && !value && !named && !word.starts_with("READ_") && !(i > 0 && t[i - 1].is("::")) {
+                t[i].text.make_ascii_uppercase();
+            }
+            continue;
+        };
         for (k, p) in t[i..].iter_mut().take(n).enumerate() {
             p.role = Some(if k == 0 { role } else { Role::Keyword });
             p.text.make_ascii_uppercase();

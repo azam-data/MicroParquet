@@ -880,11 +880,10 @@ impl MicroParquetApp {
         self.render_step_editor(ctx);
         crate::ui::v6::whats_new::render_whats_new(ctx, &mut self.shell6.whats_new_open);
         self.render_active_tool_modal(ctx);
-        self.render_python_packages(ctx);
         self.render_next_month(ctx);
-        self.render_python_ask(ctx);
-        self.render_python_help(ctx);
-        self.render_nickname(ctx);
+        if !self.shell6.editor_window.dialog_here {
+            self.editor_dialogs(ctx);
+        }
         self.render_viewer_copy(ctx);
         self.render_row_details(ctx);
         self.render_messages(ctx);

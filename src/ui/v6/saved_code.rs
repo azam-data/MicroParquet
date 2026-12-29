@@ -114,6 +114,9 @@ impl MicroParquetApp {
         ed.table = (id, title.to_string());
         ed.draft = w::draft(title, k);
         ed.first_pane = ed.pane.clone();
+        ed.show = *self.editor_panels(ed.kind);
+        // why Python can't run is said at once
+        ed.show.result |= matches!(ed.pane, super::step_editor::Pane::Message { .. });
         if ed.py_chart.is_none() {
             if let Some(c) = self.code_last_on(k, id, title) {
                 ed.text = code::script_of(&c.cells);
