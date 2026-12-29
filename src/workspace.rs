@@ -165,14 +165,17 @@ pub const GO_COMMANDS: [CommandId; 10] = [
     CommandId::GoSlides,
 ];
 
+/// The buttons of the Home page, the only page that brings data in.
+const HOME_PAGE_COMMANDS: [CommandId; 7] = [CommandId::OpenFile, CommandId::Stack, CommandId::Batch, CommandId::DirectConvert, CommandId::ImportPdf, CommandId::AutoExplore, CommandId::WhatsNew];
+
 /// R7: every command a person reaches in the new shell without Ctrl+K: the page toolbars and their menus, the top bar,
-/// the rail, and the Settings dialog (the units, zoom and display commands that never had a button).
+/// the rail, the Home page, and the Settings dialog (the units, zoom and display commands that never had a button).
 pub fn shell_reachable_commands() -> Vec<CommandId> {
     let mut v: Vec<CommandId> = shell_top_bar_commands();
     v.extend(GO_COMMANDS);
     // "Dashboard…" opens the Dashboard page, as the rail's Dashboard does (v6 V1: it was in the old Visuals Share menu)
     v.push(CommandId::Dashboard);
-    v.extend([CommandId::ImportPdf, CommandId::AutoExplore, CommandId::WhatsNew]);
+    v.extend(HOME_PAGE_COMMANDS);
     v.extend_from_slice(SETTINGS_ONLY);
     v.extend(crate::ribbon::reachable_commands());
     v.extend(MODEL_PAGE_COMMANDS);
