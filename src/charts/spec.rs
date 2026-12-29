@@ -673,6 +673,9 @@ pub struct ChartSpec {
     /// "Sort ▲": with `by_value`, the categories smallest first. Off = largest first, as before.
     #[serde(skip_serializing_if = "is_false")]
     pub sort_ascending: bool,
+    /// The categories' own order (`order`) turned round (format 30): Z to A, the end of a sort list first. Not used with `by_value`.
+    #[serde(skip_serializing_if = "is_false")]
+    pub order_descending: bool,
     /// Analytics: a line at the average of the bars or points shown ("Average"), worked out again with every calculation.
     #[serde(skip_serializing_if = "is_false")]
     pub average_line: bool,
@@ -843,6 +846,7 @@ impl Default for ChartSpec {
             target: None,
             annotations: Vec::new(),
             sort_ascending: false,
+            order_descending: false,
             average_line: false,
             trend: false,
             python: None,
@@ -969,7 +973,7 @@ impl ChartSpec {
             self.weight,
             (self.agg, self.time),
             self.order,
-            (self.by_value, self.sort_ascending),
+            (self.by_value, self.sort_ascending, self.order_descending),
             self.top_n,
             self.measures,
             self.size,

@@ -299,4 +299,7 @@ pub struct PivotFieldOrder {
     pub field: String,
     #[serde(default)]
     pub order: crate::sort_lists::SortOrder,
+    /// The order turned round (format 30): Z to A, the end of a list first. Blanks stay last. Only written when it is on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub descending: bool,
 }

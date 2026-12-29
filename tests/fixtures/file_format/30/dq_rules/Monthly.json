@@ -1,0 +1,39 @@
+{
+  "name": "Monthly",
+  "as_of": "2026-12-24",
+  "source": "Made up",
+  "sample": true,
+  "green_min": 98.0,
+  "amber_min": 95.0,
+  "rules": [
+    {
+      "name": "",
+      "kind": "completeness",
+      "column": "Branch"
+    },
+    {
+      "name": "",
+      "kind": "range",
+      "column": "Rate",
+      "min": 0.0,
+      "max": 30.0
+    },
+    {
+      "name": "",
+      "kind": "allowed_values",
+      "column": "Branch",
+      "values": [
+        "Dhaka"
+      ],
+      "code_map": null,
+      "case_insensitive": true
+    },
+    {
+      "name": "",
+      "kind": "control_total",
+      "column": "Balance",
+      "gl_total": 600.0,
+      "tolerance_pct": 0.5
+    }
+  ]
+}

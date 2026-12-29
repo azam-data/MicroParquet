@@ -2,7 +2,7 @@
 
 | Choice | Why |
 |---|---|
-| `FIRST_RELEASE` is 29, the current format | the release step of `docs/file-format.md`; from now on a format change needs an upgrade step |
+| `FIRST_RELEASE` stays 29; the release itself writes 30 (descending orders), with an upgrade from 29, so projects of the last test builds open | the release step of `docs/file-format.md`; from now on a format change needs an upgrade step |
 | Projects, saved runs, report packs and Python scripts carry the app's own name and version | Pivotry wrote MicroParquet's version number (and name) in them |
 | Tag `v1.15.0` publishes MicroParquet, tag `pivotry-v0.2.0` publishes Pivotry | two release pages, each with its own notes. Before, a `v*` tag also put Pivotry on MicroParquet's page |
 | A `pivotry-v*` tag must match `APP_VERSION` in `src/edition.rs`; the macOS bundle of Pivotry shows that version | the check that `v*` tags already had |

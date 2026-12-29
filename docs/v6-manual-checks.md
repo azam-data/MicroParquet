@@ -7,8 +7,15 @@ check: the real Windows app, real Microsoft Office, and your own eyes.
 Use `synthetic_2000_rows.csv`, one Excel file with two sheets, and one PDF table. Keep them off GitHub.
 Projects saved by build 51839135584 or earlier are refused with a plain message. Projects saved by the final build keep opening in every later version.
 
-## New since build 52237960695: only this
-Everything you already ticked stays ticked, and projects you saved in the final builds still open.
+## New since build 52341013885: only this
+Everything you already ticked stays ticked. Projects you saved in the final builds still open. Once you save one in this build, the older test builds can't open it.
+
+- [ ] Visuals: click the X field (its name). Choose your sort list, then Descending, then Name, then the value. The bars move each time; Ctrl+Z takes it back.
+- [ ] Pivots: click the field in Rows. Ascending and Descending are at the top. Try both with Name, with your sort list and with Balance. The totals stay the same.
+- [ ] A chart of closing balances by month: the months follow the order you choose. Each month's balance is the same in every order.
+- [ ] Open a project you saved in an earlier final build, look at one chart and one pivot, then save. The numbers are the same, and the old file is kept beside it as "(before update)".
+
+## New since build 52237960695
 
 - [ ] Settings ▸ Sort lists: fill a list from Term Period and drag a term by its dots from the bottom to the top. The list scrolls by itself, and Save list keeps the order. A pivot by Term Period then shows that order.
 - [ ] Visuals, a chart with A/C type on X: press the small funnel on the X field and untick two types. Their bars go. Click the chip in the Filters box to change it; × brings the bars back.

@@ -160,6 +160,7 @@ impl MicroParquetApp {
         spec.stack = s.stack;
         spec.horizontal = s.horizontal;
         spec.by_value = s.by_value;
+        spec.order_descending = false;
         spec.stepped = false;
         spec.category = s.category.clone();
         spec.series = s.series.clone();
@@ -1086,8 +1087,7 @@ impl MicroParquetApp {
             if top_changed {
                 // the Category is now the date's first part: its labels have their own order
                 if let Some(o) = spec.category_part.as_ref().and_then(|f| f.sort_order()) {
-                    spec.order = o;
-                    spec.by_value = false;
+                    micro_parquet::charts::visual::order_by_name(spec, o, false);
                 }
             }
         }

@@ -214,7 +214,7 @@ pub fn model() -> Model {
 // ------------------------------------------------------------------------------------------------ the five pivot tabs
 
 fn order_of(f: &ModelFieldRef, part: DatePart) -> Vec<PivotFieldOrder> {
-    part.sort_order(&settings(1)).map(|o| vec![PivotFieldOrder { field: f.name.clone(), order: o }]).unwrap_or_default()
+    part.sort_order(&settings(1)).map(|o| vec![PivotFieldOrder { descending: false, field: f.name.clone(), order: o }]).unwrap_or_default()
 }
 
 fn months(f: &ModelFieldRef, labels: &[&str]) -> PivotFilter {

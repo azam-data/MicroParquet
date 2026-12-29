@@ -8,12 +8,14 @@
 use super::field_list::{self, hit, Dragged};
 use super::measures::{input_h, text_box};
 use super::model::{button, button_size, galley, line_h, Look, Mc};
+use super::order_menu::{order_menu, words as order_words, FieldOrder, OrderAct, OrderBy};
 use super::visuals::{select, VisAct};
 use super::visuals_inspector::{empty_well, InsAct};
 use crate::ui::chart_filters::{add_problem, FieldKey};
 use crate::ui::prelude::*;
 use crate::ui::value_picker::{picker_body_with, picker_order, PickerPanel};
-use micro_parquet::charts::spec::{grouped, ChartSpec};
+use micro_parquet::charts::spec::{grouped, ChartAgg, ChartSpec};
+use micro_parquet::charts::visual::{order_by_name, order_by_value, value_of, value_word, x_levels};
 use micro_parquet::charts::visual_filters::{self as rules, Listing, Ticked};
 use micro_parquet::dates::{DateFieldRef, DatePart};
 use micro_parquet::models::{CondOp, FilterCondition};
@@ -37,6 +39,7 @@ pub(crate) mod words {
     pub const VALUE: &str = "Value";
     pub const ROWS_NOTE: &str = "This tests each row of the table before the rows are added up, not the total of a bar. Type the full figure, such as 10,000,000.";
     pub const DATE_HINT: &str = "YYYY-MM-DD";
+    pub const ALL_LEVELS: &str = "Used on every level of the X axis.";
     pub const TICKS_NOTE: &str = "The table itself is not changed.";
 }
 
@@ -49,6 +52,8 @@ pub enum FilterPop {
     /// "+ Add": the list of fields, with what is typed in its search.
     Fields { visual: u64, search: String },
     One(Box<FilterDraft>),
+    /// Not a filter: the order of an X field, in the same box (`order_menu`), with the name of the chip it stands beside.
+    Order { visual: u64, field: String, anchor: String },
 }
 
 /// One filter as it is being set.
@@ -291,6 +296,7 @@ impl MicroParquetApp {
         let Some(mut pop) = self.shell6.visuals_page.filter.take() else { return };
         let anchor = match &pop {
             FilterPop::Fields { visual, .. } if *visual == id => format!("{} {}", words::WELL, words::ADD),
+            FilterPop::Order { visual, field, anchor } if *visual == id && x_levels(spec).iter().any(|l| l.name == *field) => anchor.clone(),
             FilterPop::One(d) if d.visual == id && d.saved.as_ref().is_none_or(|(i, c)| spec.filters.get(*i) == Some(c)) => d.anchor.clone(),
             _ => return,
         };
@@ -318,6 +324,7 @@ impl MicroParquetApp {
                         }
                     }
                     FilterPop::One(d) => keep = self.filter_draft_ui(ui, m, d, rects),
+                    FilterPop::Order { field, .. } => keep = self.visual_order_ui(ui, m, id, spec, field, rects),
                 }
             });
         });
@@ -487,6 +494,40 @@ impl MicroParquetApp {
             }
             _ => true,
         }
+    }
+
+    /// The order box of an X field: opened by its chip, closed by it too.
+    pub(super) fn open_visual_order(&mut self, id: u64, field: String, anchor: String) {
+        let pop = FilterPop::Order { visual: id, field, anchor };
+        self.shell6.visuals_page.filter_y = None;
+        self.shell6.visuals_page.filter = (self.shell6.visuals_page.filter.as_ref() != Some(&pop)).then_some(pop);
+    }
+
+    /// The order of the X axis. A chart has one, which every level of its hierarchy uses. False when the box is to close.
+    fn visual_order_ui(&mut self, ui: &mut egui::Ui, m: &Mc, id: u64, spec: &ChartSpec, field: &str, rects: &mut Vec<(String, egui::Rect)>) -> bool {
+        let levels = x_levels(spec);
+        let short = levels.iter().find(|l| l.name == field).map(|l| l.short()).unwrap_or(field);
+        title(ui, m, &format!("{short} \u{b7} {}", order_words::ORDER), None);
+        if levels.len() > 1 {
+            note(ui, words::ALL_LEVELS, m.c.muted);
+        }
+        let now = if spec.by_value { FieldOrder { by: OrderBy::Value(0), descending: !spec.sort_ascending } } else { FieldOrder { by: OrderBy::Names(spec.order.clone()), descending: spec.order_descending } };
+        let values: Vec<String> = value_of(spec, 0).map(|v| if v.agg == ChartAgg::Count { value_word(spec, &v) } else { format!("{} of {}", v.agg.title_word(), value_word(spec, &v)) }).into_iter().collect();
+        match order_menu(ui, m, &now, &self.sort_lists.lists, &self.builtin_orders(), &values, &mut |n, r| rects.push((n, r))) {
+            Some(OrderAct::Set(o)) => self.visual_edit(id, format!("X axis by {}", o.text(&values)), |s| {
+                match o.by {
+                    OrderBy::Names(order) => order_by_name(s, order, o.descending),
+                    OrderBy::Value(_) => order_by_value(s, o.descending),
+                }
+                Ok(true)
+            }),
+            Some(OrderAct::EditLists) => {
+                self.open_sort_lists();
+                return false;
+            }
+            None => {}
+        }
+        true
     }
 
     fn filter_put(&mut self, d: &mut FilterDraft, c: FilterCondition) {

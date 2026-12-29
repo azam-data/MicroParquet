@@ -14,14 +14,26 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 /// The format this build writes.
-pub const CURRENT: u32 = 29;
+pub const CURRENT: u32 = 30;
 
 /// RELEASE STEP: the format of the first release. `None` while nothing is released: only `CURRENT` opens. At the first release
 /// it becomes `Some(CURRENT's number)` and never changes again (a release tag is refused while it is `None`).
 pub const FIRST_RELEASE: Option<u32> = Some(29);
 
 /// Every upgrade since the first release, in order.
-pub const UPGRADES: &[Upgrade] = &[];
+pub const UPGRADES: &[Upgrade] = &[
+    // descending orders: a pivot field's `descending` and a chart's `order_descending`. Both are written only when they are on, and
+    // a format 29 file can only mean "off", so there is nothing to change in it.
+    Upgrade { to: 30, project: same_project, recipe_line: same_line },
+];
+
+fn same_project(_: &mut Value) -> Result<()> {
+    Ok(())
+}
+
+fn same_line(_: &mut Call) -> Result<()> {
+    Ok(())
+}
 
 /// How a file of format `to - 1` becomes one of format `to`.
 pub struct Upgrade {

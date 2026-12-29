@@ -78,7 +78,7 @@ pub fn spec(rows: &[&str], columns: &[&str], values: Vec<PivotValue>, calendar: 
         // as the pivot builder adds a Calendar field: in the order of its date part (M2-9)
         field_orders: calendar
             .iter()
-            .filter_map(|c| micro_parquet::dates::DatePart::from_label(c).and_then(|p| p.sort_order(&settings(1))).map(|order| PivotFieldOrder { field: cal_field(c).name, order }))
+            .filter_map(|c| micro_parquet::dates::DatePart::from_label(c).and_then(|p| p.sort_order(&settings(1))).map(|order| PivotFieldOrder { descending: false, field: cal_field(c).name, order }))
             .collect(),
         data_tab: "t1".into(),
         ..Default::default()

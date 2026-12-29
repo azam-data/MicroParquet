@@ -29,7 +29,7 @@ Puts text values in the order a bank reads them, not the order of the alphabet. 
 3. Or open a file, choose a column in "Fill from column" and click "Fill from column": its distinct values arrive in natural order, ready to reorder.
 4. Click "Save list". "Rename" changes the name of the selected list; "Delete" asks first.
 5. In Sort, each level has an "Order" choice: Natural, one of your lists, or Tenor. "Lowest first" follows the list; "Highest first" reverses it.
-6. On the Pivots page, click a field in Rows or Columns and choose "Order: Natural / <list> / Tenor / By value".
+6. On the Pivots page click a field in Rows or Columns, and on the Visuals page click the field on the X axis: pick the list, then **Ascending** (as written) or **Descending** (from its end). Values that are not in the list come after it, and blanks last, either way. A list you edit later is used after you click it again there.
 
 ## 6. What you get
 
@@ -94,7 +94,7 @@ Test: `guide_custom_sort_lists`
 
 - Tenor uses 365/12 days for a month and 365 for a year, so "12m" and "1y" are the same length; when two tenors tie they stay in natural order of their text.
 - A number without a unit ("5") is not a tenor.
-- In the pivot, "By value" orders the rows by the first value field, high to low, and applies to Rows only.
+- In a pivot, "By value" applies to Rows only. In a chart it goes by the left value.
 - A list matches whole values after trimming spaces; it does not match parts of a value.
 - **Calendar** ranks month names (short and long, any case), day names, Q1–Q4, FQ1–FQ4, W01–W54, "Aug 2026", "2026 Q1" and "FY2026"/"FY2026-27". Day names follow the week start of Settings ▸ Calendar (copied into the step): with a Saturday start, Mon, Sat, Fri sorts as Sat, Mon, Fri. See [Calendar settings](calendar-settings.md).
 - **Ranges** ranks a label by its first number and its unit (%, Thousand, Lakh, Million, Crore, days, months, years): "Below x" first, an exact "x" before a range that starts at x, "Above x" after the ranges, then "No rate" and anything it cannot read, in natural order. "10%–11%, No rate, 0%, 8%–9%, > 15%, Below 0%" sorts as Below 0%, 0%, 8%–9%, 10%–11%, > 15%, No rate. A column of plain numbers is not Ranges.

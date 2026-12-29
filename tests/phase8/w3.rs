@@ -81,7 +81,7 @@ fn w3_the_owners_bands_unnumbered_come_out_in_band_order_everywhere() {
         values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }],
         row_totals: true,
         column_totals: true,
-        field_orders: vec![PivotFieldOrder { field: "Rate Band".into(), order: order.clone() }],
+        field_orders: vec![PivotFieldOrder { descending: false, field: "Rate Band".into(), order: order.clone() }],
         ..Default::default()
     });
     let p = run_steps("w3_pivot", &book(), &[step.clone(), pivot.clone()]).expect("pivots");

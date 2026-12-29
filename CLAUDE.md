@@ -20,8 +20,8 @@ Desktop Parquet/CSV viewer, converter and editor (Rust, eframe/egui 0.29, Polars
 
 ## Rules
 - Don't upgrade or add dependencies unless the task says so.
-- Saved files keep opening (owner decision, 23 Dec 2026; `docs/file-format.md`): a project or recipe file of the first release, or any later one, opens in every newer version with nothing lost. The format number is `file_format::CURRENT` (now 29), shared by projects, recipe files, blueprints, saved charts, runs and packs.
-  - Before the first release (`FIRST_RELEASE` was `None`; it is 29 since Pivotry 0.2.0 and MicroParquet 1.15.0): a format change raises `CURRENT` and writes the sample files again. Older files are refused with the plain message.
+- Saved files keep opening (owner decision, 23 Dec 2026; `docs/file-format.md`): a project or recipe file of the first release, or any later one, opens in every newer version with nothing lost. The format number is `file_format::CURRENT` (now 30), shared by projects, recipe files, blueprints, saved charts, runs and packs.
+  - Before the first release (`FIRST_RELEASE` was `None`; it is 29 since 29 Dec 2026; Pivotry 0.2.0 and MicroParquet 1.15.0 write 30): a format change raises `CURRENT` and writes the sample files again. Older files are refused with the plain message.
   - After it: a format change raises `CURRENT`, adds one `Upgrade` (the build stops without it) and adds a new sample folder. Never change `FIRST_RELEASE`, or a released format's samples in `tests/fixtures/file_format/`, again.
   - Never add an alias or `#[serde(default)]` just so an older file opens: the upgrade step does that, and fails loudly when it can't. A file from a newer version is always refused ("Update the app").
   - Reading a file never writes to it.
