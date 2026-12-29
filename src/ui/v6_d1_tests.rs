@@ -68,13 +68,12 @@ fn d1_rows_have_the_prototypes_heights_and_padding() {
     assert!(near(rc.width(), 96.61, 3.0), "Rows & Columns {}", rc.width());
     assert!(near(rc.left() - home.right(), 3.125, 0.01), "gap-1");
     // the action row: 38 high under the 30 high tab row; buttons 22.5 high, centred, 4.6875 apart
-    let open = rect(&r, "Open\u{2026}");
-    assert!(near(open.height(), 22.5, 0.01), "pv-btn-xs height {}", open.height());
-    assert!(near(open.center().y, tabs_top + 30.0 + 37.0 / 2.0, 0.6), "{}: centred in the 38 px row ({})", r.what, open.center().y);
-    assert!(near(open.left(), home.left(), 0.6), "px-3 like the tab row");
-    assert!(near(open.width(), 51.63, 2.5), "Open… {}", open.width());
-    let refresh = rect(&r, "\u{21bb} Refresh");
-    assert!(near(refresh.left() - open.right(), 4.6875, 0.6), "gap-1.5: {}", refresh.left() - open.right());
+    let first = rect(&r, "\u{21bb} Refresh");
+    assert!(near(first.height(), 22.5, 0.01), "pv-btn-xs height {}", first.height());
+    assert!(near(first.center().y, tabs_top + 30.0 + 37.0 / 2.0, 0.6), "{}: centred in the 38 px row ({})", r.what, first.center().y);
+    assert!(near(first.left(), home.left(), 0.6), "px-3 like the tab row");
+    let columns = rect(&r, "Columns & types\u{2026}");
+    assert!(near(columns.left() - first.right(), 4.6875, 0.6), "gap-1.5: {}", columns.left() - first.right());
     // the Steps & Column button ends px-3 from the right edge, 22.5 high, centred in the 29 px content
     let steps = rect(&r, "Steps & Column");
     assert!(near(steps.right(), 1229.0 - 9.375, 0.6), "{}", steps.right());

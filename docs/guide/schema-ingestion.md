@@ -29,7 +29,7 @@ The dialog that opens when you open a CSV or Parquet file. It decides how each c
 
 ## 5. Step by step
 
-1. Choose Data ▸ Home ▸ "Open…", or a button under Home ▸ "Bring Data In" (Ctrl+K: "open") and pick the file. The window "Columns and types" opens.
+1. On the Home page, choose a button under "Bring Data In" (Ctrl+K: "open") and pick the file. The window "Columns and types" opens.
 2. Under "Reading options" set "Separator", "Encoding" and "Lines above the header row that are skipped" if needed; click "Re-read". Tick "Clean line breaks" (it adds a step "Clean line breaks" with trimming on; see clean-line-breaks.md), "Accounting negatives" (1,234.50 in brackets becomes -1234.50) and "Heal broken lines" as your file needs.
 3. Check each column's "Target Data Type". A column with Dr/Cr values shows a warning: choose "Dr is +" or "Cr is +".
 3b. To give a column the name your steps and reports use, type it under "Rename to". The new names apply before any step, so every step, filter, pivot, macro and export uses them. An empty or repeated name turns red and the window will not open the file until it is fixed.

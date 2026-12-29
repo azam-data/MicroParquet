@@ -64,8 +64,6 @@ pub const DP_SRC_ITEM_PAD_X: f32 = 7.8125;
 pub const DP_SRC_ITEM_RADIUS: f32 = 6.25;
 pub const DP_SRC_NAME_TEXT: f32 = 12.0;
 pub const DP_SRC_SUB_TEXT: f32 = 10.0;
-/// The ＋ at the head's right end: `pv-btn-ghost pv-btn-xs`.
-pub const DP_SRC_PLUS_W: f32 = 18.0;
 
 // ----------------------------------------------------------------------------- Formula Bar, Quality, Distribution
 /// Formula Bar: `h-[28px] px-3 gap-2 text-[11.5px]`, the code `mono text-[11px]`.

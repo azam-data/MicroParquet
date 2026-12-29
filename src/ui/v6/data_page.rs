@@ -31,7 +31,6 @@ impl Default for DataPageUi {
 /// The wording of the page body.
 pub mod words {
     pub const SOURCES_HEAD: &str = "QUERIES & SOURCES";
-    pub const SOURCES_PLUS_TIP: &str = "Open a file as a new table";
     pub const ROWS: &str = "rows";
     pub const FILTER: &str = "Filter:";
     pub const FILTER_HINT: &str = "Contains text or value\u{2026}";
@@ -65,7 +64,6 @@ impl MicroParquetApp {
         let mut select: Option<usize> = None;
         let mut pick: Option<crate::ui::tabs::TabPick> = None;
         let mut rename: Option<(u64, Option<String>)> = None;
-        let mut open_file = false;
         let mut rects: Vec<(usize, egui::Rect)> = Vec::new();
         egui::Panel::left("data_sources6")
             .exact_size(theme::snap_px(ctx, theme::DP_SRC_W))
@@ -75,7 +73,7 @@ impl MicroParquetApp {
             .show(ui, |ui| {
                 let full = ui.max_rect();
                 ui.painter().vline(full.right() - 0.5, full.y_range(), egui::Stroke::new(1.0_f32, c.border));
-                // the head: QUERIES & SOURCES and ＋
+                // the head: QUERIES & SOURCES (no ＋: data comes in through the Home page only)
                 let head = egui::Rect::from_min_size(full.min, egui::vec2(full.width() - 1.0, theme::DP_SRC_HEAD_H));
                 ui.painter().hline(head.x_range(), head.bottom() - 0.5, egui::Stroke::new(1.0_f32, c.border));
                 let head_font = egui::FontId::new(theme::DP_SRC_HEAD_TEXT, theme::family_semibold());
@@ -86,16 +84,6 @@ impl MicroParquetApp {
                     ui.painter().galley(egui::pos2(x, head.center().y - g.size().y * 0.5), g, c.muted);
                     x += w + theme::DP_SRC_HEAD_TRACKING;
                 }
-                let plus_rect = egui::Rect::from_center_size(egui::pos2(head.right() - theme::DP_SRC_HEAD_PAD_X - theme::DP_SRC_PLUS_W * 0.5, head.center().y), egui::vec2(theme::DP_SRC_PLUS_W, theme::DP_SRC_PLUS_W));
-                let plus = ui.interact(plus_rect, egui::Id::unique("data_sources6_plus"), egui::Sense::click());
-                if plus.hovered() {
-                    ui.painter().rect_filled(plus_rect, theme::RIBBON_MENU_ITEM_RADIUS, c.hover);
-                }
-                ui.painter().text(plus_rect.center(), egui::Align2::CENTER_CENTER, "+", egui::FontId::proportional(theme::DP_SRC_NAME_TEXT), c.accent);
-                if plus.on_hover_text(words::SOURCES_PLUS_TIP).clicked() {
-                    open_file = true;
-                }
-                rects.push((usize::MAX, plus_rect));
                 // the tables
                 let list = egui::Rect::from_min_max(egui::pos2(full.left(), head.bottom()), egui::pos2(full.right() - 1.0, full.bottom()));
                 let mut lui = ui.new_child(egui::UiBuilder::new().max_rect(list.shrink(theme::DP_SRC_LIST_PAD)).layout(egui::Layout::top_down(egui::Align::Min)));
@@ -174,9 +162,6 @@ impl MicroParquetApp {
                 self.selected_column = None;
                 self.init_tool_defaults_from_active_tab();
             }
-        }
-        if open_file {
-            self.initiate_file_open(false);
         }
         if let Some(p) = pick {
             self.apply_tab_pick(p);

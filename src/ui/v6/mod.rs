@@ -199,7 +199,7 @@ pub mod words {
         pub const NEW_CONNECTION: &str = "+ New Connection";
         pub const AUTO_LAYOUT: &str = "Auto-Layout";
         pub const AUTO_LAYOUT_DONE: &str = "Star schema arranged cleanly";
-        pub const NO_TABLES: &str = "No tables yet. Open a file in Data and its table shows here.";
+        pub const NO_TABLES: &str = "No tables yet. Open a file from Home and its table shows here.";
         pub const FACT: &str = "Fact";
         pub const LOOKUP: &str = "Lookup";
         pub const DATE: &str = "Date";
