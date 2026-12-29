@@ -9,8 +9,15 @@ use crate::ui::v6::step_editor::Pane;
 use micro_parquet::round::RoundMode;
 use polars::prelude::{NamedFrom, Series};
 
+/// Every panel round the editors' text open (they start closed): most tests press what is on them.
+pub(super) fn all_panels(app: &mut MicroParquetApp) {
+    let open = micro_parquet::settings::EditorPanels { list: true, helper: true, result: true, help: false };
+    (app.settings.editors.steps, app.settings.editors.sql, app.settings.editors.python) = (open, open, open);
+}
+
 pub(super) fn rig(name: &str, dark: bool) -> Rig {
     let mut app = test_app(name);
+    all_panels(&mut app);
     app.dark_mode = dark;
     let df = DataFrame::new(vec![
         Series::new("Branch".into(), &["Gulshan", "Motijheel", "Agrabad"]).into(),

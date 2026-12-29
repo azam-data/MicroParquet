@@ -260,7 +260,7 @@ fn nb_a_snippet_goes_into_the_chosen_cell() {
     let mut r = py_rig("nb_snippet", false);
     assert_eq!(r.app.shell6.step_editor.as_ref().map(|e| e.kind), Some(Kind::Python));
     type_all(&mut r, "# %% [markdown]\n# Note\n\n# %%\na = 1\n");
-    if !r.app.shell6.step_editor_rects.iter().any(|(n, _)| n == sw::HIDE) && !r.app.shell6.step_editor.as_ref().is_some_and(|e| e.helper) {
+    if !r.app.shell6.step_editor_rects.iter().any(|(n, _)| n == sw::HIDE) && !r.app.shell6.step_editor.as_ref().is_some_and(|e| e.show.helper) {
         press(&mut r, sw::HELPER);
     }
     let at = rect_of(&r, "cell:1").center();
@@ -353,7 +353,7 @@ fn nb_a_cells_table_goes_to_a_table_a_pivot_or_a_chart_and_its_picture_to_a_char
     // made in a loop: which one it was can't be told, so it is not offered
     assert!(matches!(&cells(&r)[3].outputs[..], [Output::Table { keep: None, .. }]), "{:?}", cells(&r)[3]);
     let send = format!("send:{}:1:{}", id(&r, 1), nw::TO_TABLE);
-    r.app.shell6.step_editor.as_mut().expect("open").helper = false;
+    r.app.shell6.step_editor.as_mut().expect("open").show.helper = false;
     r.draw(2);
     press(&mut r, &send);
     sent(&mut r);
@@ -413,10 +413,10 @@ fn nb_write_shots() {
         r.click(at);
         r.draw(3);
         shot(&mut r, "Notebook", dark);
-        r.app.shell6.step_editor.as_mut().expect("open").helper = false;
+        r.app.shell6.step_editor.as_mut().expect("open").show.helper = false;
         r.draw(3);
         shot(&mut r, "Notebook-tall", dark);
-        r.app.shell6.step_editor.as_mut().expect("open").helper = true;
+        r.app.shell6.step_editor.as_mut().expect("open").show.helper = true;
         r.app.code_style(false);
         r.draw(4);
         type_all(&mut r, "top = df.sort(\"Balance\", descending=True)\ntop = top.with_columns((pl.col(\"Balance\") / pl.col(\"Balance\").sum() * 100).round(2).alias(\"Share_Pct\"))\npivotry.output(top)\n");

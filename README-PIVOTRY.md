@@ -30,7 +30,7 @@ No step is compulsory. Many users only do **Connect → Explore → Share**.
 **Compared with traditional BI tools:** Pivotry ships as a single portable executable (`pivotry.exe` or `Pivotry.app`) designed to stay fast and calm on an 8 GB laptop, with a unified colour-blind-safe design system, Power BI theme JSON import, and strict data-honesty checks.
 
 **What Pivotry is not:**
-- **Not a server or cloud portal.** Sharing happens via self-contained files (HTML, PDF, PowerPoint, Excel, or `.pvproj` / `.mpproj` project files) and read-only Viewer mode.
+- **Not a server or cloud portal.** Sharing happens via self-contained files (HTML, PDF, PowerPoint, Excel, or `.pvbi` / `.mpbi` project files) and read-only Viewer mode.
 - **No live database queries yet.** All sources import as reproducible local snapshots; SQLite, ODBC, PostgreSQL, and MySQL snapshot connectors are planned for a future wave.
 - **No telemetry or auto-updaters.** Nothing phones home.
 
@@ -40,7 +40,7 @@ No step is compulsory. Many users only do **Connect → Explore → Share**.
 
 Pivotry and **MicroParquet** share the same Rust core and 6-panel UI in one repository. **MicroParquet** adds treasury, ALM, IRRBB, LCR/NSFR, loan classification, IFRS 9 ECL, and Islamic Mudaraba tools on top of Pivotry (enabled via the `banking` Cargo feature). See [`README.md`](README.md) for MicroParquet details.
 
-Projects saved in MicroParquet (`.mpproj`) open cleanly in Pivotry: any banking-specific transform step is preserved verbatim as a greyed-out *Unavailable step* so nothing is silently dropped.
+Projects saved in MicroParquet (`.mpbi`, or the older `.mpproj`) open cleanly in Pivotry: any banking-specific transform step is preserved verbatim as a greyed-out *Unavailable step* so nothing is silently dropped.
 
 ---
 

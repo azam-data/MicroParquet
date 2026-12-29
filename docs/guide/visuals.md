@@ -16,6 +16,7 @@ For any chart you want to keep, put on a dashboard, report or slide, or export.
 4. Tab **Format**: titles, colours, labels and legend. Tab **Analytics**: average, target and trend lines, limit lines, forecast and notes.
 5. Above the chart: drill buttons, Sort, Top N, Show Data Table, **Pop out**, **Export**, **Copy JSON**, **Send to Dashboard** and **Send to Report**.
 6. **Export** writes HTML, Excel with a native chart, PowerPoint, PNG, or a chart book (all charts in one HTML file).
+7. The panel takes too much room? Drag its left edge. A double-click on the edge brings back the normal width. The width is kept on this computer.
 
 ## 4. Example
 

@@ -14,8 +14,13 @@ Runs a Python script on a table, as a step or as a chart. Python is the pack kep
 1. Data ▸ View ▸ "Python Editor". In the script, `df` is the open table. A table with a nickname is a data frame of that name; tables linked in the Model are also read with `pivotry.table("name")`. Finish with `pivotry.output(frame)` (or leave `df` as it is).
 2. "Run Script" shows the result and anything the script printed; "Cancel" stops a run (limit 120 seconds). "Save as Step" adds it to the table.
 3. Chart: call `pivotry.show(fig)` with a matplotlib figure. "Save as Chart" keeps it as a chart on Visuals, dashboards and in reports. A filter change runs it again.
-4. Help: the "Python help" button lists the helpers, snippets and how to add libraries offline.
+4. Help: the "Python help" button opens a panel at the right that lists the helpers, snippets and how to add libraries offline.
 5. Settings (the gear) ▸ Tools & help ▸ Python packages ▸ Open: the pack's libraries are listed (no Remove). On a PC with internet run `pip download <package> --only-binary=:all: --platform win_amd64 --python-version 3.12 -d wheels`, copy the folder across, and use "Add from folder…".
+
+**Panels and a window of its own**
+
+- The buttons Saved code, ? Helper, Result and Python help at the top right show or hide each panel. The app remembers which ones you left open. Result opens by itself when there is something to read.
+- "Pop out" moves the editor to its own window; "Dock back" (or closing that window) brings it back with your code.
 
 **Script or Notebook**
 

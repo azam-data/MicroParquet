@@ -202,6 +202,8 @@ mod v6_e3_tests;
 #[cfg(test)]
 mod v6_e4_tests;
 #[cfg(test)]
+mod v6_ed_tests;
+#[cfg(test)]
 mod v6_g4_tests;
 #[cfg(test)]
 mod v6_g5_tests;
@@ -281,6 +283,8 @@ mod v6_u2_tests;
 mod v6_ord_tests;
 #[cfg(test)]
 mod v6_vf_tests;
+#[cfg(test)]
+mod v6_sw_tests;
 #[cfg(test)]
 mod v6_u3_tests;
 #[cfg(test)]

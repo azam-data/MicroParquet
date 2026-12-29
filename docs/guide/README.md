@@ -55,7 +55,7 @@ Money is shown in the unit and currency you choose ([Units and currency](units-a
 - [MoM variance](mom-variance.md): two months by product, the interest change split into volume, rate and mix, and commentary.
 - [Report packs](report-packs.md): a monthly workbook (Cover plus one sheet per item) made from this month's files.
 - [Saved tool runs](saved-tool-runs.md): keep the inputs of a result tab in a file and re-run the tool with other inputs.
-- [Projects (.mpproj)](projects.md): Projects ▸ Save project: the tabs, steps, pivots and charts of a session, reopened on this month's files through the Sources dialog.
+- [Projects (.mpbi, .pvbi)](projects.md): Projects ▸ Save project: the tabs, steps, pivots and charts of a session, reopened on this month's files through the Sources dialog.
 - [Sources and next month](sources-and-next-month.md): list every outside file a project reads, type next month's places, update everything and check the totals.
 - [Split into master tables](split-into-masters.md): branch, GL, customer and product names in small linked tables, built again from each month's file.
 - [Step editor and step language](step-editor.md): every step and page change as one line of text, with suggestions, check and replay.

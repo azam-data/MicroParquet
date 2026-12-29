@@ -1,6 +1,6 @@
 //! Dashboards (Phase 10 D0): the model a project saves, and the layout maths of its grid.
 //!
-//! A dashboard belongs to the open project and is written in the `.mpproj` (`project_version` 3, only when a dashboard exists).
+//! A dashboard belongs to the open project and is written in the project file (`project_version` 3, only when a dashboard exists).
 //! An item **points at** a chart tab or a pivot tab by the tab's project key (`t1`, `t2`, …) and never holds a copy of its
 //! spec, so a dashboard follows its tabs. A tab that was deleted shows "Source tab removed" on its item and in every export.
 //! Links use ids, never names, so renaming a page, an item or a filter breaks nothing.

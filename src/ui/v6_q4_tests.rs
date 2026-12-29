@@ -75,6 +75,55 @@ fn q4_new_project_names_a_file_and_cancel_changes_nothing() {
     assert!(micro_parquet::project::load_project(&file).is_ok());
 }
 
+#[test]
+fn ext_new_files_get_the_short_ending_and_older_ones_keep_opening_and_saving() {
+    use micro_parquet::edition::{HAS_BANKING, PROJECT_EXT};
+    use micro_parquet::project::load_project;
+    assert_eq!(PROJECT_EXT, if HAS_BANKING { "mpbi" } else { "pvbi" });
+    let mut r = rig("ext_short", 1600.0);
+    let dir = r.app.paths.root_dir.clone();
+    let wait = |r: &mut Rig| {
+        for _ in 0..200 {
+            r.draw(1);
+            if !r.app.project.saving {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("still saving: {}", r.app.status_message);
+    };
+    r.app.close_tab(0);
+    r.app.project.active = true;
+    // a dot in the name is part of the name, not an ending
+    r.app.project.test_pick = Some(dir.join("ALCO 31.12"));
+    r.app.project_save_as(None);
+    wait(&mut r);
+    let new = dir.join(format!("ALCO 31.12.{PROJECT_EXT}"));
+    assert!(new.is_file(), "{}", r.app.status_message);
+    assert_eq!((r.app.project.name.as_str(), r.app.project.path.as_ref()), ("ALCO 31.12", Some(&new)));
+    // the same file under every ending the apps have used (one renamed by hand too) opens the same
+    let text = std::fs::read_to_string(&new).expect("reads");
+    for ext in ["mpbi", "pvbi", "mpproj", "pvproj"] {
+        let p = dir.join(format!("By hand.{ext}"));
+        std::fs::write(&p, &text).expect("written");
+        assert_eq!(load_project(&p).and_then(|x| x.to_json()).expect("opens"), text, "{ext}");
+        std::fs::remove_file(&p).expect("removed");
+    }
+    // Save on a project with an older ending writes that same file: no second file appears
+    let old = dir.join("Loans.mpproj");
+    std::fs::write(&old, "{}").expect("written");
+    r.app.project.path = Some(old.clone());
+    r.app.project.name = "Loans".into();
+    r.app.project_save(None);
+    wait(&mut r);
+    assert!(load_project(&old).is_ok(), "{}", r.app.status_message);
+    assert!(!dir.join(format!("Loans.{PROJECT_EXT}")).exists());
+    // renaming changes only the name, and a project of that name with another ending is in the way
+    assert!(r.app.rename_project("ALCO 31.12").is_err());
+    r.app.rename_project("Deposits").expect("renamed");
+    assert!(dir.join("Deposits.mpproj").is_file() && !old.exists());
+}
+
 fn open_schema(r: &mut Rig) -> Painted {
     r.app.pending_csv_modal = Some(schema_modal(5, 6, false));
     r.draw(6)

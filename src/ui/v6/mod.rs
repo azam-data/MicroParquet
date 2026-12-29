@@ -36,6 +36,7 @@ pub mod report_inspector;
 pub mod report_pdf;
 pub mod data_tools;
 pub mod data_view;
+pub mod editor_window;
 pub mod add_column;
 pub mod rich_copy;
 pub mod blueprint;
@@ -60,6 +61,7 @@ pub mod gallery_designs;
 pub mod gallery_pages;
 pub mod gallery_parts;
 pub mod import_windows;
+pub mod side_width;
 pub mod small_window;
 pub mod whats_new;
 pub mod python_ask;
@@ -367,11 +369,16 @@ pub mod words {
         pub const GOOD_EVENING: &str = "Good evening";
         pub const EYEBROW: &str = "Local-First Analytical Workspace";
         pub const TITLE_TAIL: &str = "open a file and start.";
-        pub const SUB: &str = "No project needed to start: everything works on an unsaved session, and Save turns it into a project (.mpproj).";
+        // the owner's shorter endings (29 Dec 2026) stand where the prototype says .mpproj
+        pub const SUB: &str = if micro_parquet::edition::HAS_BANKING {
+            "No project needed to start: everything works on an unsaved session, and Save turns it into a project (.mpbi)."
+        } else {
+            "No project needed to start: everything works on an unsaved session, and Save turns it into a project (.pvbi)."
+        };
         pub const NEW_PROJECT: &str = "New Project";
         pub const NEW_PROJECT_TIP: &str = "Start a new, empty project";
         pub const OPEN_PROJECT: &str = "Open Project";
-        pub const OPEN_PROJECT_TIP: &str = "Open a saved project (.mpproj)";
+        pub const OPEN_PROJECT_TIP: &str = if micro_parquet::edition::HAS_BANKING { "Open a saved project (.mpbi)" } else { "Open a saved project (.pvbi)" };
         pub const IMPORT_BLUEPRINT: &str = "Import Power BI / JSON Blueprint";
         pub const IMPORT_BLUEPRINT_TIP: &str = "Add dashboard pages from a JSON blueprint";
         pub const BRING: &str = "Bring Data In";
@@ -449,6 +456,9 @@ pub mod words {
         pub const RES_META: &str = "Ctrl+Enter runs";
         pub const BUSY: &str = "Running the query\u{2026}";
         pub const NO_TABLE: &str = "Open a table first. The query runs on the open table, which it calls self.";
+        pub fn table_closed(table: &str) -> String {
+            format!("The table \"{table}\" this editor was opened on is closed, so nothing was run. Open the table again, then open the editor on it.")
+        }
         pub const EMPTY: &str = "Type a query first. The table is called self, for example SELECT * FROM self LIMIT 100.";
         pub fn ready(table: &str, rows: &str) -> String {
             format!("Ready. The query runs on the open table \"{table}\" ({rows} rows), which it calls self. Another table is read by its nickname, or by its tab name when it is linked in the Model (see Tables and columns).")
@@ -491,6 +501,7 @@ pub mod words {
         pub const EXPORT: &str = "Export .py";
         pub const EXPORT_JUPYTER: &str = "Export .ipynb";
         pub const HELP: &str = "Python help";
+        pub const HELP_TIP: &str = "Show or hide what a script can use, and how to add a library with no internet";
         pub const RUN: &str = "\u{25b6} Run Script";
         pub const CANCEL: &str = "\u{25a0} Cancel";
         pub const SAVE_STEP: &str = "Save as Step";
@@ -602,6 +613,7 @@ pub mod words {
     pub mod savedcode {
         use micro_parquet::saved_code::CodeKind;
         pub const TITLE: &str = "Saved code";
+        pub const LIST_TIP: &str = "Show or hide the saved code";
         pub const USED: &str = "Used in steps and charts";
         pub const NEW: &str = "+ New";
         pub const RENAME: &str = "Rename";
@@ -671,6 +683,25 @@ pub mod words {
         pub const PASTE_EMPTY: &str = "The clipboard has no text to paste. Copy some text first.";
         pub const PASTE_BLOCKED: &str = "Windows would not let the app read the clipboard. Click in the editor and press Ctrl+V instead, or ask IT if clipboard access is blocked.";
         pub const HELPER: &str = "? Helper";
+        /// The owner's panel buttons (not in the prototype): each shows or hides one panel round the text.
+        pub const SHOW_RESULT: &str = "Result";
+        pub const LIST_TIP: &str = "Show or hide the pages list";
+        pub const HELPER_TIP: &str = "Show or hide the snippets, tables and columns under the text";
+        pub const RESULT_TIP: &str = "Show or hide the result at the right. It opens by itself when there is something to show.";
+        pub const POP_OUT: &str = "Pop out";
+        pub const POP_OUT_TIP: &str = "Pop out: move the editor to a window of its own";
+        pub const DOCK: &str = "Dock back";
+        pub const DOCK_TIP: &str = "Dock back: bring the editor back into the app window";
+        pub fn window_title(app: &str, what: &str, table: &str) -> String {
+            if table.is_empty() { format!("{app} \u{2014} {what}") } else { format!("{app} \u{2014} {what}: {table}") }
+        }
+        pub fn page_title(page: &str) -> String {
+            format!("{page} page")
+        }
+        pub const UNAPPLIED: &str = "The step editor has changes that are not applied. Apply them, or close the editor to drop them, first.";
+        /// Apply on text written before the project was changed in the app window.
+        pub const PROJECT_CHANGED: &str = "The project was changed in the app window after this text was written, so applying it would undo that change. Nothing was applied. Copy your lines if you need them, then press Load the project as it is now, and make your change again.";
+        pub const RELOAD: &str = "Load the project as it is now";
         pub const REPLAY: &str = "Replay on another file\u{2026}";
         pub const APPLY: &str = "Apply changes";
         /// The close button's name (it is drawn as the Phosphor X).

@@ -109,6 +109,7 @@ Do them in Pivotry. Do the first one and the last two in MicroParquet too. Start
 - [ ] In a project, close the table of a chart: the chart says so. Reopen brings the table back.
 - [ ] Pop out: the chart opens in its own window. Drag it to a second screen. Close it: the chart comes back.
 - [ ] KPIs: + KPI from a column, and + New KPI card with your measure. The rate card ends in %.
+- [ ] On the laptop: drag the left edge of the side panel on Pivots and on Visuals, narrower and wider. Close the app and open it: the widths are kept. Double-click the edge: the normal width is back.
 
 ## 7. Dashboard and Report
 - [ ] Send the pivot, the chart and the cards to a dashboard. Drag, resize, then Present.

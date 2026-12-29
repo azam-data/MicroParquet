@@ -66,6 +66,7 @@ pub struct Shell6Ui {
     /// v6 E2: the step log editor, while it is open, and where its buttons were drawn (for the tests).
     pub step_editor: Option<crate::ui::v6::step_editor::StepEditor>,
     pub step_editor_rects: Vec<(String, egui::Rect)>,
+    pub editor_window: crate::ui::v6::editor_window::EditorWindow,
     /// The Python editor's cells with what they showed, and their running Python; kept while the editor is closed.
     pub notebook: Option<crate::ui::v6::notebook::Notebook>,
     /// The saved code each table's editor was last on, by kind and tab.
@@ -79,8 +80,6 @@ pub struct Shell6Ui {
     /// The window that explains a viewer copy before it is made is open, and where its buttons were drawn (for the tests).
     pub viewer_copy_open: bool,
     pub viewer_copy_rects: Vec<(String, egui::Rect)>,
-    /// v6 P6: the Python help dialog is open.
-    pub python_help: bool,
     /// The window that gives a table its nickname, while it is open.
     pub nickname: Option<crate::ui::v6::nicknames::NickWindow>,
     /// v6 D6: the Data page's Queries & Sources pane and Filter Bar (the ribbon's toggles), and the quick filter's words.
@@ -168,12 +167,12 @@ impl Default for Shell6Ui {
             notebook_style: true,
             sent_tables: Default::default(),
             step_editor_rects: Vec::new(),
+            editor_window: Default::default(),
             notebook: None,
             code_last: Default::default(),
             python_packages: None,
             viewer_copy_open: false,
             viewer_copy_rects: Vec::new(),
-            python_help: false,
             nickname: None,
             data: Default::default(),
             next_month: None,

@@ -38,7 +38,7 @@ orders), so the projects saved with the last test builds open in it too.
 
 | File | After an update | Saved by a newer version |
 |---|---|---|
-| Project (`.mpproj`, `.pvproj`) | Opens, brought up to date in memory | Refused: update the app |
+| Project (`.mpbi`, `.pvbi`; older `.mpproj`, `.pvproj`) | Opens, brought up to date in memory | Refused: update the app |
 | Recipe / macro (`.pivlog`, `.mplog`) | Opens, the same way | Refused |
 | Dashboard blueprint (`.json`) | Opens, the same way | Refused |
 | Saved chart, saved run, report pack, a design under Mine | Opens, the same way; one with no number is read as the oldest format | Refused |
@@ -49,5 +49,6 @@ orders), so the projects saved with the last test builds open in it too.
 - These files are in the data folder beside the app (`portable_data` or `pivotry_data`). **An update must keep that folder**: replace the
   app inside the old folder, or copy the data folder to the new one. The zip holds the app's own PDF recipes and maps, so unzipping over
   the old folder replaces changes made to those; recipes saved under other names stay.
-- Opening never writes to the file. The first save of an older project keeps the old file beside it as `Name (before update).mpproj`.
+- Opening never writes to the file. The first save of an older project keeps the old file beside it as `Name (before update)`, with
+  the same ending.
   If that copy can't be made, nothing is saved.

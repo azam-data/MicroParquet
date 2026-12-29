@@ -123,9 +123,13 @@ impl MicroParquetApp {
         let head_h = line_h(theme::PIV_FIELDS_HEAD) + 2.0 * theme::PIV_FIELDS_HEAD_PAD.y + 1.0;
         let head = egui::Rect::from_min_size(tree_area.min, egui::vec2(tree_area.width(), head_h));
         let title = caps(ui, "Fields (Hover \u{2192} R C F V)", theme::PIV_FIELDS_HEAD, c.muted);
+        let title_w = title.size().x;
         ui.painter().galley(egui::pos2(head.left() + theme::PIV_FIELDS_HEAD_PAD.x, head.center().y - title.size().y * 0.5), title, c.muted);
         let hint = galley(ui, "Drag or click", theme::PIV_FIELDS_HINT, theme::family_medium(), c.muted, None);
-        ui.painter().galley(egui::pos2(head.right() - theme::PIV_FIELDS_HEAD_PAD.x - hint.size().x, head.center().y - hint.size().y * 0.5), hint, c.muted);
+        // a panel dragged narrow has no room for both
+        if title_w + hint.size().x + 3.0 * theme::PIV_FIELDS_HEAD_PAD.x <= head.width() {
+            ui.painter().galley(egui::pos2(head.right() - theme::PIV_FIELDS_HEAD_PAD.x - hint.size().x, head.center().y - hint.size().y * 0.5), hint, c.muted);
+        }
         ui.painter().hline(head.x_range(), head.bottom() - 0.5, theme::line(c.border));
         ui.painter().hline(tree_area.x_range(), tree_area.bottom() - 0.5, theme::line(c.border));
 

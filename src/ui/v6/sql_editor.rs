@@ -95,8 +95,17 @@ impl MicroParquetApp {
     /// The table the open SQL or Python editor works on: the one it was opened on, also when a table made from it has come
     /// to the front since. Without an open editor, the open table.
     pub(crate) fn code_tab(&self) -> Option<&TabState> {
-        let of_editor = self.shell6.step_editor.as_ref().filter(|e| e.kind != Kind::Steps).and_then(|e| self.tabs.iter().find(|t| t.id == e.table.0));
-        of_editor.or_else(|| self.tabs.get(self.active_tab)).filter(|t| !self.chart_tabs.contains_key(&t.id))
+        // its table can be closed while the editor is in its own window: another table never takes its place
+        let tab = match self.shell6.step_editor.as_ref().filter(|e| e.kind != Kind::Steps) {
+            Some(e) => self.tabs.iter().find(|t| t.id == e.table.0),
+            None => self.tabs.get(self.active_tab),
+        };
+        tab.filter(|t| !self.chart_tabs.contains_key(&t.id))
+    }
+
+    /// Why the open editor has no table to run on: it was closed, else `none`.
+    pub(super) fn editor_no_table(&self, none: &str) -> String {
+        self.shell6.step_editor.as_ref().filter(|e| !e.table.1.is_empty()).map_or_else(|| none.to_string(), |e| w::table_closed(&e.table.1))
     }
 
     /// The other tables a query or script can read besides `self` / `df`: those with a nickname, and (v6 G2) those linked in
@@ -150,6 +159,11 @@ impl MicroParquetApp {
             self.status_message = w::NO_TABLE.to_string();
             return;
         };
+        let id = tab.id;
+        if self.editor_stays(Kind::Sql, Some(id), None) {
+            return;
+        }
+        let Some(tab) = self.tabs.iter().find(|t| t.id == id) else { return };
         let rows = format_with_commas(tab.cached_slice.height() as f64, 0);
         let pane = Pane::Ready(w::ready(&tab.title, &rows));
         let mut snippets = snippets(&self.sql_columns());
@@ -188,7 +202,8 @@ impl MicroParquetApp {
 
     fn sql_run_query(&mut self, text: &str) {
         let Some(tab) = self.code_tab() else {
-            return self.step_editor_say(false, w::NO_TABLE);
+            let why = self.editor_no_table(w::NO_TABLE);
+            return self.step_editor_say(false, why);
         };
         if text.trim().is_empty() {
             return self.step_editor_say(false, w::EMPTY);
@@ -206,7 +221,8 @@ impl MicroParquetApp {
     /// Save as Step / Open Result in New Tab: the old SQL tab's check, then the step (the answer says in the pane).
     fn sql_add_step(&mut self, text: &str, new_tab: bool) {
         if self.code_tab().is_none() {
-            return self.step_editor_say(false, w::NO_TABLE);
+            let why = self.editor_no_table(w::NO_TABLE);
+            return self.step_editor_say(false, why);
         }
         if text.trim().is_empty() {
             return self.step_editor_say(false, w::EMPTY);
@@ -283,6 +299,10 @@ impl MicroParquetApp {
 
     /// The query's answer, for the result pane.
     pub(crate) fn sql_editor_done(&mut self, r: Result<SqlPreview, String>) {
+        // another editor may have taken its place meanwhile
+        if !self.shell6.step_editor.as_ref().is_some_and(|e| e.kind == Kind::Sql) {
+            return;
+        }
         match r {
             Ok(p) => self.step_editor_set_pane(Pane::Sql(Box::new(p))),
             Err(e) => self.step_editor_say(false, e),

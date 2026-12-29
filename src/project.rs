@@ -1,4 +1,4 @@
-//! Project files (Phase 8 W4): a `.mpproj` describes a session, not its data.
+//! Project files (Phase 8 W4): a project file (`.mpbi`, `.pvbi`) describes a session, not its data.
 //!
 //! It holds the tabs in order (stable keys `t1`, `t2`, …), the active tab, and for each tab how to
 //! build it again: the file it was read from (path, path relative to the project, size, modified
@@ -22,7 +22,7 @@ use std::path::{Component, Path, PathBuf};
 /// brought up to it when it is read; any other is refused with a plain message.
 pub use crate::file_format::{newer_message as newer_format_message, older_message as older_format_message, CURRENT as PROJECT_VERSION};
 /// The extension of a project file.
-pub const PROJECT_EXT: &str = "mpproj";
+pub use crate::edition::PROJECT_EXT;
 /// How many projects "Open recent project" lists.
 pub const RECENT_MAX: usize = 8;
 /// The folder of the projects, inside `portable_data`.
@@ -235,7 +235,7 @@ pub fn load_project(path: &Path) -> Result<Project> {
     Project::from_json(&text, &path.display().to_string())
 }
 
-/// Keeps a copy of a project saved by an older version before it is replaced ("Loans (before update).mpproj", next to it):
+/// Keeps a copy of a project saved by an older version before it is replaced ("Loans (before update).mpproj", next to it, with the ending the file has):
 /// people whose app is not updated yet can still open the copy. Gives the copy's path; `None` when the file at `path` is not a
 /// project of an older format.
 pub fn keep_older_copy(path: &Path, formats: &Formats<'_>) -> Result<Option<PathBuf>> {
@@ -278,7 +278,24 @@ pub fn write_project(path: &Path, project: &Project) -> Result<()> {
     })
 }
 
-/// "Treasury Oct" for `…/Treasury Oct.mpproj`.
+/// The file a project picked in the save window is written to: the ending of new projects is added to a name without a project
+/// ending ("Loans 31.12" is "Loans 31.12.mpbi"). A file picked with an older ending is kept: that is the file the person chose.
+pub fn with_project_ext(path: PathBuf) -> PathBuf {
+    if path.extension().is_some_and(|e| crate::edition::is_project_extension(&e.to_string_lossy())) {
+        return path;
+    }
+    let mut name = path.into_os_string();
+    name.push(".");
+    name.push(PROJECT_EXT);
+    PathBuf::from(name)
+}
+
+/// The project called `name` already in `dir`, whatever its ending (an older "Loans.mpproj" is a project called Loans too).
+pub fn project_called(dir: &Path, name: &str) -> Option<PathBuf> {
+    crate::edition::ACCEPTED_PROJECT_EXTS.iter().map(|ext| dir.join(format!("{name}.{ext}"))).find(|p| p.exists())
+}
+
+/// "Treasury Oct" for `…/Treasury Oct.mpbi`.
 pub fn project_name(path: &Path) -> String {
     path.file_stem().map(|s| s.to_string_lossy().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| "Project".to_string())
 }

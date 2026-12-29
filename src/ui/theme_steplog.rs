@@ -10,6 +10,9 @@ pub const SLOG_H_FRAC: f32 = 0.94;
 pub const SLOG_SCRIM_PAD: f32 = 16.0;
 /// `rounded-xl`.
 pub const SLOG_RADIUS: f32 = 9.375;
+/// The editors' own window (not in the prototype): its first size, and the smallest that holds every button of the bar.
+pub const SLOG_POPOUT_SIZE: [f32; 2] = [1200.0, 760.0];
+pub const SLOG_POPOUT_MIN: [f32; 2] = [980.0, 480.0];
 
 /// The toolbar: `h-[46px] px-4 gap-2`, left `gap-2.5`, buttons `gap-1.5`.
 pub const SLOG_BAR_H: f32 = 46.0;
@@ -23,6 +26,8 @@ pub const SLOG_BADGE_PAD: egui::Vec2 = egui::vec2(6.25, 1.5625);
 pub const SLOG_BADGE_RADIUS: f32 = 3.125;
 /// The title: `font-semibold text-[13.5px]`.
 pub const SLOG_TITLE_TEXT: f32 = 13.5;
+/// A title with less room than this is left out.
+pub const SLOG_TITLE_MIN_W: f32 = 40.0;
 /// The divider between button groups: `h-4 border-l mx-0.5`.
 pub const SLOG_DIVIDER_H: f32 = 12.5;
 pub const SLOG_DIVIDER_MX: f32 = 1.5625;
@@ -60,6 +65,8 @@ pub const SLOG_CODE_PAD: egui::Vec2 = egui::vec2(14.0, 12.0);
 /// `.ide-split-col` / `.ide-split-row`: 5 px, the border colour, the accent while pointed at or dragged.
 pub const SLOG_SPLIT: f32 = 5.0;
 /// `IDE_STATE.resW` (440, 260 to 70% of the body) and `refH` (190, 90 to 60%).
+/// The least width the text keeps when panels stand on both sides.
+pub const SLOG_CODE_MIN_W: f32 = 200.0;
 pub const SLOG_RES_W: f32 = 440.0;
 pub const SLOG_RES_MIN_W: f32 = 260.0;
 pub const SLOG_RES_MAX_FRAC: f32 = 0.7;
@@ -134,6 +141,8 @@ pub const SLOG_TIP_W: f32 = 420.0;
 // v6 P2: the Python editor's printed-output box under the result (not in the prototype, which has no output panel; made
 // from the pane's own sizes: label `text-[11px]` semibold, box `rounded-lg` with `p-2`, `mt-3` above it)
 /// Share of the result pane the printed output takes after a good run.
+/// The Python help panel at the right (not in the prototype).
+pub const PY_HELP_W: f32 = 300.0;
 pub const PY_OUT_FRAC: f32 = 0.35;
 pub const PY_OUT_MIN_H: f32 = 90.0;
 /// `mt-3` (12.5 px units).

@@ -13,7 +13,7 @@ fn t(q: &str) -> String {
 fn a_query_on_one_line_gets_one_line_per_main_part() {
     assert_eq!(
         t("select branch, sum(balance) as total from self where rate > 5 and balance>0 group by branch having sum(balance) > 10 order by total desc limit 5 offset 2;"),
-        "SELECT branch, sum(balance) AS total\nFROM self\nWHERE rate > 5 AND balance > 0\nGROUP BY branch\nHAVING sum(balance) > 10\nORDER BY total DESC\nLIMIT 5 OFFSET 2;\n"
+        "SELECT branch, SUM(balance) AS total\nFROM self\nWHERE rate > 5 AND balance > 0\nGROUP BY branch\nHAVING SUM(balance) > 10\nORDER BY total DESC\nLIMIT 5 OFFSET 2;\n"
     );
 }
 
@@ -24,8 +24,8 @@ fn a_long_list_and_a_long_condition_are_split_and_indented() {
 SELECT
     branch_code,
     branch_name,
-    sum(balance) AS total_balance,
-    sum(balance * rate) / sum(balance) AS average_rate
+    SUM(balance) AS total_balance,
+    SUM(balance * rate) / SUM(balance) AS average_rate
 FROM self
 WHERE balance > 1000000
     AND rate BETWEEN 5 AND 9
@@ -73,7 +73,7 @@ FROM self
 fn a_long_case_is_split_at_when_and_else() {
     let q = "select sum(case when rate > 9 and balance > 100 then balance when rate > 5 then balance / 2 else 0 end) as weighted_total from self";
     let want = "\
-SELECT sum(CASE
+SELECT SUM(CASE
     WHEN rate > 9 AND balance > 100 THEN balance
     WHEN rate > 5 THEN balance / 2
     ELSE 0
@@ -96,13 +96,13 @@ fn quoted_text_quoted_names_and_notes_stay_as_they_are() {
 fn a_note_never_takes_in_the_code_after_it() {
     assert_eq!(t("select a -- first\n, b -- second\nfrom self"), "SELECT\n    a -- first\n    , b -- second\nFROM self\n");
     assert_eq!(t("select a from self where x = 1 -- why\nand y = 2"), "SELECT a\nFROM self\nWHERE x = 1 -- why\n    AND y = 2\n");
-    assert_eq!(t("-- top\n\nselect sum(a -- in\n+ b) from self\n-- foot"), "-- top\nSELECT sum(a -- in\n    + b)\nFROM self\n-- foot\n");
+    assert_eq!(t("-- top\n\nselect sum(a -- in\n+ b) from self\n-- foot"), "-- top\nSELECT SUM(a -- in\n    + b)\nFROM self\n-- foot\n");
 }
 
 #[test]
 fn a_name_that_looks_like_a_keyword_keeps_its_case() {
     // Column names are case-sensitive in the data engine: `AS desc` in capitals would rename the result's column.
-    for q in ["select a as desc from self", "select self.left, by, end from self", "select a desc from self", "select left(b, 2) as limit from self order by limit desc"] {
+    for q in ["select a as desc from self", "select self.left, by, end from self", "select a desc from self", "select LEFT(b, 2) as limit from self order by limit desc"] {
         let out = t(q);
         let words = |s: &str| s.split_whitespace().map(str::to_string).collect::<Vec<_>>();
         for (was, now) in words(q).iter().zip(words(&out)) {
@@ -110,6 +110,28 @@ fn a_name_that_looks_like_a_keyword_keeps_its_case() {
                 assert_eq!(*was, now, "in {out}");
             }
         }
+    }
+}
+
+#[test]
+fn function_names_are_in_capitals_and_column_names_stay_as_typed() {
+    assert_eq!(
+        t("SELECT Brancd, SUM(Balance) as total from self group by Brancd HAVING sum(Balance) > 1000000 order by sum(Balance) DESC LIMIT 10"),
+        "SELECT Brancd, SUM(Balance) AS total\nFROM self\nGROUP BY Brancd\nHAVING SUM(Balance) > 1000000\nORDER BY SUM(Balance) DESC\nLIMIT 10\n"
+    );
+    // a column with a function's name, a named query with its columns, a type's size, and a file reader keep their case
+    for (q, want) in [
+        ("select sum, Count, max(sum) as m from self", "SELECT sum, Count, MAX(sum) AS m\nFROM self\n"),
+        ("select round(coalesce(sum(a), 0), 2) from self", "SELECT ROUND(COALESCE(SUM(a), 0), 2)\nFROM self\n"),
+        ("with p(b, s) as (select b, sum(a) from self group by b) select s from p", "WITH p(b, s) AS (\n    SELECT b, SUM(a)\n    FROM self\n    GROUP BY b\n)\nSELECT s\nFROM p\n"),
+        ("select x.c1 from self x(c1, c2)", "SELECT x.c1\nFROM self x(c1, c2)\n"),
+        ("select cast(a as decimal(10, 2)), a::decimal(10, 2) from self", "SELECT CAST(a AS decimal(10, 2)), a::decimal(10, 2)\nFROM self\n"),
+        ("select a from read_csv('x.csv')", "SELECT a\nFROM read_csv('x.csv')\n"),
+        ("select \"sum\"(a) from self", "SELECT \"sum\"(a)\nFROM self\n"),
+        ("select a from self x join self y on lower(x.b) = lower(y.b)", "SELECT a\nFROM self x\nJOIN self y ON LOWER(x.b) = LOWER(y.b)\n"),
+    ] {
+        assert_eq!(t(q), want);
+        assert_eq!(t(want), want, "a second press changes nothing");
     }
 }
 
@@ -170,6 +192,8 @@ const QUERIES: &[&str] = &[
     "select a - -1 as p, a*-1 as m, c::int as k, 1.5e3 as e, -c as neg from self order by a",
     "select distinct b from self order by b",
     "select count(distinct b) as n from self",
+    "select b, sum(c), count(*), round(avg(a), 1) from self group by b having sum(c) > -100 order by sum(c) desc",
+    "select upper(b), coalesce(left, 0), abs(c), substr(b, 1, 1) as s, cast(a as double) as d from self where length(b) > 0 order by a",
     "select a, sum(c) over (partition by b) as s from self order by a",
     "select case b when 'x' then 1 else case when a > 3 then 2 else 3 end end as k, a from self order by a",
     "select a -- the 'first' \n, b /* and , ( */ from self -- where a = 1\norder by a -- desc",

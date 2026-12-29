@@ -208,8 +208,12 @@ pub struct PopoutPlacement {
 /// no check of the monitor (owner decision on P1-2). If that is off every screen, the Dock button in the app window brings the builder
 /// back. Centred on the main window, at the default size, only when no rectangle is saved.
 pub fn popout_placement(saved: Option<[f32; 4]>, main: Option<egui::Rect>, monitor: Option<egui::Vec2>) -> PopoutPlacement {
-    let min = egui::vec2(theme::PIVOT_POPOUT_MIN_SIZE[0], theme::PIVOT_POPOUT_MIN_SIZE[1]);
-    let default = egui::vec2(theme::PIVOT_POPOUT_SIZE[0], theme::PIVOT_POPOUT_SIZE[1]);
+    window_placement(saved, main, monitor, theme::PIVOT_POPOUT_SIZE, theme::PIVOT_POPOUT_MIN_SIZE)
+}
+
+/// The same for any window of its own, with its usual and smallest size.
+pub fn window_placement(saved: Option<[f32; 4]>, main: Option<egui::Rect>, monitor: Option<egui::Vec2>, default: [f32; 2], min: [f32; 2]) -> PopoutPlacement {
+    let (min, default) = (egui::Vec2::from(min), egui::Vec2::from(default));
     // a damaged number is not trusted: it is as if nothing was saved
     if let Some(r) = saved.filter(|r| r.iter().all(|v| v.is_finite())) {
         return PopoutPlacement { size: egui::vec2(r[2], r[3]).max(min), pos: Some(egui::pos2(r[0], r[1])) };

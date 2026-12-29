@@ -19,6 +19,11 @@ pub const ZOOM_MAX: f32 = 2.00;
 pub struct Settings {
     /// The width of the right panel in points; none = the panel's minimum width.
     pub right_panel_width: Option<f32>,
+    /// The widths the side panels of the Pivots and Visuals pages were dragged to, in points; none = the normal width.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pivots_panel_width: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visuals_panel_width: Option<f32>,
     /// The zoom the app starts at (1.0 = 100%); none = 105%.
     pub default_zoom: Option<f32>,
     /// The tabs of the side panel the owner switched off in View ▸ Side panel (their names: Steps, Column, SQL, Chart).
@@ -72,6 +77,32 @@ pub struct Settings {
     /// The local model was started and not stopped: it is started again when the panel opens (Phase 14).
     #[serde(default)]
     pub assistant_autostart: bool,
+    /// The panels left open in the SQL, Python and step editors, and where their own window was.
+    #[serde(default)]
+    pub editors: EditorSettings,
+}
+
+/// The panels round an editor's text. All are closed until the user opens them, so the text has the room.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(default)]
+pub struct EditorPanels {
+    /// The saved code, or the step editor's pages.
+    pub list: bool,
+    pub helper: bool,
+    pub result: bool,
+    /// Python help.
+    pub help: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct EditorSettings {
+    pub steps: EditorPanels,
+    pub sql: EditorPanels,
+    pub python: EditorPanels,
+    /// The editors' own window as [x, y, width, height] in points; none = never popped out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window: Option<[f32; 4]>,
 }
 
 pub fn settings_path(root: &Path) -> PathBuf {
