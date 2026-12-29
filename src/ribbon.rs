@@ -149,16 +149,13 @@ fn cmd(label: &'static str, id: CommandId) -> Line {
 pub fn items(tab: RibbonTab) -> Vec<Item> {
     match tab {
         RibbonTab::Home => vec![
-            b("Open\u{2026}", I::OpenFile),
             b("\u{21bb} Refresh", I::RefreshData),
             b("Columns & types\u{2026}", I::ColumnsTypes),
             b("Parameters", I::Parameters),
             Item::Sep,
             b("Merge (Join)", I::JoinTabs),
             b("Append (Stack)", I::AppendTabs),
-            b("Stack files\u{2026}", I::Stack),
             b("Split into masters\u{2026}", I::SplitTables),
-            b("Batch\u{2026}", I::Batch),
         ],
         RibbonTab::RowsColumns => vec![
             b("Filter rows\u{2026}", I::Filter),
@@ -509,7 +506,9 @@ mod tests {
             assert_eq!(names, ["Home", "Rows & Columns", "Transform", "Add Column", "View", "Share"]);
         }
         assert_eq!(tab_of(I::Round), Some(RibbonTab::Transform));
-        assert_eq!(tab_of(I::OpenFile), Some(RibbonTab::Home));
+        for id in [I::OpenFile, I::Stack, I::Batch, I::DirectConvert] {
+            assert_eq!(tab_of(id), None, "{id:?}: data comes in through the Home page, not the Data ribbon");
+        }
         assert_eq!(tab_of(I::ExportParquet), Some(RibbonTab::Share));
     }
 }

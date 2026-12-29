@@ -1,7 +1,7 @@
 //! DS8 acceptance tests:
 //! - Every colour preset passes WCAG 4.5:1 contrast & colour-blind series checks in light & dark.
 //! - Minimum screen text token is >= 12 pt.
-//! - Settings > Display renders the 6-colour preset picker, live preview, and density switch cleanly at 800x560.
+//! - Settings > Display renders the 7-colour preset picker, live preview, and density switch cleanly at 800x560.
 //! - Painted charts expose a structured screen-reader summary (`chart_accessible_summary`).
 
 use crate::ui::chart_render::chart_accessible_summary;
@@ -18,7 +18,7 @@ use micro_parquet::design::{
 #[test]
 fn ds8_all_presets_pass_contrast_and_cvd_and_min_text_size() {
     assert!(type_scale::CAPTION >= 12.0, "minimum screen text must be >= 12 pt");
-    assert_eq!(ThemePreset::ALL.len(), 6);
+    assert_eq!(ThemePreset::ALL.len(), 7);
 
     for preset in ThemePreset::ALL {
         let spec = preset.to_spec();

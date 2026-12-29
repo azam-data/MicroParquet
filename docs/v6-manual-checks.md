@@ -183,4 +183,8 @@ Do them in Pivotry. Do the first one and the last two in MicroParquet too. Start
 ## 11. A glance in the dark theme
 - [ ] Press the sun at the top right (it turns into a moon) and click through the nine pages: nothing is unreadable.
 
+## Colour profiles
+- [ ] Settings ▸ House colours ▸ Hot pink. Buttons and charts are pink, in light and dark. Close the app and open it: still pink.
+- [ ] + New profile…: change all five colours (click a square, or type a code), give it a name, Save and use. Change… and Delete work on it.
+
 Note anything odd with a full-screen picture (PrtScn) and the page's name.

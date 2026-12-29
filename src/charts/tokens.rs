@@ -109,24 +109,16 @@ pub fn series_colour(slot: usize, dark: bool) -> Option<u32> {
     }
     if crate::design::is_custom_theme_active() || (!crate::edition::HAS_BANKING && !VALIDATED_PALETTE_PINNED.load(std::sync::atomic::Ordering::Relaxed)) {
         let pal = crate::design::active_palette(dark);
-        if slot == 0 {
-            return Some(pal.brand.brand.u32_rgb());
-        }
-        let spec = crate::design::active_theme_spec();
-        if let Some(hex) = spec.series.get(slot) {
-            if let Some(c) = crate::design::Rgb::from_hex(hex) {
-                return Some(c.u32_rgb());
-            }
-        }
         return Some(pal.data.series[slot].u32_rgb());
     }
     let t = if dark { &SERIES_DARK } else { &SERIES_LIGHT };
     t.get(slot).copied()
 }
 
-/// DS1.3: single-series default colour (the active theme's brand colour).
+/// DS1.3: single-series default colour: the active theme's first chart colour, which is its brand colour unless the profile has
+/// chart colours of its own.
 pub fn single_series_colour(dark: bool) -> u32 {
-    crate::design::active_palette(dark).brand.brand.u32_rgb()
+    crate::design::active_palette(dark).data.series[0].u32_rgb()
 }
 
 /// DS1.3: "highlight one, grey the rest" mode colour selector.

@@ -381,6 +381,7 @@ pub struct MicroParquetApp {
     /// The colour picker and the House colours dialog (Phase 8 W7).
     pub colour_picker: crate::ui::colour_picker::PickerState,
     pub house_dialog: crate::ui::colour_picker::HouseState,
+    pub profile_editor: crate::ui::v6::settings_profile::ProfileEditor,
     pub split_date: crate::ui::split_date::SplitDateState,
     /// Fields whose labels the worker lists for their auto order (Phase 8 W0).
     pub auto_order_waits: Vec<crate::ui::auto_order::AutoOrderWait>,
@@ -517,10 +518,16 @@ impl MicroParquetApp {
         let (settings, settings_note) = micro_parquet::settings::Settings::load(&paths.root_dir);
         micro_parquet::numfmt::set_currency(&settings.currency);
         let (start_zoom, zoom_note) = settings.start_zoom(theme::UI_ZOOM_DEFAULT);
-        let settings_note = match (settings_note, zoom_note) {
-            (Some(a), Some(b)) => Some(format!("{} {}", a, b)),
-            (a, b) => a.or(b),
-        };
+        // the colour profile picked in Settings last time
+        let theme_note = settings.theme_preset.as_deref().and_then(|name| match micro_parquet::design::profiles::find(&micro_parquet::design::themes_dir(&paths.root_dir), name) {
+            Ok(spec) => {
+                let _ = micro_parquet::design::set_active_theme(spec);
+                None
+            }
+            Err(e) => Some(format!("{e:#} The usual colours are used.")),
+        });
+        let notes: Vec<String> = [settings_note, zoom_note, theme_note].into_iter().flatten().collect();
+        let settings_note = (!notes.is_empty()).then(|| notes.join(" "));
         let recent_commands = std::fs::read_to_string(paths.root_dir.join("recent_commands.txt"))
             .map(|t| micro_parquet::commands::recent_from_text(&t))
             .unwrap_or_default();
@@ -601,13 +608,14 @@ impl MicroParquetApp {
             file_dialog_requests: 0,
             batch_modal: BatchModalState::default(),
             active_tool: ActiveToolModal::None,
-            status_message: format!("Ready. Open a CSV/Parquet file, load a .{} recipe, or run a Batch conversion.", micro_parquet::edition::LOG_EXT),
+            status_message: format!("Ready. Bring data in from the Home page, or load a .{} recipe.", micro_parquet::edition::LOG_EXT),
 
             filter: FilterState::default(),
             sort: SortState::default(),
             sort_lists: SortListsState::default(),
             colour_picker: Default::default(),
             house_dialog: Default::default(),
+            profile_editor: Default::default(),
             split_date: Default::default(),
             auto_order_waits: Vec::new(),
             chart_gallery: Default::default(),

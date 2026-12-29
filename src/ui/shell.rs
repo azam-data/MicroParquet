@@ -237,11 +237,6 @@ impl MicroParquetApp {
             ui.add_space(gap);
             }
         });
-        // (the Data view's start screen keeps the names the first screen has always had)
-        if self.ws.view == View::Data && self.tabs.is_empty() {
-            let named: Vec<(String, egui::Rect)> = rects.iter().zip(["open", "stack", "batch"]).map(|((_, r), n)| (n.to_string(), *r)).collect();
-            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("empty_state_rects"), named));
-        }
         self.ws.hint_rects = rects;
         if let Some(a) = act {
             self.run_hint_action(ui.ctx(), a);

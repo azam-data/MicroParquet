@@ -23,16 +23,18 @@ pub enum ThemePreset {
     Crimson,
     NavyGold,
     Graphite,
+    HotPink,
 }
 
 impl ThemePreset {
-    pub const ALL: [ThemePreset; 6] = [
+    pub const ALL: [ThemePreset; 7] = [
         ThemePreset::RoyalBlue,
         ThemePreset::Teal,
         ThemePreset::Emerald,
         ThemePreset::Crimson,
         ThemePreset::NavyGold,
         ThemePreset::Graphite,
+        ThemePreset::HotPink,
     ];
 
     pub fn label(self) -> &'static str {
@@ -43,6 +45,7 @@ impl ThemePreset {
             ThemePreset::Crimson => "Crimson",
             ThemePreset::NavyGold => "Navy and gold",
             ThemePreset::Graphite => "Graphite",
+            ThemePreset::HotPink => "Hot pink",
         }
     }
 
@@ -54,15 +57,18 @@ impl ThemePreset {
             ThemePreset::Crimson => "#B91C1C",
             ThemePreset::NavyGold => "#1E3A8A",
             ThemePreset::Graphite => "#334155",
+            // hot pink itself (#FF69B4) is too pale for white text; the same hue, deeper
+            ThemePreset::HotPink => "#DB1A7A",
         }
     }
 
-    /// v6 S1: the prototype's dark accent for the two edition colours (Pivotry teal, MicroParquet royal blue). Other presets
-    /// have none and are lifted towards white in dark mode.
+    /// v6 S1: the prototype's dark accent for the two edition colours (Pivotry teal, MicroParquet royal blue), and hot pink's own.
+    /// Other presets have none and are lifted towards white in dark mode.
     pub fn dark_brand_hex(self) -> Option<&'static str> {
         match self {
             ThemePreset::Teal => Some("#2DD4BF"),
             ThemePreset::RoyalBlue => Some("#E8A33D"),
+            ThemePreset::HotPink => Some("#FF69B4"),
             _ => None,
         }
     }
@@ -184,6 +190,62 @@ pub fn ensure_contrast(role: &str, fg: Rgb, bg: Rgb, min_ratio: f64, report: &mu
     best
 }
 
+/// A chart colour of the user's own is moved only when it would all but vanish on the card (white on white, navy on the dark card).
+pub const MIN_FILL_CONTRAST: f64 = 2.0;
+/// Two chart colours closer than this look alike side by side.
+const SERIES_CLEAR_OF: f64 = 60.0;
+/// The warning red moves away from a pink main colour nearer than this.
+const WARNING_CLEAR_OF: f64 = 130.0;
+
+/// `c` as it is drawn as a bar or line on `surface`.
+fn readable_fill(c: Rgb, surface: Rgb) -> Rgb {
+    ensure_contrast("series", c, surface, MIN_FILL_CONTRAST, &mut ContrastReport::default())
+}
+
+/// A bright main colour (hot pink, yellow) made deep enough to read on the light card, keeping its hue and its strength, where a
+/// mix with ink would turn it grey.
+fn deepen_to_read(role: &str, c: Rgb, surface: Rgb, report: &mut ContrastReport) -> Rgb {
+    let before = contrast_ratio(c, surface);
+    if before >= MIN_TEXT_CONTRAST {
+        return c;
+    }
+    let (r, g, b) = c.pdf_f32();
+    let (hi, lo) = (r.max(g).max(b), r.min(g).min(b));
+    let light = 0.5 * (hi + lo);
+    let room = 1.0 - (2.0 * light - 1.0).abs();
+    let strength = if room > 0.0 { ((hi - lo) / room).min(1.0) } else { 0.0 };
+    // the same hue and strength at lightness `l`
+    let at = |l: f32| {
+        let spread = strength * (1.0 - (2.0 * l - 1.0).abs());
+        let ch = |v: f32| {
+            let place = if hi > lo { (v - lo) / (hi - lo) } else { 0.5 };
+            ((l + (place - 0.5) * spread).clamp(0.0, 1.0) * 255.0).round() as u8
+        };
+        Rgb::new(ch(r), ch(g), ch(b))
+    };
+    let (mut dark_l, mut light_l) = (0.0_f32, light);
+    for _ in 0..16 {
+        let mid = 0.5 * (dark_l + light_l);
+        if contrast_ratio(at(mid), surface) >= MIN_TEXT_CONTRAST {
+            dark_l = mid;
+        } else {
+            light_l = mid;
+        }
+    }
+    let nudged = at(dark_l);
+    report.nudges.push(ContrastNudge { role: role.to_string(), original: c, nudged, against: surface, before_ratio: before, after_ratio: contrast_ratio(nudged, surface) });
+    nudged
+}
+
+/// The red of errors and breached limits. Beside a pink main colour that is close to it (hot pink) it is a brick or orange red, so
+/// a warning is never taken for a button. Other main colours keep the usual red.
+fn warning_red(brand: Rgb, dark: bool) -> Rgb {
+    let (usual, other) = if dark { (Rgb::new(0xF8, 0x71, 0x71), Rgb::new(0xFF, 0x5A, 0x45)) } else { (Rgb::new(0xC2, 0x29, 0x35), Rgb::new(0xA6, 0x1B, 0x0F)) };
+    let near = colour_distance(usual, brand);
+    let pink = brand.r > brand.b && brand.b > brand.g;
+    if pink && near < WARNING_CLEAR_OF && colour_distance(other, brand) > near { other } else { usual }
+}
+
 fn derive_status(role: &str, base: Rgb, surface: Rgb, dark: bool, report: &mut ContrastReport) -> StatusTone {
     let soft = if dark {
         surface.mix(base, 0.22)
@@ -240,8 +302,15 @@ pub fn derive_palette(spec: &ThemeSpec, dark: bool) -> (Palette, ContrastReport)
 
     // Keep brand hue consistent in light & dark; lift slightly in dark mode before contrast check.
     // v6 S1: the two edition colours have the prototype's own dark accent (teal 2DD4BF, amber E8A33D); others are lifted.
-    let edition_dark = ThemePreset::ALL.iter().find(|p| Rgb::from_hex(p.brand_hex()) == Some(raw_brand)).and_then(|p| p.dark_brand_hex()).and_then(Rgb::from_hex);
-    let brand_candidate = if dark { edition_dark.unwrap_or_else(|| raw_brand.mix(Rgb::new(0xFF, 0xFF, 0xFF), 0.25)) } else { raw_brand };
+    // (a profile of the user's own lists its chart colours, and its main colour is never swapped for a preset's dark accent)
+    let edition_dark = ThemePreset::ALL.iter().filter(|_| spec.series.is_empty()).find(|p| Rgb::from_hex(p.brand_hex()) == Some(raw_brand)).and_then(|p| p.dark_brand_hex()).and_then(Rgb::from_hex);
+    let brand_candidate = if dark {
+        // a colour that reads on the dark surface already is kept as it is
+        let lifted = if contrast_ratio(raw_brand, surfaces.surface) >= MIN_TEXT_CONTRAST { raw_brand } else { raw_brand.mix(Rgb::new(0xFF, 0xFF, 0xFF), 0.25) };
+        edition_dark.unwrap_or(lifted)
+    } else {
+        deepen_to_read("brand", raw_brand, surfaces.surface, &mut report)
+    };
     let mut brand_main = ensure_contrast("brand", brand_candidate, surfaces.surface, MIN_TEXT_CONTRAST, &mut report);
     // v6 S1: text on the brand must read too; on the darker v6 surface a mid brand (crimson) can sit between white and ink, so
     // it moves on, away from the surface, until one of them does
@@ -314,7 +383,7 @@ pub fn derive_palette(spec: &ThemeSpec, dark: bool) -> (Palette, ContrastReport)
 
     let good_base = spec.good.as_deref().and_then(Rgb::from_hex).unwrap_or(if dark { Rgb::new(0x34, 0xD3, 0x99) } else { Rgb::new(0x0E, 0x7A, 0x53) });
     let warn_base = spec.warn.as_deref().and_then(Rgb::from_hex).unwrap_or(if dark { Rgb::new(0xFB, 0xBF, 0x24) } else { Rgb::new(0xB4, 0x53, 0x09) });
-    let bad_base = spec.bad.as_deref().and_then(Rgb::from_hex).unwrap_or(if dark { Rgb::new(0xF8, 0x71, 0x71) } else { Rgb::new(0xC2, 0x29, 0x35) });
+    let bad_base = spec.bad.as_deref().and_then(Rgb::from_hex).unwrap_or_else(|| warning_red(brand.brand, dark));
     let info_base = spec.info.as_deref().and_then(Rgb::from_hex).unwrap_or(brand.brand);
 
     let status = StatusRoles {
@@ -339,9 +408,12 @@ pub fn derive_palette(spec: &ThemeSpec, dark: bool) -> (Palette, ContrastReport)
     for (idx, c) in rest.into_iter().take(7).enumerate() {
         series[idx + 1] = c;
     }
-    for (i, hex) in spec.series.iter().take(8).enumerate() {
-        if let Some(c) = Rgb::from_hex(hex) {
-            series[i] = c;
+    // the profile's own chart colours, then the usual ones that don't look like any of them
+    let own: Vec<Rgb> = spec.series.iter().take(8).filter_map(|h| Rgb::from_hex(h)).map(|c| readable_fill(c, surfaces.surface)).collect();
+    if !own.is_empty() {
+        let (clear, close): (Vec<Rgb>, Vec<Rgb>) = series.iter().copied().partition(|&c| own.iter().all(|&o| colour_distance(c, o) >= SERIES_CLEAR_OF));
+        for (slot, c) in series.iter_mut().zip(own.into_iter().chain(clear).chain(close)) {
+            *slot = c;
         }
     }
 
@@ -488,6 +560,14 @@ pub fn set_active_theme(spec: ThemeSpec) -> (ContrastReport, ContrastReport) {
     let custom = spec != ThemeSpec::default();
     let (light, rl) = derive_palette(&spec, false);
     let (dark, rd) = derive_palette(&spec, true);
+    let on_thread = THREAD_THEME.with(|t| {
+        let mut t = t.borrow_mut();
+        t.as_mut().map(|a| *a = ActiveTheme { spec: spec.clone(), light, dark, custom }).is_some()
+    });
+    if on_thread {
+        // inside `with_theme_override`: only this thread changes, and only until it ends
+        return (rl, rd);
+    }
     let mut g = active_lock().write().unwrap();
     g.spec = spec;
     g.light = light;
@@ -513,9 +593,9 @@ pub fn with_theme_override<R>(spec: ThemeSpec, f: impl FnOnce() -> R) -> R {
     f()
 }
 
-/// Directory `<data_dir>/themes` where custom themes live.
-pub fn themes_dir() -> PathBuf {
-    crate::paths::data_dir().join("themes")
+/// The folder `themes` of the data folder `root`, where the user's own colour profiles live.
+pub fn themes_dir(root: &Path) -> PathBuf {
+    root.join("themes")
 }
 
 pub fn save_theme(dir: &Path, spec: &ThemeSpec) -> Result<PathBuf> {
@@ -531,6 +611,10 @@ pub fn load_theme(path: &Path) -> Result<ThemeSpec> {
     let spec: ThemeSpec = serde_json::from_str(&text).with_context(|| format!("Theme file {} is not valid JSON", path.display()))?;
     if Rgb::from_hex(&spec.brand).is_none() {
         return Err(anyhow!("Theme '{}' has an invalid brand colour '{}'. Use #RRGGBB.", spec.name, spec.brand));
+    }
+    let others = spec.series.iter().chain([&spec.good, &spec.warn, &spec.bad, &spec.info].into_iter().flatten());
+    if let Some(bad) = others.into_iter().find(|h| Rgb::from_hex(h).is_none()) {
+        return Err(anyhow!("Theme '{}' has an invalid colour '{}'. Use #RRGGBB.", spec.name, bad));
     }
     Ok(spec)
 }

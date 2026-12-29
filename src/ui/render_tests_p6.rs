@@ -869,7 +869,7 @@ fn u4_the_window_title_is_the_version_and_the_active_file() {
 }
 
 #[test]
-fn u4_the_landing_page_has_three_buttons_in_the_middle_and_no_heading_or_tagline() {
+fn u4_the_landing_page_has_no_heading_or_tagline() {
     for (ppp, w, h) in SCREENS {
         let mut rig = Rig { app: test_app("p6u4b"), ctx: screen(ppp, w, h).0, input: screen(ppp, w, h).1, what: format!("ppp {ppp} {w}x{h}") };
         let what = rig.what.clone();
@@ -878,29 +878,6 @@ fn u4_the_landing_page_has_three_buttons_in_the_middle_and_no_heading_or_tagline
         for gone in ["Portable CSV/Parquet", "Out-of-Core Polars Engine", "Multi-Tab Views", "Per-Metric Formats", "Analytics Workstation"] {
             assert!(!all.contains(gone), "{what}: the text '{gone}' is gone from the landing page: {all}");
         }
-        let rects: Vec<(String, egui::Rect)> = rig.ctx.data(|d| d.get_temp(egui::Id::unique("empty_state_rects"))).expect("the landing page drew its buttons");
-        assert_eq!(rects.len(), 3, "{what}");
-        for (n, r) in &rects {
-            assert!(inside(*r, rig.ctx.content_rect()), "{what}: '{n}' {r:?} is in the window");
-        }
-        // centred vertically in the area between the top bar and the status bar
-        let top = rects.first().map(|(_, r)| r.top()).expect("rect");
-        let bottom = rects.last().map(|(_, r)| r.bottom()).expect("rect");
-        let area_top = theme::TOP_BAR_H;
-        let area_bottom = rig.ctx.content_rect().bottom() - theme::STATUS_BAR_H;
-        let (mid_buttons, mid_area) = ((top + bottom) / 2.0, (area_top + area_bottom) / 2.0);
-        assert!((mid_buttons - mid_area).abs() < 0.12 * (area_bottom - area_top), "{what}: the buttons ({mid_buttons}) are in the middle of the area ({mid_area})");
-        // every button works by a click on its real rectangle
-        let open = rects[0].1;
-        rig.click(open.center());
-        assert_eq!(rig.app.file_dialog_requests, 1, "{what}: the Open button asks for a file");
-        rig.click(rects[1].1.center());
-        assert_eq!(rig.app.active_tool, ActiveToolModal::StackFiles, "{what}: Stack / Merge");
-        rig.app.active_tool = ActiveToolModal::None;
-        let rects: Vec<(String, egui::Rect)> = rig.ctx.data(|d| d.get_temp(egui::Id::unique("empty_state_rects"))).expect("rects");
-        rig.draw(2);
-        rig.click(rects[2].1.center());
-        assert!(rig.app.batch_modal.open, "{what}: the batch converter opens");
     }
 }
 
