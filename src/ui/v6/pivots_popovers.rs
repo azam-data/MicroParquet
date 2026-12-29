@@ -4,12 +4,12 @@
 //! `replace_step_in_active_tab` (undo and the step log), as the prototype changes the pivot live.
 
 use super::model::Mc;
+use super::order_menu::{order_menu, words as order_words, FieldOrder, OrderAct, OrderBy};
 use super::pivots_inspector::record;
 use crate::ui::pivot_builder::Area;
 use crate::ui::prelude::*;
 use micro_parquet::models::{PivotFieldOrder, PivotScale, PivotShowAs, PivotSortByValue};
 use micro_parquet::pivot_table::BLANK_LABEL;
-use micro_parquet::sort_lists::SortOrder;
 use micro_parquet::tab_jobs::FieldKind;
 use std::collections::HashSet;
 
@@ -39,11 +39,8 @@ pub mod words {
     pub const LOADING: &str = "Loading the values\u{2026}";
     pub const MORE: &str = "More values than are listed: search to find others.";
     pub const NONE_TICKED: &str = "Nothing ticked. Tick at least one value, or Select All.";
-    pub const ORDER: &str = "Order";
     pub const DECIMALS: &str = "Decimals";
     pub const AS_IN_VIEW: &str = "As in View";
-    pub const NATURAL: &str = "Natural";
-    pub const TENOR: &str = "Tenor";
     pub const MOVE_TO_COLUMNS: &str = "Move to Columns";
     pub const MOVE_TO_ROWS: &str = "Move to Rows";
 }
@@ -243,42 +240,20 @@ impl MicroParquetApp {
         }
     }
 
-    /// The order of a Rows or Columns field: Natural, the sort lists, Tenor, the built-in orders and, for Rows, by a value.
+    /// The order of a Rows or Columns field (`order_menu`); a Rows field also goes by a value.
+    #[allow(clippy::too_many_arguments)]
     fn field_order_ui(&mut self, ui: &mut egui::Ui, m: &Mc, area: Area, field: &str, new: &mut PivotSpec, what: &mut String, move_to: &mut Option<Area>) {
         let is_row = area == Area::Rows;
-        Self::pop_title(ui, m, &format!("{field} \u{b7} {}", words::ORDER), |_| {});
-        let current = new.field_orders.iter().find(|o| o.field == field).map(|o| o.order.clone()).unwrap_or_default();
-        let by_value = if is_row { new.sort_by_value } else { None };
-        let mut choice: Option<SortOrder> = None;
-        let mut value_sort: Option<PivotSortByValue> = None;
-        let r = ui.selectable_label(by_value.is_none() && current.is_natural(), words::NATURAL);
-        record(ui, format!("Order {}", words::NATURAL), r.rect);
-        if r.clicked() {
-            choice = Some(SortOrder::Natural);
-        }
-        let mut orders: Vec<(String, SortOrder)> = self.sort_lists.lists.clone().iter().map(|l| (l.name.clone(), SortOrder::from_list(l))).collect();
-        orders.push((words::TENOR.to_string(), SortOrder::Tenor));
-        orders.extend(self.builtin_orders().into_iter().map(|o| (o.label(), o)));
-        for (label, o) in orders {
-            let r = ui.selectable_label(by_value.is_none() && current == o, &label);
-            record(ui, format!("Order {label}"), r.rect);
-            if r.clicked() {
-                choice = Some(o);
-            }
-        }
-        if is_row {
-            for (i, v) in new.values.iter().enumerate() {
-                for descending in [true, false] {
-                    let s = PivotSortByValue { value_index: i, descending };
-                    let label = format!("{} {}", v.label(), if descending { "(high to low)" } else { "(low to high)" });
-                    let r = ui.selectable_label(by_value == Some(s), &label);
-                    record(ui, format!("Order {label}"), r.rect);
-                    if r.clicked() {
-                        value_sort = Some(s);
-                    }
-                }
-            }
-        }
+        Self::pop_title(ui, m, &format!("{field} \u{b7} {}", order_words::ORDER), |_| {});
+        let own = new.field_orders.iter().find(|o| o.field == field);
+        let now = match new.sort_by_value.filter(|_| is_row) {
+            Some(s) => FieldOrder { by: OrderBy::Value(s.value_index), descending: s.descending },
+            None => FieldOrder { by: OrderBy::Names(own.map(|o| o.order.clone()).unwrap_or_default()), descending: own.is_some_and(|o| o.descending) },
+        };
+        let values: Vec<String> = if is_row { new.values.iter().map(|v| v.label()).collect() } else { Vec::new() };
+        let mut drawn = Vec::new();
+        let act = order_menu(ui, m, &now, &self.sort_lists.lists, &self.builtin_orders(), &values, &mut |n, r| drawn.push((n, r)));
+        drawn.into_iter().for_each(|(n, r)| record(ui, n, r));
         ui.separator();
         let (to, label) = if is_row { (Area::Columns, words::MOVE_TO_COLUMNS) } else { (Area::Rows, words::MOVE_TO_ROWS) };
         let r = ui.selectable_label(false, label);
@@ -286,19 +261,27 @@ impl MicroParquetApp {
         if r.clicked() {
             *move_to = Some(to);
         }
-        if let Some(o) = choice {
-            new.field_orders.retain(|x| x.field != field);
-            *what = format!("Pivot: {field} in {} order", o.label());
-            if !o.is_natural() {
-                new.field_orders.push(PivotFieldOrder { field: field.to_string(), order: o });
+        match act {
+            Some(OrderAct::Set(o)) => {
+                *what = format!("Pivot: {field} by {}", o.text(&values));
+                match o.by {
+                    OrderBy::Value(value_index) => new.sort_by_value = Some(PivotSortByValue { value_index, descending: o.descending }),
+                    OrderBy::Names(order) => {
+                        new.field_orders.retain(|x| x.field != field);
+                        if !order.is_natural() || o.descending {
+                            new.field_orders.push(PivotFieldOrder { field: field.to_string(), order, descending: o.descending });
+                        }
+                        if is_row {
+                            new.sort_by_value = None;
+                        }
+                    }
+                }
             }
-            if is_row {
-                new.sort_by_value = None;
+            Some(OrderAct::EditLists) => {
+                self.close_pivot_popover();
+                self.open_sort_lists();
             }
-        }
-        if let Some(s) = value_sort {
-            new.sort_by_value = Some(s);
-            *what = format!("Pivot: rows sorted by {}", new.values.get(s.value_index).map(|v| v.label()).unwrap_or_default());
+            None => {}
         }
     }
 

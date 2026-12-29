@@ -16,7 +16,7 @@ Draws bars or a line of one number by one category, calculated over the whole ta
 
 - Open the tab and apply the steps that shape it (filters, buckets). The chart reads the result.
 - The value column must be a number (integer, decimal or whole number). If an amount is still Text, set it to a number in Columns and types first.
-- If your categories have a fixed order (tenors, risk grades), make a list or use Tenor: see [custom sort lists](custom-sort-lists.md).
+- If your categories have a fixed order (tenors, risk grades), make a list or use Tenor: see [custom sort lists](custom-sort-lists.md). On the Visuals page, click the field on the X axis to choose its order: ascending or descending, by name, by value or by a list.
 
 ## 4. Columns you need
 

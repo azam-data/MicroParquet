@@ -121,7 +121,7 @@ Makes a pivot table: rows, columns, values and filters, with totals.
   column_totals (yes/no; default true): Shows a total row at the bottom.
   subtotals (yes/no; default false): Shows a subtotal after each group.
   sort_by_value (record {value_index, descending} or none; default none): Sorts the rows by one of the values.
-  field_orders (list of records {field, order}; default []): The sort order of each field (Natural, Tenor or a sort list).
+  field_orders (list of records {field, order, descending}; default []): The sort order of each field (Natural, Tenor or a sort list); descending = true turns it round.
   date_fields (list of records; default []): Date parts used as fields.
   model_fields (list of records; default []): Columns of linked model tables used as fields.
   layout (SideBySide, Outline or {Nested = {blank_line_after_group}}; default "SideBySide"): Tabular (side by side), Outline or Compact (nested) rows; the numbers are the same.
@@ -698,7 +698,7 @@ Can stop with:
   - A field is not a column of the table, or a sum is asked of text.
   - There is already a pivot by that name (Add), or none (Edit, Delete).
 
-Visual.Add(name, table, category = "", series = none, value = none, weight = none, agg = "Sum", kind = "Bar", top_n = 30, title = "", style = none, bullet = false, drill = [], drill_path = [], drill_expand = false, value_models = [], python = none, advanced_json = "", annotations = [], average_line = false, bar_status = [], bins = none, by_value = false, category_model = none, category_part = none, colour_map = {slots = []}, data_table = "Off", donut_top = none, facet = none, facet_model = none, facet_order = none, facet_part = none, filters = [], footnote = "", forecast = none, highlight = none, horizontal = false, inside_labels = false, inside_min_pct = 5.0, labels = {decimals = none, mode = "Auto", percent = true, unit = "AsView"}, limit_note = "", limit_ticks = [], measures = [], net_marker = false, order = "Natural", pad_axis_below = false, panels = [], ref_bands = [], ref_lines = [], scale = "Follow", segment_labels = false, series_model = none, series_order = none, series_part = none, size = none, sort_ascending = false, stack = "Grouped", stepped = false, subtitle = "", takeaway = "", target = none, template = "", text_size = "Normal", time = none, trend = false, waterfall = "StartStepsEnd", at = none)
+Visual.Add(name, table, category = "", series = none, value = none, weight = none, agg = "Sum", kind = "Bar", order = "Natural", order_descending = false, by_value = false, top_n = 30, title = "", style = none, bullet = false, drill = [], drill_path = [], drill_expand = false, value_models = [], python = none, advanced_json = "", annotations = [], average_line = false, bar_status = [], bins = none, category_model = none, category_part = none, colour_map = {slots = []}, data_table = "Off", donut_top = none, facet = none, facet_model = none, facet_order = none, facet_part = none, filters = [], footnote = "", forecast = none, highlight = none, horizontal = false, inside_labels = false, inside_min_pct = 5.0, labels = {decimals = none, mode = "Auto", percent = true, unit = "AsView"}, limit_note = "", limit_ticks = [], measures = [], net_marker = false, pad_axis_below = false, panels = [], ref_bands = [], ref_lines = [], scale = "Follow", segment_labels = false, series_model = none, series_order = none, series_part = none, size = none, sort_ascending = false, stack = "Grouped", stepped = false, subtitle = "", takeaway = "", target = none, template = "", text_size = "Normal", time = none, trend = false, waterfall = "StartStepsEnd", at = none)
 Adds a visual (a chart).
   name (text; required): The name of a visual (a chart).
   table (text; required): The table the chart reads (its tab name).
@@ -708,6 +708,9 @@ Adds a visual (a chart).
   weight (column or none; default none): The weight column of a weighted average.
   agg ("Sum", "Count", "Average", "WeightedAvg", "Min" or "Max"; default "Sum"): How the value is worked out for each group.
   kind (chart kind; default "Bar"): "Bar", "Line", "Area", "Scatter", "Bubble" and the others of the chart gallery.
+  order (sort order; default "Natural"): The order of the groups by name: Natural, Tenor, Calendar, Ranges or a sort list. Not used with by_value.
+  order_descending (true or false; default false): The order of the groups turned round: Z to A, or the end of the sort list first.
+  by_value (true or false; default false): The groups by their value, largest first (smallest first with sort_ascending).
   top_n (whole number; default 30): How many groups are drawn (0: all).
   title (text; default ""): The chart's title; empty: the automatic one.
   style ("ExecutiveClean", "DenseAnalytical", "EditorialMinimal" or none; default none): v6 Q3: the Style Preset; the Visuals page draws the chart as the prototype does. None: the chart studio's look.
@@ -722,7 +725,6 @@ Adds a visual (a chart).
   average_line (a saved setting; default false): The setting average_line of a visual (a chart); Add takes the new one's value.
   bar_status (a saved setting; default []): The setting bar_status of a visual (a chart); Add takes the new one's value.
   bins (a saved setting; default none): The setting bins of a visual (a chart); Add takes the new one's value.
-  by_value (a saved setting; default false): The setting by_value of a visual (a chart); Add takes the new one's value.
   category_model (a saved setting; default none): The setting category_model of a visual (a chart); Add takes the new one's value.
   category_part (a saved setting; default none): The setting category_part of a visual (a chart); Add takes the new one's value.
   colour_map (a saved setting; default {slots = []}): The setting colour_map of a visual (a chart); Add takes the new one's value.
@@ -744,7 +746,6 @@ Adds a visual (a chart).
   limit_ticks (a saved setting; default []): The setting limit_ticks of a visual (a chart); Add takes the new one's value.
   measures (a saved setting; default []): The setting measures of a visual (a chart); Add takes the new one's value.
   net_marker (a saved setting; default false): The setting net_marker of a visual (a chart); Add takes the new one's value.
-  order (a saved setting; default "Natural"): The setting order of a visual (a chart); Add takes the new one's value.
   pad_axis_below (a saved setting; default false): The setting pad_axis_below of a visual (a chart); Add takes the new one's value.
   panels (a saved setting; default []): The setting panels of a visual (a chart); Add takes the new one's value.
   ref_bands (a saved setting; default []): The setting ref_bands of a visual (a chart); Add takes the new one's value.
@@ -773,7 +774,7 @@ Can stop with:
   - A column is not in the table, or a sum is asked of text.
   - There is already a visual by that name (Add), or none (Edit, Delete).
 
-Visual.Edit(name, table, category = "", series = none, value = none, weight = none, agg = "Sum", kind = "Bar", top_n = 30, title = "", style = none, bullet = false, drill = [], drill_path = [], drill_expand = false, value_models = [], python = none, advanced_json = "", annotations = [], average_line = false, bar_status = [], bins = none, by_value = false, category_model = none, category_part = none, colour_map = {slots = []}, data_table = "Off", donut_top = none, facet = none, facet_model = none, facet_order = none, facet_part = none, filters = [], footnote = "", forecast = none, highlight = none, horizontal = false, inside_labels = false, inside_min_pct = 5.0, labels = {decimals = none, mode = "Auto", percent = true, unit = "AsView"}, limit_note = "", limit_ticks = [], measures = [], net_marker = false, order = "Natural", pad_axis_below = false, panels = [], ref_bands = [], ref_lines = [], scale = "Follow", segment_labels = false, series_model = none, series_order = none, series_part = none, size = none, sort_ascending = false, stack = "Grouped", stepped = false, subtitle = "", takeaway = "", target = none, template = "", text_size = "Normal", time = none, trend = false, waterfall = "StartStepsEnd", new_name = none)
+Visual.Edit(name, table, category = "", series = none, value = none, weight = none, agg = "Sum", kind = "Bar", order = "Natural", order_descending = false, by_value = false, top_n = 30, title = "", style = none, bullet = false, drill = [], drill_path = [], drill_expand = false, value_models = [], python = none, advanced_json = "", annotations = [], average_line = false, bar_status = [], bins = none, category_model = none, category_part = none, colour_map = {slots = []}, data_table = "Off", donut_top = none, facet = none, facet_model = none, facet_order = none, facet_part = none, filters = [], footnote = "", forecast = none, highlight = none, horizontal = false, inside_labels = false, inside_min_pct = 5.0, labels = {decimals = none, mode = "Auto", percent = true, unit = "AsView"}, limit_note = "", limit_ticks = [], measures = [], net_marker = false, pad_axis_below = false, panels = [], ref_bands = [], ref_lines = [], scale = "Follow", segment_labels = false, series_model = none, series_order = none, series_part = none, size = none, sort_ascending = false, stack = "Grouped", stepped = false, subtitle = "", takeaway = "", target = none, template = "", text_size = "Normal", time = none, trend = false, waterfall = "StartStepsEnd", new_name = none)
 Replaces the group and every setting of a visual (a chart); a setting left out goes back to its default.
   name (text; required): The name of a visual (a chart).
   table (text; required): The table the chart reads (its tab name).
@@ -783,6 +784,9 @@ Replaces the group and every setting of a visual (a chart); a setting left out g
   weight (column or none; default none): The weight column of a weighted average.
   agg ("Sum", "Count", "Average", "WeightedAvg", "Min" or "Max"; default "Sum"): How the value is worked out for each group.
   kind (chart kind; default "Bar"): "Bar", "Line", "Area", "Scatter", "Bubble" and the others of the chart gallery.
+  order (sort order; default "Natural"): The order of the groups by name: Natural, Tenor, Calendar, Ranges or a sort list. Not used with by_value.
+  order_descending (true or false; default false): The order of the groups turned round: Z to A, or the end of the sort list first.
+  by_value (true or false; default false): The groups by their value, largest first (smallest first with sort_ascending).
   top_n (whole number; default 30): How many groups are drawn (0: all).
   title (text; default ""): The chart's title; empty: the automatic one.
   style ("ExecutiveClean", "DenseAnalytical", "EditorialMinimal" or none; default none): v6 Q3: the Style Preset; the Visuals page draws the chart as the prototype does. None: the chart studio's look.
@@ -797,7 +801,6 @@ Replaces the group and every setting of a visual (a chart); a setting left out g
   average_line (a saved setting; default false): The setting average_line of a visual (a chart); Add takes the new one's value.
   bar_status (a saved setting; default []): The setting bar_status of a visual (a chart); Add takes the new one's value.
   bins (a saved setting; default none): The setting bins of a visual (a chart); Add takes the new one's value.
-  by_value (a saved setting; default false): The setting by_value of a visual (a chart); Add takes the new one's value.
   category_model (a saved setting; default none): The setting category_model of a visual (a chart); Add takes the new one's value.
   category_part (a saved setting; default none): The setting category_part of a visual (a chart); Add takes the new one's value.
   colour_map (a saved setting; default {slots = []}): The setting colour_map of a visual (a chart); Add takes the new one's value.
@@ -819,7 +822,6 @@ Replaces the group and every setting of a visual (a chart); a setting left out g
   limit_ticks (a saved setting; default []): The setting limit_ticks of a visual (a chart); Add takes the new one's value.
   measures (a saved setting; default []): The setting measures of a visual (a chart); Add takes the new one's value.
   net_marker (a saved setting; default false): The setting net_marker of a visual (a chart); Add takes the new one's value.
-  order (a saved setting; default "Natural"): The setting order of a visual (a chart); Add takes the new one's value.
   pad_axis_below (a saved setting; default false): The setting pad_axis_below of a visual (a chart); Add takes the new one's value.
   panels (a saved setting; default []): The setting panels of a visual (a chart); Add takes the new one's value.
   ref_bands (a saved setting; default []): The setting ref_bands of a visual (a chart); Add takes the new one's value.

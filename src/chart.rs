@@ -259,10 +259,10 @@ pub fn compute_chart_fixed(lf: LazyFrame, spec: &ChartSpec, fixed: Option<&Fixed
         categories.sort_by(|a, b| match (spec.split_expanded(a), spec.split_expanded(b)) {
             // Expand all: the parents in their order, and each parent's children in theirs
             (Some((pa, ca)), Some((pb, cb))) => {
-                let one = |x: &String, y: &String| crate::model::label_rank(x).cmp(&crate::model::label_rank(y)).then_with(|| spec.order.compare(&key(x), &key(y)));
+                let one = |x: &String, y: &String| crate::model::label_rank(x).cmp(&crate::model::label_rank(y)).then_with(|| spec.order.compare_dir(&key(x), &key(y), spec.order_descending));
                 one(&pa, &pb).then_with(|| one(&ca, &cb))
             }
-            _ => spec.order.compare(&key(a), &key(b)),
+            _ => spec.order.compare_dir(&key(a), &key(b), spec.order_descending),
         });
     }
     // a lookup field's "(blank)" and "(no match)" come last, in that order, whatever the order (Phase 9 M1)

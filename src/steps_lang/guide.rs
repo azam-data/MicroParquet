@@ -210,7 +210,7 @@ pub static COMMANDS: &[CommandGuide] = &[
             arg!("column_totals", "yes/no", = "true", "Shows a total row at the bottom."),
             arg!("subtotals", "yes/no", = "false", "Shows a subtotal after each group."),
             arg!("sort_by_value", "record {value_index, descending} or none", = "none", "Sorts the rows by one of the values."),
-            arg!("field_orders", "list of records {field, order}", = "[]", "The sort order of each field (Natural, Tenor or a sort list)."),
+            arg!("field_orders", "list of records {field, order, descending}", = "[]", "The sort order of each field (Natural, Tenor or a sort list); descending = true turns it round."),
             arg!("date_fields", "list of records", = "[]", "Date parts used as fields."),
             arg!("model_fields", "list of records", = "[]", "Columns of linked model tables used as fields."),
             arg!("layout", "SideBySide, Outline or {Nested = {blank_line_after_group}}", = "\"SideBySide\"", "Tabular (side by side), Outline or Compact (nested) rows; the numbers are the same."),

@@ -85,7 +85,7 @@ impl MicroParquetApp {
                 let spec = &mut self.pivot_builder.spec;
                 let in_spec = spec.rows.contains(&w.field) || spec.columns.contains(&w.field);
                 if self.pivot_builder.open && in_spec && !spec.field_orders.iter().any(|o| o.field == w.field) {
-                    spec.field_orders.push(PivotFieldOrder { field: w.field.clone(), order });
+                    spec.field_orders.push(PivotFieldOrder { descending: false, field: w.field.clone(), order });
                 }
             }
             AutoTarget::ChartCategory => {

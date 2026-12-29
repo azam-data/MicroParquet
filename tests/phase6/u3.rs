@@ -27,7 +27,7 @@ fn some(v: &[&str]) -> Vec<Option<String>> {
     v.iter().map(|s| Some(s.to_string())).collect()
 }
 
-fn high_medium_low() -> SortOrder {
+pub(crate) fn high_medium_low() -> SortOrder {
     SortOrder::List { name: "Risk".into(), values: vec!["High".into(), "Medium".into(), "Low".into()], case_insensitive: true }
 }
 
@@ -94,9 +94,9 @@ fn u3_a_pivot_with_a_list_on_its_row_field_lists_the_rows_in_list_order() {
         strings(&build_pivot(df.clone().lazy(), &spec).expect("pivot").df, "Term Period")
     };
     assert_eq!(pv(vec![]), vec![Some("High".into()), Some("Low".into()), Some("Medium".into()), Some("Other".into()), Some("Grand total".into())], "natural order without a list");
-    let got = pv(vec![PivotFieldOrder { field: "Term Period".into(), order: high_medium_low() }]);
+    let got = pv(vec![PivotFieldOrder { descending: false, field: "Term Period".into(), order: high_medium_low() }]);
     assert_eq!(got[..4].to_vec(), some(&["High", "Medium", "Low", "Other"]));
-    let got = pv(vec![PivotFieldOrder { field: "Term Period".into(), order: SortOrder::Tenor }]);
+    let got = pv(vec![PivotFieldOrder { descending: false, field: "Term Period".into(), order: SortOrder::Tenor }]);
     assert_eq!(got.len(), 5);
 }
 
@@ -114,7 +114,7 @@ fn u3_pivot_columns_follow_a_tenor_order_too() {
         values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }],
         row_totals: false,
         column_totals: false,
-        field_orders: vec![PivotFieldOrder { field: "Tenor".into(), order: SortOrder::Tenor }],
+        field_orders: vec![PivotFieldOrder { descending: false, field: "Tenor".into(), order: SortOrder::Tenor }],
         ..Default::default()
     };
     let out = build_pivot(df.lazy(), &spec).expect("pivot").df;
@@ -221,3 +221,60 @@ fn u3_tenor_units_and_spellings() {
     assert_eq!(v, ["6M", "1Y", "12M", "13M"], "12M and 1Y tie, then the natural order: {v:?}");
 }
 
+
+/// Format 30: an order can be turned round. Blanks stay last, and so do the values a list does not name (as the sort step has it).
+#[test]
+fn ord_a_chart_and_a_pivot_turn_every_kind_of_order_round() {
+    use micro_parquet::charts::spec::{ChartAgg, ChartSpec};
+    use micro_parquet::charts::visual::{order_by_name, order_by_value};
+    let rows = [Some("Low"), Some("High"), Some("Zinc"), None, Some("Medium"), Some("Alum"), Some("High")];
+    let df = terms(&rows);
+    let pivot = |order: SortOrder, descending: bool, across: bool| {
+        let field = vec!["Term Period".to_string()];
+        let spec = PivotSpec {
+            rows: if across { vec![] } else { field.clone() },
+            columns: if across { field } else { vec![] },
+            values: vec![PivotValue { field: "Id".into(), agg: PivotAgg::Sum, ..Default::default() }],
+            field_orders: vec![PivotFieldOrder { field: "Term Period".into(), order, descending }],
+            ..Default::default()
+        };
+        let b = build_pivot(df.clone().lazy(), &spec).expect("pivot");
+        let keys = if across { b.col_keys.clone() } else { b.row_keys.clone() };
+        keys.into_iter().filter(|k| k.len() == 1).map(|k| k[0].clone().unwrap_or_else(|| "(blank)".into())).collect::<Vec<String>>()
+    };
+    let chart = |change: &dyn Fn(&mut ChartSpec)| {
+        let mut spec = ChartSpec { category: "Term Period".into(), value: Some("Id".into()), agg: ChartAgg::Sum, ..Default::default() };
+        change(&mut spec);
+        let d = micro_parquet::charts::calc::compute(df.clone().lazy(), &spec).expect("chart");
+        let high = d.categories.iter().position(|c| c == "High").expect("High");
+        assert_eq!(d.values[0][high], Some(9.0), "a bar keeps its own number wherever it stands");
+        d.categories
+    };
+    for (order, descending, want) in [
+        (SortOrder::Natural, false, ["Alum", "High", "Low", "Medium", "Zinc", "(blank)"]),
+        (SortOrder::Natural, true, ["Zinc", "Medium", "Low", "High", "Alum", "(blank)"]),
+        (high_medium_low(), false, ["High", "Medium", "Low", "Alum", "Zinc", "(blank)"]),
+        (high_medium_low(), true, ["Low", "Medium", "High", "Alum", "Zinc", "(blank)"]),
+    ] {
+        assert_eq!(chart(&|s| order_by_name(s, order.clone(), descending)), want, "chart, {order:?}, {descending}");
+        for across in [false, true] {
+            assert_eq!(pivot(order.clone(), descending, across)[..6], want, "pivot, {order:?}, {descending}, {across}");
+        }
+    }
+    // Low 1, High 2 + 7, Zinc 3, blank 4, Medium 5, Alum 6
+    assert_eq!(chart(&|s| order_by_value(s, true)), ["High", "Alum", "Medium", "(blank)", "Zinc", "Low"]);
+    assert_eq!(chart(&|s| order_by_value(s, false)), ["Low", "Zinc", "(blank)", "Medium", "Alum", "High"]);
+}
+
+#[test]
+fn ord_a_pivots_numbers_and_dates_turn_round_by_value_not_as_text() {
+    let df = DataFrame::new(vec![Series::new("Days".into(), &[9i64, 100, 20, -5]), Series::new("Balance".into(), &[1.0, 2.0, 3.0, 4.0])]).expect("frame");
+    let spec = PivotSpec {
+        rows: vec!["Days".into()],
+        values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, ..Default::default() }],
+        field_orders: vec![PivotFieldOrder { field: "Days".into(), order: SortOrder::Natural, descending: true }],
+        ..Default::default()
+    };
+    let out = build_pivot(df.lazy(), &spec).expect("pivot").df;
+    assert_eq!(strings(&out, "Days"), some(&["100", "20", "9", "-5"]));
+}

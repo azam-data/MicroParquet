@@ -62,7 +62,7 @@ fn pivot() -> PivotSpec {
         column_totals: true,
         subtotals: true,
         sort_by_value: Some(PivotSortByValue { value_index: 1, descending: true }),
-        field_orders: vec![PivotFieldOrder { field: "Branch".into(), order: micro_parquet::sort_lists::SortOrder::Tenor }],
+        field_orders: vec![PivotFieldOrder { descending: true, field: "Branch".into(), order: micro_parquet::sort_lists::SortOrder::Tenor }],
         date_fields: vec![field(DatePart::MonthYear), field(DatePart::FiscalYear)],
         model_fields: vec![region()],
         layout: PivotLayout::Nested { blank_line_after_group: true },
@@ -109,6 +109,7 @@ pub fn charts() -> Vec<ChartSpec> {
     c.average_line = true;
     c.trend = true;
     c.sort_ascending = true;
+    c.order_descending = true;
     c.style = Some(StylePreset::DenseAnalytical);
     c.filters = vec![FilterCondition { column: "Branch".into(), op: CondOp::InList, values: vec!["Dhaka".into()], ..Default::default() }];
     c.bullet = true;

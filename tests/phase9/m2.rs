@@ -121,7 +121,7 @@ fn pivot_by(field: &ModelFieldRef, order: Option<micro_parquet::sort_lists::Sort
         row_totals: true,
         column_totals: true,
         model_fields: vec![field.clone()],
-        field_orders: order.map(|o| vec![PivotFieldOrder { field: field.name.clone(), order: o }]).unwrap_or_default(),
+        field_orders: order.map(|o| vec![PivotFieldOrder { descending: false, field: field.name.clone(), order: o }]).unwrap_or_default(),
         ..Default::default()
     }
 }
@@ -144,7 +144,7 @@ fn m2_a_pivot_by_calendar_month_year_equals_a_pivot_by_the_w2_date_field_made_wi
         row_totals: true,
         column_totals: true,
         date_fields: vec![field.clone()],
-        field_orders: vec![PivotFieldOrder { field: field.name.clone(), order: order.expect("an order") }],
+        field_orders: vec![PivotFieldOrder { descending: false, field: field.name.clone(), order: order.expect("an order") }],
         ..Default::default()
     };
     let theirs = build_pivot(lf(), &w2_spec).expect("pivot by the W2 field").df;
@@ -358,7 +358,7 @@ fn m2_the_calendar_tab_is_saved_as_a_recipe_not_rows_and_the_calendar_the_links_
     write_project(&pfile, &saved.project).expect("writes");
     let text = std::fs::read_to_string(&pfile).expect("text");
     let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-    assert_eq!(v["project_version"], 29);
+    assert_eq!(v["project_version"], 30);
     assert_eq!(v["model"]["calendar"]["tab"], "t2");
     assert_eq!(v["model"]["calendar"]["settings"]["fy_start_month"], 7);
     assert_eq!(v["model"]["as_of"]["Date"], "2026-10-31");

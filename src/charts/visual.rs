@@ -9,6 +9,7 @@ use super::layout::{ChartLayout, Face, LText, Measure, Prim, Role};
 use super::spec::{ChartAgg, ChartKind, ChartNote, ChartSpec, DrillLevel, MeasureSpec, PanelSpec, RefLine, Status, DEFAULT_TOP_N};
 use super::tokens as t;
 use crate::chart::OTHER_LABEL;
+use crate::sort_lists::SortOrder;
 use egui::{pos2, Color32, Pos2};
 
 /// The chart types of the inspector's grid, in the prototype's order.
@@ -428,6 +429,20 @@ pub fn toggle_sort(spec: &mut ChartSpec) {
         spec.by_value = true;
         spec.sort_ascending = false;
     }
+}
+
+/// The categories by their names: natural, a sort list or a built-in order, as it is or turned round.
+pub fn order_by_name(spec: &mut ChartSpec, order: SortOrder, descending: bool) {
+    spec.by_value = false;
+    spec.sort_ascending = false;
+    spec.order = order;
+    spec.order_descending = descending;
+}
+
+/// The categories by the first value.
+pub fn order_by_value(spec: &mut ChartSpec, descending: bool) {
+    spec.by_value = true;
+    spec.sort_ascending = !descending;
 }
 
 /// The Top N choices of the toolbar: 0 is "All Items" (the engine's limit of categories before the rest are "Other").

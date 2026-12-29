@@ -258,6 +258,29 @@ fn t6_expand_all_of_a_closing_balance_names_both_levels_on_every_mark() {
     assert_eq!(d.values[0], want);
 }
 
+/// The order chosen for the X axis is used by a chart of time values too: turned round, and by value.
+#[test]
+fn ord_a_chart_of_closing_balances_follows_the_order_chosen() {
+    use micro_parquet::charts::spec::{ChartAgg, ChartKind, ChartSpec};
+    let dd = dir("p9m4_order");
+    let df = daily("2026-01-01", "2026-03-31");
+    let sc = scope(&dd, settings(1), "2026-03-31", vec![]);
+    let src = crate::common::parquet(&dd, "accounts", &df);
+    let f = cal_field("Month-Year");
+    let base = ChartSpec { category: f.name.clone(), category_model: Some(f), value: Some("Balance".into()), agg: ChartAgg::Sum, time: Some(TimeValue::of(TimeAgg::ClosingBalance)), kind: ChartKind::Bar, data_tab: "t1".into(), ..Default::default() };
+    let run = |s: ChartSpec| {
+        let d = micro_parquet::model::with_scope(sc.clone(), || micro_parquet::charts::calc::compute(micro_parquet::engine::compile_tab_lazy(&src, &[], &dd).expect("source"), &s)).unwrap_or_else(|e| panic!("the chart: {e:#}"));
+        (d.categories, d.values[0].clone())
+    };
+    let (jan, feb, mar) = (ord("2026-01-31"), ord("2026-02-28"), ord("2026-03-31"));
+    let up = (["Jan 2026", "Feb 2026", "Mar 2026"].map(String::from).to_vec(), vec![Some(jan), Some(feb), Some(mar)]);
+    let down = (["Mar 2026", "Feb 2026", "Jan 2026"].map(String::from).to_vec(), vec![Some(mar), Some(feb), Some(jan)]);
+    assert_eq!(run(base.clone()), up);
+    assert_eq!(run(ChartSpec { order_descending: true, ..base.clone() }), down);
+    assert_eq!(run(ChartSpec { by_value: true, ..base.clone() }), down, "the later the month, the larger the balance");
+    assert_eq!(run(ChartSpec { by_value: true, sort_ascending: true, ..base }), up);
+}
+
 #[test]
 fn m4_a_chart_of_closing_average_and_closing_vs_sply_percent_by_month_year_equals_the_pivot() {
     let dd = dir("p9m4_chart");

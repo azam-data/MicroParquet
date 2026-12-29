@@ -463,7 +463,7 @@ impl HeatMatrix {
 
 /// The order of a heatmap's rows or columns: the custom order list when the chart has one; with none, CL
 /// grade codes follow the CL order (STD, SMA, SS, DF, BL) and other text sorts naturally. "Other" stays last.
-fn heat_order(names: &[String], spec: &ChartSpec, other: &str) -> Vec<usize> {
+fn heat_order(names: &[String], spec: &ChartSpec, other: &str, descending: bool) -> Vec<usize> {
     use crate::sort_lists::SortOrder;
     let is_other = |s: &str| s == other || s == "Other" || s == "Other categories" || s == "Other series";
     #[cfg(feature = "banking")]
@@ -483,11 +483,12 @@ fn heat_order(names: &[String], spec: &ChartSpec, other: &str) -> Vec<usize> {
         }
         #[cfg(feature = "banking")]
         if spec.order.is_natural() && all_cl {
-            return cl_rank(x).cmp(&cl_rank(y));
+            let o = cl_rank(x).cmp(&cl_rank(y));
+            return if descending { o.reverse() } else { o };
         }
         let key = |s: &String| if s == BLANK { None } else { Some(s.clone()) };
         let order = if spec.order.is_natural() { &SortOrder::Natural } else { &spec.order };
-        order.compare(&key(x), &key(y))
+        order.compare_dir(&key(x), &key(y), descending)
     });
     idx
 }
@@ -500,8 +501,8 @@ const BLANK: &str = "(blank)";
 pub fn heatmap(data: &ChartData, t: Transform) -> HeatMatrix {
     let (cells0, notes) = apply_transform(&data.values, t);
     let row_totals0: Vec<Option<f64>> = data.values.iter().map(|r| sum_of(r.iter())).collect();
-    let ro = heat_order(&data.series, &data.spec, "");
-    let co = heat_order(&data.categories, &data.spec, "");
+    let ro = heat_order(&data.series, &data.spec, "", false);
+    let co = heat_order(&data.categories, &data.spec, "", data.spec.order_descending);
     let mut cells: Matrix = Vec::new();
     let mut counts: Vec<Vec<u64>> = Vec::new();
     for &r in &ro {

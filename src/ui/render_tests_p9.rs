@@ -1773,7 +1773,7 @@ fn m0_a_project_with_links_saves_and_opens_and_a_lookup_file_with_a_duplicate_ke
         rig.app.run_command(&rig.ctx, CommandId::ProjectSaveAs);
         pump(&mut rig, "the project is saved", &|r| !r.app.project.saving && pfile.exists());
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&pfile).expect("file")).expect("json");
-        assert_eq!(v["project_version"], 29, "{what}");
+        assert_eq!(v["project_version"], 30, "{what}");
         assert_eq!(v["model"]["links"][0]["data_tab"], "t1", "{what}");
         rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 1.0);
         rig.draw(3);
@@ -3247,7 +3247,7 @@ fn m3_pivot_tab(rig: &mut Rig, as_of: Option<&str>) -> usize {
     }
     let link = rig.app.project.model.all_links().into_iter().find(|l| l.data_tab == "t3").expect("the date link");
     let f = ModelFieldRef::new(&link, "GL TB \u{2192} Calendar", "Calendar", "Month-Year");
-    let order = micro_parquet::dates::DatePart::MonthYear.sort_order(&rig.app.settings.calendar).map(|o| vec![PivotFieldOrder { field: f.name.clone(), order: o }]).unwrap_or_default();
+    let order = micro_parquet::dates::DatePart::MonthYear.sort_order(&rig.app.settings.calendar).map(|o| vec![PivotFieldOrder { descending: false, field: f.name.clone(), order: o }]).unwrap_or_default();
     let spec = PivotSpec {
         rows: vec![f.name.clone()],
         values: vec![
@@ -3498,7 +3498,7 @@ fn m4_pivot_tab(rig: &mut Rig, as_of: Option<&str>, value: TimeValue, months: &[
     }
     let link = rig.app.project.model.all_links().into_iter().find(|l| l.data_tab == "t3").expect("the date link");
     let f = ModelFieldRef::new(&link, "GL TB \u{2192} Calendar", "Calendar", "Month-Year");
-    let order = micro_parquet::dates::DatePart::MonthYear.sort_order(&rig.app.settings.calendar).map(|o| vec![PivotFieldOrder { field: f.name.clone(), order: o }]).unwrap_or_default();
+    let order = micro_parquet::dates::DatePart::MonthYear.sort_order(&rig.app.settings.calendar).map(|o| vec![PivotFieldOrder { descending: false, field: f.name.clone(), order: o }]).unwrap_or_default();
     let spec = PivotSpec {
         rows: vec![f.name.clone()],
         values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: Some(value), ..Default::default() }],
@@ -3930,7 +3930,7 @@ fn m5_pictures_of_the_measures_dialog_the_values_list_and_a_nim_pivot_by_month_y
         // a NIM pivot by Month-Year
         let link = rig.app.project.model.all_links().into_iter().find(|l| l.data_tab == "t3").expect("the date link");
         let f = ModelFieldRef::new(&link, "GL TB \u{2192} Calendar", "Calendar", "Month-Year");
-        let order = micro_parquet::dates::DatePart::MonthYear.sort_order(&rig.app.settings.calendar).map(|o| vec![PivotFieldOrder { field: f.name.clone(), order: o }]).unwrap_or_default();
+        let order = micro_parquet::dates::DatePart::MonthYear.sort_order(&rig.app.settings.calendar).map(|o| vec![PivotFieldOrder { descending: false, field: f.name.clone(), order: o }]).unwrap_or_default();
         let spec = PivotSpec {
             rows: vec![f.name.clone()],
             values: vec![
@@ -3965,7 +3965,7 @@ fn m5_pictures_of_the_measures_dialog_the_values_list_and_a_nim_pivot_by_month_y
 fn m5_measure_pivot(rig: &mut Rig, names: &[&str]) -> usize {
     let link = rig.app.project.model.all_links().into_iter().find(|l| l.data_tab == "t3").expect("the date link");
     let f = ModelFieldRef::new(&link, "GL TB \u{2192} Calendar", "Calendar", "Month-Year");
-    let order = micro_parquet::dates::DatePart::MonthYear.sort_order(&rig.app.settings.calendar).map(|o| vec![PivotFieldOrder { field: f.name.clone(), order: o }]).unwrap_or_default();
+    let order = micro_parquet::dates::DatePart::MonthYear.sort_order(&rig.app.settings.calendar).map(|o| vec![PivotFieldOrder { descending: false, field: f.name.clone(), order: o }]).unwrap_or_default();
     let spec = PivotSpec {
         rows: vec![f.name.clone()],
         values: names.iter().map(|n| PivotValue { field: n.to_string(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(TimeAgg::Measure)), ..Default::default() }).collect(),

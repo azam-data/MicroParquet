@@ -107,7 +107,7 @@ fn w1_the_step_declares_calendar_orders_and_a_pivot_by_day_name_lists_sat_to_fri
         column_totals: true,
         subtotals: false,
         sort_by_value: None,
-        field_orders: vec![PivotFieldOrder { field: day.clone(), order: orders[&day].clone() }],
+        field_orders: vec![PivotFieldOrder { descending: false, field: day.clone(), order: orders[&day].clone() }],
         date_fields: vec![],
         model_fields: vec![],
         layout: PivotLayout::SideBySide,

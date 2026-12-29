@@ -22,7 +22,7 @@ pub fn defaults() -> Map<String, Value> {
     for f in ["annotations", "value_models"] {
         m.entry(f).or_insert(json!([]));
     }
-    for f in ["sort_ascending", "average_line", "trend", "bullet", "drill_expand"] {
+    for f in ["sort_ascending", "order_descending", "average_line", "trend", "bullet", "drill_expand"] {
         m.entry(f).or_insert(json!(false));
     }
     m
@@ -49,6 +49,9 @@ pub static KIND: Kind = Kind {
         ("weight", "column or none", "The weight column of a weighted average."),
         ("agg", "\"Sum\", \"Count\", \"Average\", \"WeightedAvg\", \"Min\" or \"Max\"", "How the value is worked out for each group."),
         ("kind", "chart kind", "\"Bar\", \"Line\", \"Area\", \"Scatter\", \"Bubble\" and the others of the chart gallery."),
+        ("order", "sort order", "The order of the groups by name: Natural, Tenor, Calendar, Ranges or a sort list. Not used with by_value."),
+        ("order_descending", "true or false", "The order of the groups turned round: Z to A, or the end of the sort list first."),
+        ("by_value", "true or false", "The groups by their value, largest first (smallest first with sort_ascending)."),
         ("top_n", "whole number", "How many groups are drawn (0: all)."),
         ("title", "text", "The chart's title; empty: the automatic one."),
         ("style", "\"ExecutiveClean\", \"DenseAnalytical\", \"EditorialMinimal\" or none", "v6 Q3: the Style Preset; the Visuals page draws the chart as the prototype does. None: the chart studio's look."),
