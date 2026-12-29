@@ -15,6 +15,8 @@ The first public release of Pivotry: offline BI for people who outgrew Excel piv
 - **Sources and next month.** Give next month's files once: every table, pivot, chart and report is worked out again, and you see each table's rows and total before and now.
 - **More charts.** 11 new ones (Lollipop, Dot Plot, Spine, Bump, Surplus and Deficit, Fan Chart, Dot Strip, Beeswarm, Marimekko, Arc and Flow Map), with offline maps of the 64 districts of Bangladesh and the countries of the world.
 - **Filters on a chart.** Filter a chart by any column, also by the fields on its axes: tick values, or give a limit for numbers and dates.
+- **Room to work.** Pivot columns fit their contents, side panels can be dragged wider or narrower, and each editor can show only its text or move to a window of its own.
+- **Colour profiles.** Choose a ready-made one or make your own from five colours, for light and dark.
 - **Order.** Sort a chart or a pivot field by name, by value or by your own sort list, ascending or descending. Put a sort list in order by dragging.
 - **Design gallery.** 38 ready-made designs and 8 whole pages that fill themselves with your own columns. Open it from Visuals ▸ + New Visual ▸ More charts…, or Dashboard ▸ Templates.
 - **Chart recipes.** 16 ready-made ones (Sankey, violin, heatmap and more), or open your own Vega or Vega-Lite file, as in Deneb for Power BI. They are drawn offline and can't open files or use the internet.
@@ -24,7 +26,7 @@ The first public release of Pivotry: offline BI for people who outgrew Excel piv
 
 ## Saved files keep opening
 
-Every later Pivotry opens the projects and macros this version saves, with nothing lost, and keeps a copy of the old project the first time you save it. Projects saved by a test build before this release do not open.
+Projects are saved as `.pvbi` files. Every later Pivotry opens the projects and macros this version saves, with nothing lost, and keeps a copy of the old project the first time you save it. Projects saved by a test build before this release do not open.
 
 ## Known limits
 

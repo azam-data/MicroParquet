@@ -7,8 +7,20 @@ check: the real Windows app, real Microsoft Office, and your own eyes.
 Use `synthetic_2000_rows.csv`, one Excel file with two sheets, and one PDF table. Keep them off GitHub.
 Projects saved by build 51839135584 or earlier are refused with a plain message. Projects saved by the final build keep opening in every later version.
 
-## New since build 52341013885: only this
-Everything you already ticked stays ticked. Projects you saved in the final builds still open. Once you save one in this build, the older test builds can't open it.
+## New since build 52537278144: only this
+You finished the list on that build, and it stays finished. Do these in Pivotry, and the first and last ones in MicroParquet too.
+
+- [ ] **Project file.** New Project and Save project as give a `.pvbi` file (Pivotry) or `.mpbi` (MicroParquet). Save, close, open again: everything is there.
+- [ ] **Data page.** With nothing open it only says "No data yet" and points to Home. Open…, Stack files… and Batch… are gone from its ribbon. All ways to bring data in are on Home and work from there.
+- [ ] **Pivot columns.** A column is as wide as what is in it, and no number is cut. Drag one wider: it stays.
+- [ ] **Side panel** on Pivots and on Visuals: drag its left edge narrower and wider. Close the app and open it: the widths are kept. Double-click the edge: the normal width is back.
+- [ ] **Editors** (SQL, Python, Steps): they open with only the text. The buttons at the top right show and hide each panel, and what you leave open is remembered.
+- [ ] **Pop out** an editor: it moves to its own window, and the app stays usable. Run something, then Dock back: your text is still there.
+- [ ] **SQL Tidy:** `select sum(balance) from self` gets SUM in capitals. The column name stays as you typed it.
+- [ ] **Colour profile** (Settings ▸ House colours): choose Hot pink, look at a chart and a dashboard in light and dark. Then make one of your own from a copy, with a name and five colours.
+- [ ] Close the app and open it: the colours you chose are still there.
+
+## New since build 52341013885
 
 - [ ] Visuals: click the X field (its name). Choose your sort list, then Descending, then Name, then the value. The bars move each time; Ctrl+Z takes it back.
 - [ ] Pivots: click the field in Rows. Ascending and Descending are at the top. Try both with Name, with your sort list and with Balance. The totals stay the same.
@@ -109,7 +121,6 @@ Do them in Pivotry. Do the first one and the last two in MicroParquet too. Start
 - [ ] In a project, close the table of a chart: the chart says so. Reopen brings the table back.
 - [ ] Pop out: the chart opens in its own window. Drag it to a second screen. Close it: the chart comes back.
 - [ ] KPIs: + KPI from a column, and + New KPI card with your measure. The rate card ends in %.
-- [ ] On the laptop: drag the left edge of the side panel on Pivots and on Visuals, narrower and wider. Close the app and open it: the widths are kept. Double-click the edge: the normal width is back.
 
 ## 7. Dashboard and Report
 - [ ] Send the pivot, the chart and the cards to a dashboard. Drag, resize, then Present.
