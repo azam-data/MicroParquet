@@ -2,7 +2,7 @@
 
 ## 1. What it does
 
-A full-screen editor (Data ▸ View ▸ "SQL Editor") where you write a query on the table of the active tab. The table is called `self`. Inside a project, every table linked in the Model can be read by its tab name too, for example `FROM "Branch master"` (double quotes when the name has spaces); a table that is not linked is not offered, and a missing one is refused in plain words. While you type, a box suggests keywords, table names and columns. "Run Query" shows the first rows on the right; a good query becomes a step ("SQL Query Transform") of the tab, or opens its result in a new tab. 
+A full-screen editor (Data ▸ View ▸ "SQL Editor") where you write a query on the table of the active tab. The table is called `self`. Inside a project, every table linked in the Model can be read by its tab name too, for example `FROM "Branch master"` (double quotes when the name has spaces); a table that is not linked is not offered, and a missing one is refused in plain words. While you type, a box suggests keywords, table names and columns. "Run Query" shows the first rows on the right (the Result panel); a good query becomes a step ("SQL Query Transform") of the tab, or opens its result in a new tab. 
 
 ## 2. When to use it
 
@@ -30,6 +30,12 @@ A full-screen editor (Data ▸ View ▸ "SQL Editor") where you write a query on
 3. "▶ Run Query" (Ctrl+Enter) shows the result on the right, with the row count and the time.
 4. "Save as Step" adds it as the next step of this tab; "Open Result in New Tab" opens the result in a new tab.
 5. If the query is wrong, a red box on the right shows the message and no step is added.
+
+**Panels and a window of its own**
+
+- The buttons Saved code, ? Helper and Result at the top right show or hide each panel. The app remembers which ones you left open. Result opens by itself when you run the query.
+- "Pop out" moves the editor to its own window, so you can look at the table beside it. "Dock back" (or closing that window) brings it back with your text.
+- "Tidy / Format" puts each main part on its own line, with keywords and function names in capitals. Column names stay as typed.
 
 **Saved code and nicknames**
 

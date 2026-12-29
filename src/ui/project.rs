@@ -305,6 +305,9 @@ impl MicroParquetApp {
 
     /// Does `action`, after asking about unsaved changes when there are some.
     pub(crate) fn project_request(&mut self, action: AfterPrompt) {
+        if action != AfterPrompt::Quit && self.editor_holds_project() {
+            return;
+        }
         // code being typed is part of the work
         self.code_keep();
         self.slides_keep();
@@ -386,6 +389,7 @@ impl MicroParquetApp {
         self.shell6.undo_stack = Default::default();
         self.shell6.proposed.clear();
         self.project.step_log.clear();
+        self.editor_drop();
         self.project.saved_code.clear();
         self.shell6.code_last.clear();
         self.shell6.notebook = None;

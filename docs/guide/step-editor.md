@@ -13,7 +13,7 @@ Every step of a table, and every change you make on the Model, Measures, Pivots,
 ## 3. How to use it
 
 1. Data ▸ View ▸ "Advanced Step Editor" (or Ctrl+K "Advanced step editor").
-2. The Pages list on the left filters the log by page. The editor has line numbers and colours; a line starting with `//` is a note.
+2. The buttons Pages, ? Helper and Result at the top right show or hide each panel; the app remembers which ones you left open. "Pop out" moves the editor to its own window and "Dock back" returns it. The Pages list on the left filters the log by page. The editor has line numbers and colours; a line starting with `//` is a note.
 3. Start typing: a box under the word suggests commands, table names and column names (from two letters; Tab or Enter accepts, Esc closes).
 4. "Check" reads every line and says plainly which line is wrong and why; "Apply changes" replaces the steps; "Replay on another file…" runs the same steps on another file.
 5. "Export log" and "Import log" save and read the log as a file.
@@ -28,6 +28,7 @@ Every step of a table, and every change you make on the Model, Measures, Pivots,
 ## 5. What it refuses and why
 
 - An unknown command, a wrong argument or a column that is not in the table at that step: the line is named and nothing is applied.
+- Applying text written before the project was changed in the app window (while the editor is popped out): it would undo that change. "Load the project as it is now" starts again from the current steps.
 - A step after a Python step when Python cannot start: flagged, never skipped.
 
 ## 6. Python export

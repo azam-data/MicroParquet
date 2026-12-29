@@ -47,7 +47,7 @@ pub(super) fn helper(ui: &mut egui::Ui, pane: egui::Rect, ed: &StepEditor, table
     let g = galley(ui, w::HIDE, theme::XS_BTN_TEXT, theme::family_medium(), if hot { c.text } else { c.text2 }, None);
     ui.painter().galley(hide.center() - g.size() * 0.5, g, c.text);
     if ui.interact(hide, ui.scope_id().with("slog_hide"), egui::Sense::click()).clicked() {
-        acts.push(Act::Helper);
+        acts.push(Act::Panel(super::editor_window::Panel::Helper));
     }
     // E5: Snippets | Guide (the prototype has the snippets only)
     let mut x = hide.left() - t::SLOG_BTN_GAP;

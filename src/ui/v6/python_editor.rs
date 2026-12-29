@@ -156,6 +156,11 @@ impl MicroParquetApp {
             self.status_message = w::NO_TABLE.to_string();
             return;
         };
+        let id = tab.id;
+        if self.editor_stays(Kind::Python, Some(id), None) {
+            return;
+        }
+        let Some(tab) = self.tabs.iter().find(|t| t.id == id) else { return };
         let rows = format_with_commas(tab.cached_slice.height() as f64, 0);
         let ready = w::ready(&tab.title, &rows);
         let ed = StepEditor::new(Kind::Python, syntax::STARTER.to_string());
@@ -198,6 +203,9 @@ impl MicroParquetApp {
                 (id, String::new(), PyChart::New(id))
             }
         };
+        if self.editor_stays(Kind::Python, Some(table_id), Some(target)) {
+            return;
+        }
         let Some(tab) = self.tabs.iter().find(|t| t.id == table_id) else {
             self.status_message = w::CHART_NO_TABLE.to_string();
             return;
@@ -237,7 +245,6 @@ impl MicroParquetApp {
                     self.jobs.cancel(id);
                 }
             }
-            Act::PythonHelp => self.shell6.python_help = true,
             Act::ImportSql => self.python_import(),
             Act::ExportSql => self.python_export(text, false),
             Act::ExportJupyter => self.python_export(text, true),
@@ -258,7 +265,8 @@ impl MicroParquetApp {
     /// that calls `pivotry.show` (and every run of a Python chart) runs as a chart.
     pub(super) fn python_run(&mut self, text: &str, save: PySave) {
         let Some(tab) = self.python_table_tab().and_then(|id| self.tabs.iter().find(|t| t.id == id)) else {
-            return self.step_editor_say(false, w::NO_TABLE);
+            let why = self.editor_no_table(w::NO_TABLE);
+            return self.step_editor_say(false, why);
         };
         if self.shell6.step_editor.as_ref().is_some_and(|e| e.job.is_some()) {
             return;
@@ -330,6 +338,7 @@ impl MicroParquetApp {
                 if self.shell6.mode.is_read_only() {
                     return self.step_editor_say(false, crate::ui::v6::visuals::words::READ_ONLY);
                 }
+                let shown = script.clone();
                 let title = w::chart_title(self.chart_tabs.len() + 1);
                 let spec = micro_parquet::charts::spec::ChartSpec { python: Some(micro_parquet::charts::spec::PythonChart { script, tables, last }), ..Default::default() };
                 match self.visual_create(idx, title.clone(), spec) {
@@ -337,6 +346,7 @@ impl MicroParquetApp {
                         self.apply(crate::ui::change::Change::no_undo(micro_parquet::shell6::Panel6::Visuals, format!("New Python chart '{title}'")));
                         if let Some(e) = self.shell6.step_editor.as_mut().filter(|e| !e.notebook) {
                             e.py_chart = Some(PyChart::Visual(id));
+                            e.shown = shown;
                         }
                         self.status_message = w::chart_added(&title);
                         self.step_editor_say(true, w::chart_added(&title));
@@ -345,6 +355,10 @@ impl MicroParquetApp {
                 }
             }
             PySave::Chart(id) => {
+                if !self.chart_tabs.contains_key(&id) {
+                    return self.step_editor_say(false, w::NOT_A_PYTHON_CHART);
+                }
+                let shown = script.clone();
                 self.visual_edit(id, "Change the Python chart's script", |s| {
                     let Some(p) = s.python.as_mut() else { return Err(w::NOT_A_PYTHON_CHART.to_string()) };
                     let changed = p.script != script || p.tables != tables;
@@ -355,6 +369,9 @@ impl MicroParquetApp {
                     }
                     Ok(changed)
                 });
+                if let Some(e) = self.shell6.step_editor.as_mut() {
+                    e.shown = shown;
+                }
                 self.step_editor_say(true, w::CHART_SAVED);
             }
         }

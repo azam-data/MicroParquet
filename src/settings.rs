@@ -77,6 +77,32 @@ pub struct Settings {
     /// The local model was started and not stopped: it is started again when the panel opens (Phase 14).
     #[serde(default)]
     pub assistant_autostart: bool,
+    /// The panels left open in the SQL, Python and step editors, and where their own window was.
+    #[serde(default)]
+    pub editors: EditorSettings,
+}
+
+/// The panels round an editor's text. All are closed until the user opens them, so the text has the room.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(default)]
+pub struct EditorPanels {
+    /// The saved code, or the step editor's pages.
+    pub list: bool,
+    pub helper: bool,
+    pub result: bool,
+    /// Python help.
+    pub help: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct EditorSettings {
+    pub steps: EditorPanels,
+    pub sql: EditorPanels,
+    pub python: EditorPanels,
+    /// The editors' own window as [x, y, width, height] in points; none = never popped out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window: Option<[f32; 4]>,
 }
 
 pub fn settings_path(root: &Path) -> PathBuf {
