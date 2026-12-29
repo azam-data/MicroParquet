@@ -218,9 +218,13 @@ impl MicroParquetApp {
         let head_h = line_h(theme::VIS_TREE_HEAD) + 2.0 * theme::VIS_TREE_HEAD_PAD.y + 1.0;
         let head = egui::Rect::from_min_size(tree.min, egui::vec2(tree.width(), head_h));
         let t = caps(ui, words::TREE_HEAD, theme::VIS_TREE_HEAD, c.muted);
+        let title_w = t.size().x;
         ui.painter().galley(egui::pos2(head.left() + theme::VIS_TREE_HEAD_PAD.x, head.center().y - t.size().y * 0.5), t, c.muted);
         let h = caps(ui, words::TREE_HINT, theme::VIS_TREE_HEAD, c.muted);
-        ui.painter().galley(egui::pos2(head.right() - theme::VIS_TREE_HEAD_PAD.x - h.size().x, head.center().y - h.size().y * 0.5), h, c.muted);
+        // a panel dragged narrow has no room for both
+        if title_w + h.size().x + 3.0 * theme::VIS_TREE_HEAD_PAD.x <= head.width() {
+            ui.painter().galley(egui::pos2(head.right() - theme::VIS_TREE_HEAD_PAD.x - h.size().x, head.center().y - h.size().y * 0.5), h, c.muted);
+        }
         ui.painter().hline(head.x_range(), head.bottom() - 0.5, theme::line(c.border));
         ui.painter().hline(tree.x_range(), tree.bottom() - 0.5, theme::line(c.border));
         let search = egui::Rect::from_min_size(egui::pos2(tree.left(), head.bottom()), egui::vec2(tree.width(), field_list::search_h()));

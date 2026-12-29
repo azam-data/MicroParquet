@@ -8,6 +8,7 @@
 
 use super::model::{button, button_size, colours, galley, line_h, Look, Mc};
 use crate::ui::chart_render::ChartAction;
+use super::side_width::SidePage;
 use crate::ui::prelude::*;
 use micro_parquet::charts::spec::ChartSpec;
 use micro_parquet::charts::visual as vis;
@@ -223,10 +224,13 @@ impl MicroParquetApp {
             self.shell6.visuals_page.design = self.design_entries().first().map(|d| d.0.clone());
         }
         if self.design_shown().is_some() && !self.shell6.charts_abc.open {
-            let side_w = if read_only { 0.0 } else { theme::DG_SIDE_W.min(full.width() * 0.5) };
+            let side_w = if read_only { 0.0 } else { self.side_width(ui.ctx(), SidePage::Visuals, theme::DG_SIDE_W, full.width()) };
             let main = egui::Rect::from_min_max(egui::pos2(full.left(), bar.bottom()), egui::pos2(full.right() - side_w, full.bottom() - theme::PIV_TABS_H));
             let side = (side_w > 0.0).then(|| egui::Rect::from_min_max(egui::pos2(main.right(), main.top()), full.max));
             self.design_page(ui, bar, main, side, &m, &mut rects);
+            if let Some(side) = side {
+                self.side_edge(ui, SidePage::Visuals, side, full.width(), &m, &mut rects);
+            }
             let tabs_bar = egui::Rect::from_min_max(egui::pos2(main.left(), main.bottom()), egui::pos2(main.right(), full.bottom()));
             self.visual_tab_bar(ui, tabs_bar, &m, &entries, read_only, &mut acts, &mut rects);
             self.ws.hint_rects = rects;
@@ -239,7 +243,7 @@ impl MicroParquetApp {
 
         let body = egui::Rect::from_min_max(egui::pos2(full.left(), bar.bottom()), full.max);
         let show_inspector = !read_only && active.is_some();
-        let inspector_w = if show_inspector { theme::VIS_INSPECTOR_W.min(body.width() * 0.5) } else { 0.0 };
+        let inspector_w = if show_inspector { self.side_width(ui.ctx(), SidePage::Visuals, theme::VIS_INSPECTOR_W, body.width()) } else { 0.0 };
         let main = egui::Rect::from_min_max(body.min, egui::pos2(body.right() - inspector_w, body.bottom()));
         let tabs_bar = egui::Rect::from_min_max(egui::pos2(main.left(), main.bottom() - theme::PIV_TABS_H), main.max);
         let canvas = egui::Rect::from_min_max(main.min, egui::pos2(main.right(), tabs_bar.top()));
@@ -253,6 +257,7 @@ impl MicroParquetApp {
         if let (true, Some(e), Some(s)) = (show_inspector, active.as_ref(), spec.as_ref()) {
             let side = egui::Rect::from_min_max(egui::pos2(body.right() - inspector_w, body.top()), body.max);
             self.visual_inspector(ui, side, &m, e.id, s, &mut acts, &mut rects);
+            self.side_edge(ui, SidePage::Visuals, side, body.width(), &m, &mut rects);
             self.visual_filter_box(ui, side, &m, e.id, s, &mut rects);
         } else {
             self.shell6.visuals_page.filter = None;

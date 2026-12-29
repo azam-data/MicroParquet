@@ -104,6 +104,12 @@ fn a_design_goes_to_the_visuals_page_changes_and_comes_back_with_undo() {
     let made = r.app.design_shown().expect("the design is on show").clone();
     assert!(is_design(&made.kind) && made.title == named("wall"));
     assert!(!made.tab.is_empty(), "it keeps its table");
+    // its side panel has the width the Visuals panel was dragged to
+    r.app.settings.visuals_panel_width = Some(400.0);
+    r.draw(2);
+    assert!((r.ctx.content_rect().right() - page_rect(&r, "Panel edge").left() - 400.0).abs() <= 1.0);
+    r.app.settings.visuals_panel_width = None;
+    r.draw(2);
     page_rect(&r, view::CHANGE);
     page_rect(&r, "Design paper");
     // another design in its place, from "Change design"

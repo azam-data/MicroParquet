@@ -19,6 +19,11 @@ pub const ZOOM_MAX: f32 = 2.00;
 pub struct Settings {
     /// The width of the right panel in points; none = the panel's minimum width.
     pub right_panel_width: Option<f32>,
+    /// The widths the side panels of the Pivots and Visuals pages were dragged to, in points; none = the normal width.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pivots_panel_width: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visuals_panel_width: Option<f32>,
     /// The zoom the app starts at (1.0 = 100%); none = 105%.
     pub default_zoom: Option<f32>,
     /// The tabs of the side panel the owner switched off in View ▸ Side panel (their names: Steps, Column, SQL, Chart).
