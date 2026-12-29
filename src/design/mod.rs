@@ -6,6 +6,7 @@
 
 pub mod engine;
 pub mod pbi;
+pub mod profiles;
 pub mod templates;
 pub mod tokens;
 
