@@ -280,6 +280,8 @@ mod v6_ord_tests;
 #[cfg(test)]
 mod v6_vf_tests;
 #[cfg(test)]
+mod v6_sw_tests;
+#[cfg(test)]
 mod v6_u3_tests;
 #[cfg(test)]
 mod v6_q3_tests;

@@ -487,6 +487,8 @@ pub const RIGHT_PANEL_W: f32 = 316.0;
 /// within this many points (double-click there goes back to the minimum width).
 pub const RIGHT_PANEL_MAX_SHARE: f32 = 0.5;
 pub const RIGHT_PANEL_GRAB: f32 = 6.0;
+/// The narrowest the side panel of the Pivots and Visuals pages can be dragged to (not in the prototype, whose panels are fixed).
+pub const SIDE_MIN_W: f32 = 230.0;
 /// The line drawn on the panel's edge while it is pointed at or dragged.
 pub const LINE_THICK_W: f32 = 2.0;
 pub const HEADER_ROW_H: f32 = 38.0;

@@ -7,6 +7,7 @@
 use super::model::{button, button_size, colours, galley, Look, Mc};
 use super::top_bar::{seg, seg_height, seg_width};
 use crate::ui::tabs::TabPick;
+use super::side_width::SidePage;
 use crate::ui::prelude::*;
 use micro_parquet::commands::CommandId;
 use micro_parquet::models::PivotLayout;
@@ -153,7 +154,7 @@ impl MicroParquetApp {
         // body: the matrix column and the inspector
         let body = egui::Rect::from_min_max(egui::pos2(full.left(), bar.bottom()), full.max);
         let show_inspector = !read_only && active.is_some();
-        let inspector_w = if show_inspector { theme::PIV_INSPECTOR_W.min(body.width() * 0.5) } else { 0.0 };
+        let inspector_w = if show_inspector { self.side_width(ui.ctx(), SidePage::Pivots, theme::PIV_INSPECTOR_W, body.width()) } else { 0.0 };
         let main = egui::Rect::from_min_max(body.min, egui::pos2(body.right() - inspector_w, body.bottom()));
         let tabs_bar = egui::Rect::from_min_max(egui::pos2(main.left(), main.bottom() - theme::PIV_TABS_H), main.max);
         let canvas = egui::Rect::from_min_max(main.min, egui::pos2(main.right(), tabs_bar.top()));
@@ -163,6 +164,9 @@ impl MicroParquetApp {
         if show_inspector {
             let side = egui::Rect::from_min_max(egui::pos2(body.right() - inspector_w, body.top()), body.max);
             self.pivot_inspector(ui, side, &m, spec.as_ref(), &mut acts);
+            let mut edge = Vec::new();
+            self.side_edge(ui, SidePage::Pivots, side, body.width(), &m, &mut edge);
+            self.ws.hint_rects.extend(edge);
             self.render_pivot_popover(ui.ctx(), &m);
         } else {
             self.close_pivot_popover();
