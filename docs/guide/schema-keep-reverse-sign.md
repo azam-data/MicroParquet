@@ -12,7 +12,7 @@ Two extra choices in the schema dialog that opens with a file (Columns and types
 
 ## 3. How to use it
 
-1. Open the file (Data ▸ Home ▸ Open…). The Columns and types window shows one row per column.
+1. Open the file (Home page ▸ "CSV / Parquet"). The Columns and types window shows one row per column.
 2. Clear **Keep** on each column you do not want. The column's other choices become inactive.
 3. Tick **Reverse sign** on a number column to flip it. The box is only available when the type is Float64 or Int64: set the type first (hover text says so).
 4. Confirm the dialog as usual. The table opens with the kept columns only, signs already reversed.

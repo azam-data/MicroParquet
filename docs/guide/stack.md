@@ -24,7 +24,7 @@ Joins several files of the same layout one under the other (for example twelve m
 
 ## 5. Step by step
 
-1. Choose Data ▸ Home ▸ "Stack files…", or Home ▸ "Stack / merge files" (Ctrl+K: "stack").
+1. On the Home page, choose "Stack / merge files" (Ctrl+K: "stack").
 2. In the window "Stack / merge several files" click "Add files…" and pick the files; "Clear list" empties the list.
 3. Tick "Add a column Source_File that says where each row came from" if you want it.
 4. Choose "Column types": each file's own detected types (they must agree), the first file's schema for every file, or a saved .schema.json (then "Pick…").

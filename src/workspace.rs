@@ -64,11 +64,7 @@ pub fn home_view(id: CommandId) -> Option<View> {
         I::Dashboard => Some(View::Dashboard),
         I::ModelSetup | I::ModelLinks | I::ModelKeyCheck | I::ModelCalendar | I::ModelAsOf | I::ModelMeasures => Some(View::Model),
         _ if cmds::adds_step_to_active_tab(id) && id != I::Pivot => Some(View::Data),
-        I::OpenFile
-        | I::DirectConvert
-        | I::Batch
-        | I::Stack
-        | I::SplitTables
+        I::SplitTables
         | I::SaveMacro
         | I::LoadMacro
         | I::LoadMacroNewTab
@@ -108,7 +104,8 @@ pub fn workflow_of(id: CommandId) -> &'static str {
     use CommandId as I;
     let Some(c) = cmds::command(id) else { return "" };
     match id {
-        I::OpenFile | I::DirectConvert | I::Batch | I::Stack | I::SaveMacro | I::LoadMacro | I::LoadMacroNewTab | I::StepEditor | I::Undo | I::Redo | I::SqlEditor | I::PythonEditor => "Data",
+        I::OpenFile | I::DirectConvert | I::Batch | I::Stack => "Home",
+        I::SaveMacro | I::LoadMacro | I::LoadMacroNewTab | I::StepEditor | I::Undo | I::Redo | I::SqlEditor | I::PythonEditor => "Data",
         I::PythonExport => "Share",
         I::SavedRuns | I::Pivot | I::DqScorecard => "Analyse",
         #[cfg(feature = "banking")]
@@ -168,14 +165,17 @@ pub const GO_COMMANDS: [CommandId; 10] = [
     CommandId::GoSlides,
 ];
 
+/// The buttons of the Home page, the only page that brings data in.
+const HOME_PAGE_COMMANDS: [CommandId; 7] = [CommandId::OpenFile, CommandId::Stack, CommandId::Batch, CommandId::DirectConvert, CommandId::ImportPdf, CommandId::AutoExplore, CommandId::WhatsNew];
+
 /// R7: every command a person reaches in the new shell without Ctrl+K: the page toolbars and their menus, the top bar,
-/// the rail, and the Settings dialog (the units, zoom and display commands that never had a button).
+/// the rail, the Home page, and the Settings dialog (the units, zoom and display commands that never had a button).
 pub fn shell_reachable_commands() -> Vec<CommandId> {
     let mut v: Vec<CommandId> = shell_top_bar_commands();
     v.extend(GO_COMMANDS);
     // "Dashboard…" opens the Dashboard page, as the rail's Dashboard does (v6 V1: it was in the old Visuals Share menu)
     v.push(CommandId::Dashboard);
-    v.extend([CommandId::ImportPdf, CommandId::AutoExplore, CommandId::WhatsNew]);
+    v.extend(HOME_PAGE_COMMANDS);
     v.extend_from_slice(SETTINGS_ONLY);
     v.extend(crate::ribbon::reachable_commands());
     v.extend(MODEL_PAGE_COMMANDS);
@@ -412,7 +412,7 @@ pub struct HintCard {
     pub action: HintAction,
 }
 
-/// An empty screen: what is missing and the likely next steps.
+/// An empty screen: what is missing and the likely next steps (none on the Data page: data comes in through Home only).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hint {
     pub title: &'static str,
@@ -436,21 +436,8 @@ pub fn empty_hint(view: View, s: HintState) -> Option<Hint> {
     match view {
         View::Data if s.data_tabs == 0 => Some(Hint {
             title: "No data yet",
-            line: "Open a CSV or Parquet file to start. Everything you open here can feed pivots, charts and dashboards.",
-            cards: vec![
-                card(
-                    "Open a file",
-                    if crate::edition::HAS_BANKING {
-                        "A CSV or Parquet file from the core banking system"
-                    } else {
-                        "A CSV, Excel, Parquet, or JSON file"
-                    },
-                    "Open file\u{2026}",
-                    HintAction::Run(CommandId::OpenFile),
-                ),
-                card("Stack several files", "Months or branches in separate files, joined into one table", "Stack files\u{2026}", HintAction::Run(CommandId::Stack)),
-                card("Convert a folder", "Many CSV files to Parquet in one go", "Batch convert\u{2026}", HintAction::Run(CommandId::Batch)),
-            ],
+            line: "Bring your data in from the Home page. It shows here once it is open.",
+            cards: Vec::new(),
         }),
         _ => None,
     }
@@ -524,6 +511,7 @@ mod tests {
         assert_eq!(home_view(CommandId::Dashboard), Some(View::Dashboard));
         assert_eq!(home_view(CommandId::ModelKeyCheck), Some(View::Model));
         assert_eq!(home_view(CommandId::Quit), None);
+        assert_eq!(home_view(CommandId::OpenFile), None, "data comes in through Home, not the Data page");
         assert_eq!(home_view(CommandId::Pivot), None, "a pivot is made from wherever you are");
         assert_eq!(home_view(CommandId::ChartNew), None, "a chart is made from the table you are on; the view follows the new chart tab");
     }
@@ -531,7 +519,7 @@ mod tests {
     #[test]
     fn every_command_has_a_workflow_and_the_new_names_are_the_five() {
         let names: HashSet<&str> = cmds::COMMANDS.iter().map(|c| workflow_of(c.id)).collect();
-        for n in ["File", "Data", "Analyse", "Visualise", "Share", "Settings", "Help", "Model", "Workspace"] {
+        for n in ["File", "Home", "Data", "Analyse", "Visualise", "Share", "Settings", "Help", "Model", "Workspace"] {
             assert!(names.contains(n), "no command under {n}");
         }
         assert!(!names.contains(""), "a command without a workflow");
@@ -579,7 +567,8 @@ mod tests {
     fn each_empty_view_says_what_to_do_next_and_the_buttons_do_something() {
         let none = HintState::default();
         let data = empty_hint(View::Data, none).expect("an empty Data view has a hint");
-        assert_eq!(data.cards.iter().map(|c| c.action).collect::<Vec<_>>(), vec![HintAction::Run(CommandId::OpenFile), HintAction::Run(CommandId::Stack), HintAction::Run(CommandId::Batch)]);
+        assert_eq!(data.title, "No data yet");
+        assert!(data.cards.is_empty() && data.line.contains("Home"), "data comes in through Home only");
         assert!(empty_hint(View::Data, HintState { data_tabs: 1 }).is_none(), "a Data view with a table has no hint");
         assert!(empty_hint(View::Report, none).is_none(), "the Visuals and Report pages say it themselves");
         assert!(empty_hint(View::Dashboard, none).is_none(), "the Dashboard view has its own empty-page cards");

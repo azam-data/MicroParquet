@@ -25,7 +25,7 @@ Converts every CSV in a folder tree to Parquet (or every Parquet to CSV) and wri
 
 ## 5. Step by step
 
-1. Choose Data ▸ Home ▸ "Batch…", or Home ▸ "Batch folder converter" (Ctrl+K: "batch").
+1. On the Home page, choose "Batch folder converter" (Ctrl+K: "batch").
 2. In the window "Batch folder converter" choose the "Source folder" and the "Target folder (mirrors sub-folders)".
 3. Under "Files to convert" choose "CSV → Parquet" or "Parquet → CSV".
 4. Under "Column types" choose "Detect the types (codes with leading zeros stay text)" or "Use a saved column set-up (.schema.json)" and pick the file.

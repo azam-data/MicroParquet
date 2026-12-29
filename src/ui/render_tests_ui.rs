@@ -99,29 +99,27 @@ fn ui2_a_banking_command_takes_the_window_to_the_data_view_and_a_command_that_ca
 // ------------------------------------------------------------------------------------------------ empty screens
 
 #[test]
-fn ui5_the_empty_data_page_says_what_to_do_and_its_buttons_work() {
+fn ui5_the_empty_data_page_only_says_there_is_no_data_yet() {
     for (ppp, w, h) in SIZES3 {
-        let mut app = test_app("ui5_hints");
         let (ctx, input) = screen(ppp, w, h);
-        let mut rig = Rig { app: std::mem::replace(&mut app, test_app("ui5_spare")), ctx, input, what: format!("ppp {ppp} {w}x{h}") };
+        let mut rig = Rig { app: test_app("ui5_hints"), ctx, input, what: format!("ppp {ppp} {w}x{h}") };
         let what = rig.what.clone();
-        // Data: three cards with the buttons the first screen always had
         let p = rig.draw(4);
-        let texts: Vec<String> = p.boxes.iter().map(|(t, _)| t.clone()).collect();
-        assert!(texts.iter().any(|t| t == "No data yet"), "{what}: {texts:?}");
-        let names: Vec<String> = rig.app.ws.hint_rects.iter().map(|(n, _)| n.clone()).collect();
-        assert_eq!(names, vec!["Open file\u{2026}", "Stack files\u{2026}", "Batch convert\u{2026}"], "{what}");
-        let old: Vec<(String, egui::Rect)> = rig.ctx.data(|d| d.get_temp(egui::Id::unique("empty_state_rects"))).unwrap_or_default();
-        assert_eq!(old.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), vec!["open", "stack", "batch"], "{what}");
-        let rail = rail_rect(&rig, View::Data).right() - 0.5;
-        for (_, r) in &rig.app.ws.hint_rects {
-            assert!(r.left() >= rail && r.right() <= rig.ctx.content_rect().right() && r.bottom() <= rig.ctx.content_rect().bottom(), "{what}: a card button {r:?} is inside the window");
+        let hint = rig.app.current_hint().expect("an empty Data page has a message");
+        for said in [hint.title, hint.line] {
+            let (_, r) = p.boxes.iter().find(|(t, _)| t == said).unwrap_or_else(|| panic!("{what}: '{said}' is drawn"));
+            assert!(rig.ctx.content_rect().contains_rect(*r), "{what}: '{said}' {r:?} is inside the window");
         }
-        // Stack opens the stack dialog
-        let list = rig.app.ws.hint_rects.clone();
-        click_name(&mut rig, &list, "Stack files\u{2026}");
+        // the owner's rule (29 Dec 2026): data comes in through Home only
+        assert!(rig.app.ws.hint_rects.is_empty(), "{what}: no cards or buttons: {:?}", rig.app.ws.hint_rects);
+        for gone in ["Open file\u{2026}", "Open\u{2026}", "Stack files\u{2026}", "Batch convert\u{2026}", "Batch\u{2026}"] {
+            assert!(!p.boxes.iter().any(|(t, _)| t == gone), "{what}: '{gone}' is gone from the Data page");
+        }
+        // Ctrl+K still opens the stacker, from Home and without going to the Data page
+        rig.app.activate_panel6(micro_parquet::shell6::Panel6::Home);
+        rig.app.run_command(&rig.ctx.clone(), CommandId::Stack);
         assert_eq!(rig.app.active_tool, ActiveToolModal::StackFiles, "{what}");
-        rig.app.active_tool = ActiveToolModal::None;
+        assert_eq!(rig.app.shell6.active_panel, micro_parquet::shell6::Panel6::Home, "{what}");
         // v6 M1: the Model page has no empty screen: it draws the open tables and its set-up (src/ui/v6_m1_tests.rs)
     }
 }

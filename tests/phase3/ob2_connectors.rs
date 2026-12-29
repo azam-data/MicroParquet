@@ -184,9 +184,7 @@ fn ob2_pivotry_has_no_banking_wording_in_hints_or_palette() {
         }
     }
     let hint = empty_hint(View::Data, HintState { data_tabs: 0 }).unwrap();
-    for c in &hint.cards {
-        assert!(!c.body.to_ascii_lowercase().contains("core banking"), "Pivotry start card leaked core banking");
-    }
+    assert!(!hint.line.to_ascii_lowercase().contains("core banking"), "Pivotry's empty Data page leaked core banking");
 }
 
 #[test]

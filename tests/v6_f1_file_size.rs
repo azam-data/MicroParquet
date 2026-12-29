@@ -20,7 +20,6 @@ const GRANDFATHERED: &[(&str, usize)] = &[
     ("src/engine.rs", 4373),
     ("src/models.rs", 3303),
     ("src/pdf_publications.rs", 3071),
-    ("src/ui/render_tests_p6.rs", 2824),
     ("src/ui/render_tests_p8.rs", 3579),
     ("src/ui/render_tests_p9.rs", 4176),
     ("tests/review.rs", 2807),

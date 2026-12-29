@@ -608,7 +608,7 @@ impl MicroParquetApp {
             file_dialog_requests: 0,
             batch_modal: BatchModalState::default(),
             active_tool: ActiveToolModal::None,
-            status_message: format!("Ready. Open a CSV/Parquet file, load a .{} recipe, or run a Batch conversion.", micro_parquet::edition::LOG_EXT),
+            status_message: format!("Ready. Bring data in from the Home page, or load a .{} recipe.", micro_parquet::edition::LOG_EXT),
 
             filter: FilterState::default(),
             sort: SortState::default(),
