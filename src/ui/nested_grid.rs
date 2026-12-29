@@ -79,6 +79,90 @@ fn value_head(text: &str, tk: &theme::Tokens) -> egui::text::LayoutJob {
     job
 }
 
+/// The width of `text` as the matrix draws it.
+fn text_width(ctx: &egui::Context, text: &str, size: f32, family: egui::FontFamily) -> f32 {
+    ctx.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), egui::FontId::new(size, family), egui::Color32::WHITE).size().x)
+}
+
+/// A cell around contents this wide: the prototype's padding on both sides, nothing more.
+fn fitted(contents: f32) -> f32 {
+    use micro_parquet::table_layout::{MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH};
+    (contents + 2.0 * theme::PIV_CELL_PAD + theme::PIV_HEAD_SPARE).ceil().clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH)
+}
+
+/// How many of the longest labels under the first lines are measured too.
+const LONGEST: usize = 5;
+
+/// The label columns' widths: the heading and the labels, each with its own indent and its \u{25be}.
+fn label_widths(ctx: &egui::Context, view: &NestedView, names: &[String], compact: bool, groups: bool) -> Vec<f32> {
+    use micro_parquet::table_layout::SAMPLE_ROWS;
+    let bold = |t: &str| text_width(ctx, t, theme::PIV_TEXT, theme::family_bold());
+    names
+        .iter()
+        .enumerate()
+        .map(|(c, head)| {
+            let label = |r: &micro_parquet::pivot_view::NestedRow| -> f32 {
+                let Some(text) = r.labels.get(c).filter(|t| !t.is_empty()) else { return 0.0 };
+                let own = if compact { 0 } else { r.level };
+                let button = if groups && c == own { theme::PIV_FOLD_W } else { 0.0 };
+                let indent = if compact { r.level as f32 * theme::NESTED_INDENT_PX } else { 0.0 };
+                bold(text) + button + indent
+            };
+            let mut rest: Vec<&micro_parquet::pivot_view::NestedRow> = view.rows.iter().skip(SAMPLE_ROWS).collect();
+            rest.sort_by_key(|r| std::cmp::Reverse(r.labels.get(c).map_or(0, String::len)));
+            let widest = view.rows.iter().take(SAMPLE_ROWS).chain(rest.into_iter().take(LONGEST)).map(label).fold(0.0, f32::max);
+            fitted(widest.max(bold(head)))
+        })
+        .collect()
+}
+
+/// The value columns' widths: the value's name, its numbers, and its share of the Columns value written across it.
+fn value_widths(ctx: &egui::Context, view: &NestedView, tk: &theme::Tokens, text: &dyn Fn(&polars::prelude::Series, usize) -> String) -> Vec<f32> {
+    use micro_parquet::table_layout::SAMPLE_ROWS;
+    let cols = view.values.get_columns();
+    let head = |k: usize| view.heads.get(k).cloned().unwrap_or_default();
+    let mut out: Vec<f32> = cols
+        .iter()
+        .enumerate()
+        .map(|(k, c)| {
+            let chip = head(k).1;
+            let name = if chip.is_empty() { c.name().to_string() } else { chip };
+            let name_w = ctx.fonts_mut(|f| f.layout_job(value_head(&name, tk)).size().x);
+            // the first lines, and the largest and smallest number of the whole column: the total may be far down
+            let (mut low, mut high): (Option<(usize, f64)>, Option<(usize, f64)>) = (None, None);
+            for (r, v) in (0..view.rows.len()).filter_map(|r| number_at(c, r).map(|v| (r, v))) {
+                if low.is_none_or(|x| v < x.1) {
+                    low = Some((r, v));
+                }
+                if high.is_none_or(|x| v > x.1) {
+                    high = Some((r, v));
+                }
+            }
+            let widest = (0..view.rows.len())
+                .take(SAMPLE_ROWS)
+                .chain(low.map(|x| x.0))
+                .chain(high.map(|x| x.0))
+                .filter(|r| !view.rows[*r].is_blank())
+                .map(|r| text_width(ctx, &text(c, r), theme::PIV_TEXT, theme::family_mono_semibold()))
+                .fold(0.0, f32::max);
+            fitted(name_w.max(widest))
+        })
+        .collect();
+    // a Columns value needs room across all its columns together
+    let mut at = 0;
+    while at < out.len() {
+        let over = head(at).0;
+        let next = (at + 1..out.len()).find(|k| head(*k).0 != over).unwrap_or(out.len());
+        let missing = fitted(text_width(ctx, &over, theme::PIV_TEXT, theme::family_semibold())) - out[at..next].iter().sum::<f32>();
+        if !over.is_empty() && missing > 0.0 {
+            let share = missing / (next - at) as f32;
+            out[at..next].iter_mut().for_each(|w| *w += share);
+        }
+        at = next;
+    }
+    out
+}
+
 /// Draws the Nested view. A double-click on a value cell (or "Show rows" in its menu) asks for the rows of that line and column; for the
 /// Grand total and parent lines too.
 #[allow(clippy::too_many_arguments)]
@@ -93,7 +177,6 @@ pub(crate) fn render_nested_grid(
     bars: bool,
     heat: bool,
 ) -> Option<GridAction> {
-    use micro_parquet::table_layout::{column_min_width, MAX_COLUMN_WIDTH, SAMPLE_ROWS};
     let tk = *theme::tokens(ui.visuals().dark_mode);
     let ctx = ui.ctx().clone();
     let cols = view.values.get_columns();
@@ -102,34 +185,20 @@ pub(crate) fn render_nested_grid(
     let mut report = NestedGridReport::default();
     let want_y = ui.ctx().data_mut(|d| d.remove_temp::<f32>(egui::Id::unique(("grid_scroll_y", tab_id))));
 
-    // widths: the heading, the first lines' texts, and for a Compact label column the deepest indent
-    let text_m = EguiMetrics { ctx: &ctx, mono_cells: false };
-    let num_m = EguiMetrics { ctx: &ctx, mono_cells: true };
     let compact = view.layout.is_nested();
     let groups = view.rows.iter().any(|r| r.folded.is_some());
-    let deepest = if compact { view.rows.iter().map(|r| r.level).max().unwrap_or(0) } else { 0 };
     let label_names: Vec<String> = if compact { vec![view.fields.join(" / ")] } else { view.label_headers.clone() };
-    let label_w: Vec<f32> = label_names
-        .iter()
-        .enumerate()
-        .map(|(c, head)| {
-            let texts: Vec<String> = view.rows.iter().take(SAMPLE_ROWS).filter_map(|r| r.labels.get(c).cloned()).collect();
-            let button = if groups { theme::PIV_FOLD_W } else { 0.0 };
-            column_min_width(head, "", "", &texts, &text_m).max(column_min_width(head, "", "", &[], &text_m) + theme::PIV_HEAD_SPARE) + 2.0 * theme::PIV_CELL_PAD + button + deepest as f32 * theme::NESTED_INDENT_PX
-        })
-        .collect();
-    let value_w: Vec<f32> = cols
-        .iter()
-        .enumerate()
-        .map(|(k, c)| {
-            let samples: Vec<String> = (0..n.min(SAMPLE_ROWS)).filter(|r| !view.rows[*r].is_blank()).map(|r| cell_text(c, r, col_formats, num_format, global_decimals)).collect();
-            let (over, chip) = view.heads.get(k).map(|h| (h.0.as_str(), h.1.as_str())).unwrap_or_default();
-            column_min_width(chip, "", "", &samples, &num_m).max(column_min_width(chip, "", "", &[], &text_m) + theme::PIV_HEAD_SPARE).max(column_min_width(over, "", "", &[], &text_m)) + 2.0 * theme::PIV_CELL_PAD
-        })
-        .collect();
+    let label_w = label_widths(&ctx, view, &label_names, compact, groups);
+    let value_w = value_widths(&ctx, view, &tk, &|c, r| cell_text(c, r, col_formats, num_format, global_decimals));
+    // egui keeps a table's widths: a pivot with other headings or another number format is measured again (folding a group is not,
+    // so a width set by hand and the scroll position stay)
+    let widths_key = {
+        let formats: Vec<Option<&ColumnFormatSpec>> = cols.iter().map(|c| col_formats.get(c.name().as_str())).collect();
+        egui::Id::unique((&label_names, &view.heads, format!("{formats:?} {num_format:?} {global_decimals}")))
+    };
     let two_rows = view.heads.iter().any(|h| !h.0.is_empty());
     let header_h = if two_rows { theme::PIV_HEAD_TWO_H } else { theme::HEADER_ROW_H };
-    let spark_w = if view.spark_field.is_empty() { 0.0 } else { theme::PIV_SPARK.x + 2.0 * theme::PIV_SPARK_PAD };
+    let spark_w = if view.spark_field.is_empty() { 0.0 } else { (theme::PIV_SPARK.x + 2.0 * theme::PIV_SPARK_PAD).max(fitted(text_width(&ctx, &view.spark_field, theme::PIV_TEXT, theme::family_bold()))) };
     let accent = tk.accent;
     let tint = |alpha: f32| theme::piv_tint(accent, alpha);
     // the Columns values are written once across their columns, after the table is drawn
@@ -138,31 +207,35 @@ pub(crate) fn render_nested_grid(
 
     let framed = egui::Frame::NONE.fill(tk.surface).stroke(theme::line(tk.border)).corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL)).show(ui, |ui| {
         let frame_inner = ui.max_rect();
-        egui::ScrollArea::horizontal().id_salt(("nested_x", tab_id)).auto_shrink([false, true]).show(ui, |ui| {
+        egui::ScrollArea::horizontal().id_salt(("nested_x", tab_id)).auto_shrink([true, true]).show(ui, |ui| {
             let limit = ui.clip_rect().intersect(frame_inner);
             over_clip = limit;
             let mut builder = TableBuilder::new(ui)
-                .id_salt(("nested_grid", tab_id, label_w.len()))
+                .id_salt(("nested_grid", tab_id, widths_key))
                 .striped(false)
                 .resizable(true)
                 .cell_layout(egui::Layout::left_to_right(egui::Align::Center));
             for w in &label_w {
-                builder = builder.column(Column::initial(w.max(theme::COLUMN_INITIAL_MIN_W).min(MAX_COLUMN_WIDTH + deepest as f32 * theme::NESTED_INDENT_PX)).at_least(*w).clip(true).resizable(true));
+                builder = builder.column(Column::initial(*w).at_least(*w).clip(true).resizable(true));
             }
             if let Some(y) = want_y {
                 builder = builder.vertical_scroll_offset(y);
             }
             for w in &value_w {
-                builder = builder.column(Column::initial((*w).max(theme::COLUMN_INITIAL_MIN_W).min(MAX_COLUMN_WIDTH)).at_least(*w).clip(true).resizable(true));
+                builder = builder.column(Column::initial(*w).at_least(*w).clip(true).resizable(true));
             }
             if spark_w > 0.0 {
-                builder = builder.column(Column::initial(spark_w.max(column_min_width(&view.spark_field, "", "", &[], &text_m))).clip(true));
+                builder = builder.column(Column::initial(spark_w).clip(true));
             }
             builder
                 .header(header_h, |mut header| {
+                    // the last heading's ground ends with its column, not in the gap after it
+                    let last = label_names.len() + cols.len() + usize::from(spark_w > 0.0) - 1;
+                    let limit_of = |at: usize, rect: egui::Rect| if at == last { limit.with_max_x(limit.right().min(rect.right())) } else { limit };
                     for (c, name) in label_names.iter().enumerate() {
                         header.col(|ui| {
                             let rect = ui.max_rect();
+                            let limit = limit_of(c, rect);
                             theme::paint_header_bg(ui, rect, tk.header_bg, limit);
                             let reported = if compact { view.label_header.clone() } else { view.label_headers.get(c).cloned().unwrap_or_default() };
                             report.header.push((reported, rect));
@@ -182,6 +255,7 @@ pub(crate) fn render_nested_grid(
                     for (k, c) in cols.iter().enumerate() {
                         header.col(|ui| {
                             let rect = ui.max_rect();
+                            let limit = limit_of(label_names.len() + k, rect);
                             theme::paint_header_bg(ui, rect, tk.header_bg, limit);
                             report.header.push((c.name().to_string(), rect));
                             let (over, chip) = view.heads.get(k).cloned().unwrap_or_default();
@@ -196,6 +270,7 @@ pub(crate) fn render_nested_grid(
                     if spark_w > 0.0 {
                         header.col(|ui| {
                             let rect = ui.max_rect();
+                            let limit = limit_of(last, rect);
                             theme::paint_header_bg(ui, rect, tk.header_bg, limit);
                             report.header.push((view.spark_field.clone(), rect));
                             head_lines(ui, rect, false, &tk, limit);

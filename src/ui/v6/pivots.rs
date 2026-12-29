@@ -16,6 +16,8 @@ pub mod words {
     pub const COMPACT: &str = "Compact (Nested)";
     pub const TABULAR: &str = "Tabular (Side by side)";
     pub const OUTLINE: &str = "Outline";
+    pub const LAYOUT_TIP: &str = "How the pivot's rows are shown";
+    pub const LAYOUT_TIP_ONE: &str = "How the pivot's rows are shown. With one field in Rows all three look the same: add a second one to see the difference.";
     pub const TOTALS_TOP: &str = "Totals: Top";
     pub const TOTALS_BOTTOM: &str = "Totals: Bottom";
     pub const TOTALS_TIP: &str = "Put the Grand total at the top or the bottom (Row totals and Column totals are under Options)";
@@ -214,7 +216,7 @@ impl MicroParquetApp {
         let compact = layout.is_some_and(|l| l.is_nested());
         let on = [compact, layout == Some(PivotLayout::Outline), layout == Some(PivotLayout::SideBySide)];
         rects.push(("Compact".to_string(), seg_rect));
-        if let Some(i) = seg(ui, "piv_layout", seg_rect, &[(labels[0], on[0]), (labels[1], on[1]), (labels[2], has_spec && on[2])], "How the pivot's rows are shown", c) {
+        if let Some(i) = seg(ui, "piv_layout", seg_rect, &[(labels[0], on[0]), (labels[1], on[1]), (labels[2], has_spec && on[2])], if spec.is_some_and(|s| s.rows.len() == 1) { words::LAYOUT_TIP_ONE } else { words::LAYOUT_TIP }, c) {
             if off.is_none() {
                 acts.push(PivotAct::Layout(match i {
                     0 => PivotLayout::Nested { blank_line_after_group: false },

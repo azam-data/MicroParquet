@@ -133,6 +133,6 @@ pub fn piv_tint(accent: egui::Color32, alpha: f32) -> egui::Color32 {
 }
 /// The most values a field may have to be chosen for a sparkline on its own.
 pub const PIV_SPARK_MAX_POINTS: usize = 24;
-/// The matrix's cell padding (`px-3`), and what a heading needs beyond its text so it is never cut.
+/// The matrix's cell padding (`px-3`), and the rounding room beyond the text so it is never cut.
 pub const PIV_CELL_PAD: f32 = 9.375;
-pub const PIV_HEAD_SPARE: f32 = 12.0;
+pub const PIV_HEAD_SPARE: f32 = 2.0;
