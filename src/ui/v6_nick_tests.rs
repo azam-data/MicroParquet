@@ -89,6 +89,10 @@ fn nick_is_given_changed_and_taken_away_from_the_tables_menu() {
     k.r.app.active_tab = 0;
     k.r.app.run_command(&k.r.ctx, CommandId::SqlEditor);
     k.r.draw(4);
+    // the list is in the Helper, which starts closed
+    let helper = rect_of(&k.r, "? Helper").center();
+    k.r.click(helper);
+    k.r.draw(4);
     let at = rect_of(&k.r, &format!("nickname:{title}")).center();
     k.r.click(at);
     k.r.draw(3);
