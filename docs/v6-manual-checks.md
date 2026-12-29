@@ -17,7 +17,7 @@ You finished the list on that build, and it stays finished. Do these in Pivotry,
 - [ ] **Editors** (SQL, Python, Steps): they open with only the text. The buttons at the top right show and hide each panel, and what you leave open is remembered.
 - [ ] **Pop out** an editor: it moves to its own window, and the app stays usable. Run something, then Dock back: your text is still there.
 - [ ] **SQL Tidy:** `select sum(balance) from self` gets SUM in capitals. The column name stays as you typed it.
-- [ ] **Colour profile** (Settings ▸ House colours): choose Hot pink, look at a chart and a dashboard in light and dark. Then make one of your own from a copy, with a name and five colours.
+- [ ] **Colour profile** (Settings ▸ House colours): choose Hot pink, look at a chart and a dashboard in light and dark. Then + New profile…: change the five colours (click a square, or type a code), give it a name, Save and use. Change… and Delete work on it.
 - [ ] Close the app and open it: the colours you chose are still there.
 
 ## New since build 52341013885
@@ -182,9 +182,5 @@ Do them in Pivotry. Do the first one and the last two in MicroParquet too. Start
 
 ## 11. A glance in the dark theme
 - [ ] Press the sun at the top right (it turns into a moon) and click through the nine pages: nothing is unreadable.
-
-## Colour profiles
-- [ ] Settings ▸ House colours ▸ Hot pink. Buttons and charts are pink, in light and dark. Close the app and open it: still pink.
-- [ ] + New profile…: change all five colours (click a square, or type a code), give it a name, Save and use. Change… and Delete work on it.
 
 Note anything odd with a full-screen picture (PrtScn) and the page's name.
