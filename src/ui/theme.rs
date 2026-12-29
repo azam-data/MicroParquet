@@ -1681,6 +1681,15 @@ pub const SET_CURRENCY_W: f32 = 180.0;
 pub const SET_SWATCH: f32 = 25.0;
 pub const SET_SWATCH_RADIUS: f32 = 6.25;
 pub const SET_SWATCHES: usize = 6;
+/// The sample of a colour profile, light and dark side by side (not in the prototype): its height, padding, bars and button.
+pub const SET_SAMPLE_H: f32 = 96.0;
+pub const SET_SAMPLE_PAD: f32 = 9.375;
+pub const SET_SAMPLE_BAR_H: f32 = 34.0;
+pub const SET_SAMPLE_BAR_GAP: f32 = 4.0;
+pub const SET_SAMPLE_BUTTON: egui::Vec2 = egui::vec2(54.0, 21.0);
+/// The five colours of a profile: the square to click, the box for its code and the box for its name.
+pub const SET_PROFILE_SWATCH: egui::Vec2 = egui::vec2(32.0, 21.0);
+pub const SET_PROFILE_CODE_W: f32 = 80.0;
 /// Sort list cards: `p-2 rounded-lg pv-elevated border`.
 pub const SET_CARD_PAD: f32 = 6.25;
 pub const SET_CARD_RADIUS: f32 = 6.25;

@@ -53,6 +53,8 @@ pub struct PickerState {
 pub struct HouseState {
     /// Settings > House colours shows the names to edit.
     pub editing: bool,
+    /// Opened from outside Settings: the page scrolls to the names once (the colour profile is above them).
+    pub show: bool,
     /// The name typed in "Add".
     pub new_name: String,
     pub error: Option<String>,
@@ -111,6 +113,7 @@ impl MicroParquetApp {
             self.house_dialog.error = Some(e);
         }
         self.house_dialog.editing = true;
+        self.house_dialog.show = true;
         self.open_settings(Some(micro_parquet::workspace::SettingsSection::Colours));
     }
 
@@ -315,6 +318,7 @@ impl MicroParquetApp {
         if close && target == PickTarget::House {
             // back to the list the colour was picked from
             self.house_dialog.editing = true;
+            self.house_dialog.show = true;
             self.open_settings(Some(micro_parquet::workspace::SettingsSection::Colours));
             return ModalOutcome { close: true, step: None };
         }

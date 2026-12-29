@@ -27,6 +27,16 @@ The colour a name gets: **1.** the chart's own pick, **2.** the house colour, **
 ![Settings ▸ House colours](img/house-colours.png)
 ![The same, dark](img/house-colours-dark.png)
 
+### The colours of the whole app
+
+Settings ▸ House colours ▸ **Colour profile** changes the buttons, links and charts together. Click a ready-made one (Royal blue, Teal, Hot pink and so on), or make your own:
+
+1. Click "+ New profile…", choose the profile to copy, and type a name.
+2. Set the five colours: click a square to pick any colour, or type its code (#FF69B4). The first is the main colour; all five are the first chart colours.
+3. Look at the preview, light and dark, and the notes under it. Click "Save and use".
+
+"Change…" and "Delete" are there while your own profile is in use. House colours and a chart's own picks still win over the profile.
+
 ## 4. Example
 
 The three shades of each hue. **Base** is the palette slot itself, so it follows the theme (it has a tested light and dark pair); **Light** and **Deep** are fixed colours, the same in both themes.

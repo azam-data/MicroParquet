@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 /// An sRGB colour (8 bits per channel).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Rgb {
     pub r: u8,
     pub g: u8,
@@ -25,7 +25,7 @@ impl Rgb {
     /// Parses `#RRGGBB` or `RRGGBB` (case-insensitive).
     pub fn from_hex(s: &str) -> Option<Self> {
         let h = s.trim().strip_prefix('#').unwrap_or(s.trim());
-        if h.len() != 6 {
+        if h.len() != 6 || !h.is_ascii() {
             return None;
         }
         let r = u8::from_str_radix(&h[0..2], 16).ok()?;

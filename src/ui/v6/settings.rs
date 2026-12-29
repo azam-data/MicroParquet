@@ -390,7 +390,7 @@ impl MicroParquetApp {
         );
     }
 
-    /// House colours, the colour theme (presets, Power BI import) and their preview; "Edit colours" opens the names in place.
+    /// The colour profile (`settings_profile`) and the house colours; "Edit colours" opens the names in place.
     fn settings_house(
         &mut self,
         ui: &mut egui::Ui,
@@ -398,6 +398,13 @@ impl MicroParquetApp {
         c: &ShellColours,
         rects: Rects,
     ) {
+        self.settings_profile(ui, ctx, c, rects);
+        divider(ui, c);
+        let head = ui.label(theme::semibold(w::HOUSE_HEAD).size(theme::SET_TEXT).color(c.text));
+        if std::mem::take(&mut self.house_dialog.show) {
+            head.scroll_to_me(Some(egui::Align::Min));
+        }
+        kit::note(ui, w::HOUSE_NOTE);
         let house = micro_parquet::charts::colours::house::list();
         if !house.is_empty() {
             ui.horizontal_wrapped(|ui| {
@@ -425,64 +432,9 @@ impl MicroParquetApp {
             if b.clicked() {
                 self.open_house_colours();
             }
-            if pv_button_xs(ui, w::IMPORT_PBI, c).clicked() {
-                self.import_powerbi_theme(ctx);
-            }
         });
         if self.house_dialog.editing {
             self.house_colour_editor(ui);
-        }
-        // colour theme presets (named by colour, never by bank) and a live preview
-        ui.label(
-            theme::semibold(w::COLOUR_THEME)
-                .size(theme::SET_TEXT)
-                .color(c.text),
-        );
-        let active_name = self.settings.theme_preset.clone().unwrap_or_else(|| {
-            micro_parquet::design::default_edition_preset()
-                .label()
-                .to_string()
-        });
-        ui.horizontal_wrapped(|ui| {
-            for preset in micro_parquet::design::ThemePreset::ALL {
-                let resp =
-                    crate::ui::kit::chips::chip(ui, preset.label(), active_name == preset.label());
-                rects.push((format!("Preset {}", preset.label()), resp.rect));
-                if resp.clicked() {
-                    let _ = micro_parquet::design::set_active_theme(preset.to_spec());
-                    crate::ui::chart_render::clear_chart_layout_cache();
-                    theme::apply_ui_theme(ctx, self.dark_mode, self.ui_zoom);
-                    self.settings.theme_preset = Some(preset.label().to_string());
-                    self.save_settings();
-                }
-            }
-        });
-        let pal = micro_parquet::design::active_palette(self.dark_mode);
-        let (prev_rect, _) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width().min(320.0), 42.0),
-            egui::Sense::hover(),
-        );
-        let p = ui.painter();
-        p.rect_filled(
-            prev_rect,
-            egui::epaint::CornerRadiusF32::same(micro_parquet::design::radius::CONTROL),
-            theme::rgb(pal.surfaces.canvas),
-        );
-        let card = prev_rect.shrink(5.0);
-        p.rect(
-            card,
-            egui::epaint::CornerRadiusF32::same(micro_parquet::design::radius::CHIP),
-            theme::rgb(pal.surfaces.surface),
-            egui::Stroke::new(1.0_f32, theme::rgb(pal.lines.border_subtle)), egui::StrokeKind::Middle,
-        );
-        for (i, col) in pal.data.series.iter().take(5).enumerate() {
-            let h = 8.0 + (i as f32 * 3.0).min(16.0);
-            let x = card.left() + 8.0 + i as f32 * 24.0;
-            let r = egui::Rect::from_min_max(
-                egui::pos2(x, card.bottom() - 4.0 - h),
-                egui::pos2(x + 18.0, card.bottom() - 4.0),
-            );
-            p.rect_filled(r, egui::epaint::CornerRadiusF32::same(2.0), theme::rgb(*col));
         }
     }
 
@@ -497,12 +449,13 @@ impl MicroParquetApp {
                 .and_then(|raw| micro_parquet::design::import_powerbi_theme(&raw))
             {
                 Ok(imp) => {
-                    let name = imp.spec.name.clone();
-                    let _ = micro_parquet::design::set_active_theme(imp.spec);
-                    crate::ui::chart_render::clear_chart_layout_cache();
-                    theme::apply_ui_theme(ctx, self.dark_mode, self.ui_zoom);
-                    self.settings.theme_preset = Some(name.clone());
-                    self.save_settings();
+                    let name = match self.keep_imported_profile(ctx, imp.spec) {
+                        Ok(name) => name,
+                        Err(e) => {
+                            self.status_message = format!("Power BI theme import failed: {e:#}");
+                            return;
+                        }
+                    };
                     self.status_message = if imp.unsupported_keys.is_empty() {
                         format!("Imported Power BI theme '{name}'.")
                     } else {
