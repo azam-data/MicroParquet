@@ -261,3 +261,147 @@ fn t3_shots() {
         shot(&mut r, "tabular");
     }
 }
+
+/// Tenors down, banks across, one balance: the owner's pivot of 29 Dec 2026, in a window of 1280 x 670 points.
+fn banks(name: &str, rows: &[&str], layout: PivotLayout, dark: bool) -> Rig {
+    let mut df = deposits();
+    let n = df.height();
+    df.with_column(Series::new("Term Period".into(), (0..n).map(|i| ["1M", "3M", "6M", "1Y", "100D", "2Y"][i % 6]).collect::<Vec<_>>())).expect("term");
+    df.with_column(Series::new("Bank".into(), (0..n).map(|i| ["Conventional", "Islamic", "Offshore"][(i / 6) % 3]).collect::<Vec<_>>())).expect("bank");
+    // as long a heading as "Balance (Closing balance)"
+    df.rename("Balance", "Balance of deposits".into()).expect("rename");
+    let mut app = test_app(name);
+    app.dark_mode = dark;
+    app.shell6.rail_collapsed = true;
+    app.num_format = NumberDisplayFormat::BdtCrore;
+    let (ctx, input) = screen(1.5, 1280.0, 670.0);
+    theme::apply_ui_theme(&ctx, dark, 1.0);
+    let src = crate::ui::tests::parquet_source(&app.paths.root_dir.clone(), "fdr", df);
+    let spec = PivotSpec {
+        rows: rows.iter().map(|s| s.to_string()).collect(),
+        columns: vec!["Bank".into()],
+        values: vec![PivotValue { field: "Balance of deposits".into(), agg: PivotAgg::Sum, ..Default::default() }],
+        row_totals: true,
+        column_totals: true,
+        layout,
+        display: PivotDisplay { data_bars: true, hide_repeats: true, ..Default::default() },
+        ..Default::default()
+    };
+    let t = open_tab(&mut app, src, vec![TransformStep::from_pivot_spec(spec)]);
+    app.tabs[t].title = "Pivot 1".into();
+    app.active_tab = t;
+    app.project.active = true;
+    app.activate_panel6(Panel6::Pivots);
+    let mut r = Rig { app, ctx, input, what: name.to_string() };
+    r.input.time = Some(1.0);
+    settled(&mut r, "the matrix", |g| g.lines.len() > 5);
+    r
+}
+
+fn compact() -> PivotLayout {
+    PivotLayout::Nested { blank_line_after_group: false }
+}
+
+/// The matrix's outer width and what each line's labels say.
+fn shape(r: &Rig) -> (f32, Vec<Vec<String>>) {
+    let g = report(r);
+    let right = g.header.last().expect("headings").1.right();
+    (right - g.header[0].1.left(), g.lines.iter().map(|l| l.labels.clone()).collect())
+}
+
+#[test]
+fn t3_columns_fit_their_contents_so_every_bank_shows_at_once() {
+    for layout in [compact(), PivotLayout::Outline, PivotLayout::SideBySide] {
+        let r = banks("t3_fit", &["Term Period"], layout, false);
+        let g = report(&r);
+        let card = rect(&r, "Pivot matrix");
+        assert_eq!(g.header.len(), 5, "the tenor, three banks and the total");
+        let last = g.header.last().expect("headings").1;
+        assert!(last.right() <= card.right(), "{layout:?}: the last column {last:?} is inside the card {card:?}");
+        // "Balance of deposits (Sum)" is about 120 points at the heading's size, the padding 19
+        for (name, cell) in &g.header[1..] {
+            assert!(cell.width() < 150.0, "{layout:?}: {name} is {} wide", cell.width());
+        }
+        let frame = g.frame.expect("the frame");
+        assert!((frame.right() - last.right()).abs() < 4.0, "{layout:?}: the frame ends with the last column: {frame:?} {last:?}");
+        // and nothing is cut: every number ends inside its padding and starts after the cell does
+        for l in &g.lines {
+            for ((name, text), (_, cell)) in l.cells.iter().zip(&g.header[1..]) {
+                assert!(text.left() >= cell.left() + theme::PIV_CELL_PAD - 1.0 && text.right() <= cell.right(), "{layout:?}: {name} {text:?} in {cell:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn t3_a_total_far_down_the_pivot_is_never_cut() {
+    let n = 160usize;
+    let df = polars::prelude::df!("Account" => (0..n).map(|i| format!("A{i:03}")).collect::<Vec<_>>(), "Bal" => (0..n).map(|i| 90_000_000.0 + i as f64).collect::<Vec<f64>>()).expect("accounts");
+    let mut app = test_app("t3_long");
+    app.num_format = NumberDisplayFormat::Raw;
+    let (ctx, input) = screen(1.0, 1280.0, 670.0);
+    theme::apply_ui_theme(&ctx, false, 1.0);
+    let src = crate::ui::tests::parquet_source(&app.paths.root_dir.clone(), "accounts", df);
+    let value = PivotValue { field: "Bal".into(), agg: PivotAgg::Sum, ..Default::default() };
+    let spec = PivotSpec { rows: vec!["Account".into()], values: vec![value], column_totals: true, layout: compact(), ..Default::default() };
+    app.active_tab = open_tab(&mut app, src, vec![TransformStep::from_pivot_spec(spec)]);
+    app.project.active = true;
+    app.activate_panel6(Panel6::Pivots);
+    let mut r = Rig { app, ctx, input, what: "t3_long".into() };
+    r.input.time = Some(1.0);
+    settled(&mut r, "the matrix", |g| g.lines.len() > 5);
+    let tab = &r.app.tabs[r.app.active_tab];
+    let (view, _) = r.app.nested_for_display(tab).expect("the view");
+    assert_eq!(view.rows.len(), n + 1);
+    let total = micro_parquet::models::grid_cell_text(&view.values.get_columns()[0], n, &tab.col_formats, r.app.num_format, r.app.global_decimals).expect("the total");
+    let need = r.ctx.fonts_mut(|f| f.layout_no_wrap(total.clone(), egui::FontId::new(theme::PIV_TEXT, theme::family_mono_semibold()), egui::Color32::WHITE).size().x);
+    let cell = report(&r).header[1].1;
+    assert!(cell.width() >= need + 2.0 * theme::PIV_CELL_PAD, "'{total}' needs {need}, the column is {}", cell.width());
+}
+
+#[test]
+fn t3_the_layouts_differ_with_two_rows_fields_and_widths_follow_a_change() {
+    let rows = ["Term Period", "Segment"];
+    let mut r = banks("t3_layouts", &rows, PivotLayout::Outline, false);
+    let (outline_w, outline) = shape(&r);
+    r.app.set_pivot_layout(compact());
+    settled(&mut r, "compact", |g| g.lines[0].labels.len() == 1);
+    let (compact_w, compact_labels) = shape(&r);
+    assert!(compact_w < outline_w - 40.0, "one label column, not two: {compact_w} against {outline_w}");
+    assert_eq!(compact_labels.len(), outline.len(), "the same lines");
+    tabular(&mut r);
+    settled(&mut r, "tabular", |g| g.lines[0].labels == ["1M", "Subtotal"] || g.lines[0].labels.get(1).is_some_and(|x| x == "Subtotal"));
+    // a shorter heading makes its column narrower again; egui remembers a table's widths
+    let before = report(&r).header[2].1.width();
+    r.app.apply_inspector_act(InspectorAct::Remove(Area::Values, 0));
+    crate::ui::tests::settle(&mut r.app);
+    r.app.apply_inspector_act(InspectorAct::Add(Area::Values, "Rate_Pct".into()));
+    settled(&mut r, "a rate", |g| g.header.len() == 6);
+    let after = report(&r).header[2].1.width();
+    assert!(after < before - 10.0, "{before} then {after}");
+}
+
+#[test]
+fn t3_fit_shots() {
+    if std::env::var("V6T3_WRITE_SHOTS").is_err() {
+        return;
+    }
+    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/v6-t3-shots").join(micro_parquet::edition::EDITION_ID);
+    std::fs::create_dir_all(&dir).expect("dir");
+    let py = crate::ui::ds0_harness::python_bin().expect("V6T3_WRITE_SHOTS=1 needs python3 with numpy and Pillow");
+    let cases: [(&str, &[&str]); 2] = [("one", &["Term Period"]), ("two", &["Term Period", "Segment"])];
+    for dark in [false, true] {
+        for (fields, rows) in cases {
+            for (name, layout) in [("compact", compact()), ("outline", PivotLayout::Outline), ("tabular", PivotLayout::SideBySide)] {
+                let mut r = banks("t3_fit_shot", rows, layout, dark);
+                let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
+                let json = std::env::temp_dir().join(format!("t3fit_{}.json", std::process::id()));
+                crate::ui::render_tests_r::dump_output(&r.ctx, out, &json, dark);
+                let png = dir.join(format!("fit-{fields}-{name}{}.png", if dark { "-dark" } else { "" }));
+                let res = std::process::Command::new(py).args(["-I", "tools/egui_mesh_png.py"]).arg(&json).arg(&png).output().expect("rasteriser");
+                let _ = std::fs::remove_file(&json);
+                assert!(res.status.success(), "{}", String::from_utf8_lossy(&res.stderr));
+            }
+        }
+    }
+}
