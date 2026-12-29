@@ -275,7 +275,7 @@ fn compute_expanded(mut lf: LazyFrame, spec: &ChartSpec, child: &str) -> Result<
 /// in the pivot's order (Calendar order for a Calendar field). A chart filter or a drill level has already taken its rows away, so
 /// the tab's snapshot dates are those of the rows left.
 fn compute_time_chart(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
-    use crate::models::{PivotAgg, PivotFieldOrder, PivotSpec, PivotValue};
+    use crate::models::{PivotAgg, PivotFieldOrder, PivotSortByValue, PivotSpec, PivotValue};
     let measures = spec.measure_list();
     if measures.iter().any(|m| m.time.is_none()) {
         bail!("Chart: a time value (Closing balance, Average balance, a shift ...) can't share a chart with an ordinary aggregation yet. Use time values for every measure of this chart, or none.");
@@ -299,10 +299,18 @@ fn compute_time_chart(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
     let mut model_fields = spec.model_fields();
     let child = spec.expand_child().map(|l| l.name.clone());
     model_fields.retain(|f| f.name == spec.category || Some(&f.name) == child.as_ref() || spec.series.as_deref() == Some(f.name.as_str()));
-    let field_orders: Vec<PivotFieldOrder> = model_fields
+    let mut field_orders: Vec<PivotFieldOrder> = model_fields
         .iter()
-        .filter_map(|f| crate::dates::DatePart::from_label(&f.column).and_then(|p| p.sort_order(&settings)).map(|order| PivotFieldOrder { field: f.name.clone(), order }))
+        .filter_map(|f| crate::dates::DatePart::from_label(&f.column).and_then(|p| p.sort_order(&settings)).map(|order| PivotFieldOrder { descending: false, field: f.name.clone(), order }))
         .collect();
+    // the order chosen for the X axis: a list or its own, turned round or not, or by the first value
+    for name in std::iter::once(&spec.category).chain(child.iter()) {
+        let at = field_orders.iter().position(|o| o.field == *name);
+        let own = at.map(|i| field_orders.remove(i).order).unwrap_or_default();
+        let order = if spec.order.is_natural() { own } else { spec.order.clone() };
+        field_orders.push(PivotFieldOrder { field: name.clone(), order, descending: spec.order_descending });
+    }
+    let sort_by_value = spec.by_value.then_some(PivotSortByValue { value_index: 0, descending: !spec.sort_ascending });
     let series_field = spec.series.clone().filter(|s| !s.trim().is_empty());
     let pivot = PivotSpec {
         rows: std::iter::once(spec.category.clone()).chain(child).collect(),
@@ -312,6 +320,7 @@ fn compute_time_chart(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
         column_totals: false,
         model_fields,
         field_orders,
+        sort_by_value,
         data_tab: spec.data_tab.clone(),
         ..Default::default()
     };
@@ -951,7 +960,7 @@ fn compute_boxes(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
         names.truncate(spec.top_n.max(1));
     }
     let key = |c: &String| -> Option<String> { if c == BLANK_LABEL { None } else { Some(c.clone()) } };
-    names.sort_by(|a, b| spec.order.compare(&key(a), &key(b)));
+    names.sort_by(|a, b| spec.order.compare_dir(&key(a), &key(b), spec.order_descending));
     let mut boxes = Vec::new();
     for c in &names {
         let mut v = groups[c].clone();

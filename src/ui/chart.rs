@@ -576,8 +576,7 @@ impl MicroParquetApp {
                     // W2: the parts of each date column, "Open Date › Quarter"
                     if let Some(f) = date_part_items(ui, &parts, Some(spec.category.as_str())) {
                         spec.category = f.name.clone();
-                        spec.order = f.sort_order().unwrap_or_default();
-                        spec.by_value = false;
+                        micro_parquet::charts::visual::order_by_name(&mut spec, f.sort_order().unwrap_or_default(), false);
                         spec.category_part = Some(f);
                     }
                     // M1: the lookup columns of each link, "Branch master › Region"
@@ -739,27 +738,23 @@ impl MicroParquetApp {
             add(ui, "Type", rects, r.response.rect);
             });
             flow.cell(ui, "Order", |ui| {
-                let order_text = if spec.by_value { "By value".to_string() } else { spec.order.label() };
+                let order_text = if spec.by_value { "By value".to_string() } else if spec.order_descending { format!("{} (descending)", spec.order.label()) } else { spec.order.label() };
                 let r = crate::ui::kit::controls::combo::from_id_salt("chart_order").width(ui.available_width()).selected_text(order_text).show_ui(ui, |ui| {
                     if ui.selectable_label(!spec.by_value && spec.order.is_natural(), "Natural").clicked() {
-                        spec.order = SortOrder::Natural;
-                        spec.by_value = false;
+                        micro_parquet::charts::visual::order_by_name(&mut spec, SortOrder::Natural, false);
                     }
                     for l in &order_lists {
                         let o = SortOrder::from_list(l);
                         if ui.selectable_label(!spec.by_value && spec.order == o, &l.name).clicked() {
-                            spec.order = o;
-                            spec.by_value = false;
+                            micro_parquet::charts::visual::order_by_name(&mut spec, o, false);
                         }
                     }
                     if ui.selectable_label(!spec.by_value && spec.order == SortOrder::Tenor, "Tenor").clicked() {
-                        spec.order = SortOrder::Tenor;
-                        spec.by_value = false;
+                        micro_parquet::charts::visual::order_by_name(&mut spec, SortOrder::Tenor, false);
                     }
                     for o in &builtin {
                         if ui.selectable_label(!spec.by_value && spec.order == *o, o.label()).clicked() {
-                            spec.order = o.clone();
-                            spec.by_value = false;
+                            micro_parquet::charts::visual::order_by_name(&mut spec, o.clone(), false);
                         }
                     }
                     if ui.selectable_label(spec.by_value, "By value").clicked() {

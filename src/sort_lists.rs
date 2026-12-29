@@ -99,6 +99,13 @@ impl SortOrder {
     /// Compares two labels, lowest first: ranked values by rank (ties and the others in natural
     /// order), ranked before the rest. Blanks (`None`) go last.
     pub fn compare(&self, a: &Option<String>, b: &Option<String>) -> Ordering {
+        self.compare_dir(a, b, false)
+    }
+
+    /// `compare`, or with `descending` the same order turned round, as the sort step does it (`order_sort_keys`): blanks stay last,
+    /// and so do the values a list, Tenor, Calendar or Ranges does not know (in natural order).
+    pub fn compare_dir(&self, a: &Option<String>, b: &Option<String>, descending: bool) -> Ordering {
+        let turned = |o: Ordering| if descending { o.reverse() } else { o };
         match (a, b) {
             (None, None) => Ordering::Equal,
             (None, Some(_)) => Ordering::Greater,
@@ -106,14 +113,10 @@ impl SortOrder {
             (Some(x), Some(y)) => {
                 let (rx, ry) = (self.rank_key(x), self.rank_key(y));
                 match (rx, ry) {
-                    (Some(p), Some(q)) => p
-                        .0
-                        .partial_cmp(&q.0)
-                        .unwrap_or(Ordering::Equal)
-                        .then_with(|| p.1.partial_cmp(&q.1).unwrap_or(Ordering::Equal))
-                        .then_with(|| natural_cmp(x, y)),
+                    (Some(p), Some(q)) => turned(p.0.partial_cmp(&q.0).unwrap_or(Ordering::Equal).then_with(|| p.1.partial_cmp(&q.1).unwrap_or(Ordering::Equal))).then_with(|| natural_cmp(x, y)),
                     (Some(_), None) => Ordering::Less,
                     (None, Some(_)) => Ordering::Greater,
+                    (None, None) if self.is_natural() => turned(natural_cmp(x, y)),
                     (None, None) => natural_cmp(x, y),
                 }
             }

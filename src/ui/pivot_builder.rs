@@ -549,7 +549,7 @@ impl MicroParquetApp {
                 if let Some(list) = micro_parquet::sort_lists::suggested_for(&self.sort_lists.lists, field).cloned() {
                     let spec = &mut self.pivot_builder.spec;
                     if !spec.field_orders.iter().any(|o| o.field == field) {
-                        spec.field_orders.push(PivotFieldOrder { field: field.to_string(), order: SortOrder::from_list(&list) });
+                        spec.field_orders.push(PivotFieldOrder { descending: false, field: field.to_string(), order: SortOrder::from_list(&list) });
                     }
                 }
                 let spec = &mut self.pivot_builder.spec;
@@ -568,15 +568,15 @@ impl MicroParquetApp {
                     let model_field = self.pivot_builder.spec.model_fields.iter().find(|m| m.name == field).cloned();
                     if let Some(d) = date_field {
                         if let Some(order) = d.sort_order() {
-                            self.pivot_builder.spec.field_orders.push(PivotFieldOrder { field: field.to_string(), order });
+                            self.pivot_builder.spec.field_orders.push(PivotFieldOrder { descending: false, field: field.to_string(), order });
                         }
                     } else if let Some(m) = model_field {
                         // a lookup field's order is what the lookup's own steps declare (W0 on the lookup); its labels are not listed here
                         if let Some(order) = self.model_declared_order(&m) {
-                            self.pivot_builder.spec.field_orders.push(PivotFieldOrder { field: field.to_string(), order });
+                            self.pivot_builder.spec.field_orders.push(PivotFieldOrder { descending: false, field: field.to_string(), order });
                         }
                     } else if let Some(order) = self.auto_order(field, crate::ui::auto_order::AutoTarget::Pivot) {
-                        self.pivot_builder.spec.field_orders.push(PivotFieldOrder { field: field.to_string(), order });
+                        self.pivot_builder.spec.field_orders.push(PivotFieldOrder { descending: false, field: field.to_string(), order });
                     }
                 }
             }
@@ -1282,7 +1282,7 @@ impl MicroParquetApp {
         if let Some(o) = choice {
             spec.field_orders.retain(|x| x.field != field);
             if !o.is_natural() {
-                spec.field_orders.push(PivotFieldOrder { field: field.to_string(), order: o });
+                spec.field_orders.push(PivotFieldOrder { descending: false, field: field.to_string(), order: o });
             }
             if is_row {
                 spec.sort_by_value = None;
@@ -1359,6 +1359,7 @@ impl MicroParquetApp {
                         .iter()
                         .map(|f| {
                             let extra = match spec_snapshot.field_orders.iter().find(|o| o.field == *f) {
+                                Some(o) if o.descending => format!("order: {}, descending", o.order.label()),
                                 Some(o) if !o.order.is_natural() => format!("order: {}", o.order.label()),
                                 _ => String::new(),
                             };

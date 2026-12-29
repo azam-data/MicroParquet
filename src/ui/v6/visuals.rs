@@ -327,7 +327,7 @@ impl MicroParquetApp {
         let sort = if spec.is_some_and(vis::sorted_ascending) { words::SORT_UP } else { words::SORT_DOWN };
         let size = button_size(ui, sort, true);
         let r = egui::Rect::from_min_size(egui::pos2(x, cy - size.y * 0.5), size);
-        if button(ui, r, sort, Look::Plain, true, edit_off, m).on_hover_text("Sort the bars by their value").clicked() {
+        if button(ui, r, sort, Look::Plain, true, edit_off, m).on_hover_text("Sort the bars by their value. For other orders and your sort lists, click the field on the X axis (Build).").clicked() {
             acts.push(VisAct::Sort);
         }
         rects.push(("Sort".to_string(), r));

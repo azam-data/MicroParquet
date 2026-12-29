@@ -172,7 +172,7 @@ fn q2_options_order_and_filters_are_in_the_side_panel() {
     // a Rows chip opens its order: rows by Sum of Balance, high to low
     let chip = r.app.shell6.pivots_page.chips.iter().find(|c| c.area == crate::ui::pivot_builder::Area::Rows).expect("a rows chip").rect;
     r.click_later(chip.center());
-    let label = format!("Order {} (high to low)", spec(&r).values[0].label());
+    let label = format!("Order {}", spec(&r).values[0].label());
     let by = rect(&r, &label);
     r.click_later(by.center());
     pump(&mut r, "sorted by value", &|r| r.app.active_pivot().is_some_and(|(_, s)| s.sort_by_value.is_some_and(|b| b.value_index == 0 && b.descending)));

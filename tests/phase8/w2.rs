@@ -21,7 +21,7 @@ fn pivot_by(field: &str, order: Option<SortOrder>, date_fields: Vec<DateFieldRef
         values: vec![sum_balance()],
         row_totals: true,
         column_totals: true,
-        field_orders: order.map(|o| vec![PivotFieldOrder { field: field.into(), order: o }]).unwrap_or_default(),
+        field_orders: order.map(|o| vec![PivotFieldOrder { descending: false, field: field.into(), order: o }]).unwrap_or_default(),
         date_fields,
         ..Default::default()
     })

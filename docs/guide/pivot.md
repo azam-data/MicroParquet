@@ -32,7 +32,7 @@ Summarises a table the way Excel's pivot does: the Rows you pick go down the sid
 1. Open the table. Go to **Pivot Studio** and press **+ New Pivot** (or press Ctrl+K and type "pivot"; Data ▸ Transform ▸ Group By does the same).
 2. The fields are in the panel on the right. Drag one into **Rows**, **Columns**, **Values** or **Filters**, or point at it and press R, C, F or V. A date column also offers its parts (Year, Quarter, Month-Year, Day name …); see [Date grouping](date-grouping.md). A part cannot go in Values.
 3. Click a value chip for **Value Settings**: the calculation (Sum, Count, Count distinct, Average, Min, Max or W.Avg with its weight column), **Show Values As**, **Scale Unit** and decimals.
-4. Click a Rows or Columns chip to set its order (Natural, one of your lists, Tenor or by value; see [custom sort lists](custom-sort-lists.md)). Click a Filters chip to tick the values to keep. Rows not ticked are left out before anything is added up.
+4. Click a Rows or Columns chip to set its order: **Ascending** or **Descending** at the top, then what it goes by: its name, a value (Rows only), one of your [sort lists](custom-sort-lists.md), or Tenor, Calendar or Ranges. Click a Filters chip to tick the values to keep. Rows not ticked are left out before anything is added up.
 5. Under **Options**: row totals, column totals, subtotals (two Rows fields or more) and a blank line after each group.
 6. Above the table: **Compact**, **Outline** or **Tabular** layout ([Nested layout](pivot-nested.md)), totals at the top or bottom, Expand / Collapse All, Repeat Labels, Data Bars, Heatmap and Sparklines. The older pivot window can also be [popped out](pivot-popout.md).
 

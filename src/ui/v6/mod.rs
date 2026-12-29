@@ -28,6 +28,7 @@ pub mod pivots_promote;
 pub mod nicknames;
 pub mod notebook;
 pub mod notebook_send;
+pub mod order_menu;
 pub mod page_tabs;
 pub mod report;
 pub mod report_format;

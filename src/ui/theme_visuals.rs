@@ -149,3 +149,8 @@ pub const VIS_FILTER_W: f32 = 290.0;
 pub const VIS_FILTER_GAP: f32 = 6.25;
 pub const VIS_FILTER_LIST_H: f32 = 260.0;
 pub const VIS_FILTER_ICON: f32 = 10.0;
+/// The Order menu of a field (not in the prototype; on the Pivots page's boxes): the height of its list, the gap between its lines and
+/// above each group.
+pub const ORDER_LIST_H: f32 = 260.0;
+pub const ORDER_ROW_GAP: f32 = 0.0;
+pub const ORDER_GROUP_GAP: f32 = 6.25;

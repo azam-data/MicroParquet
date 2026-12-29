@@ -38,6 +38,7 @@ Projects saved by any earlier test build are refused with a plain message. That 
 
 ## 5. Pivots
 - [ ] + New Pivot: drag Region or Branch to Rows, Balance and the rate to Values. The grand total equals the control total.
+- [ ] Click the field in Rows: Ascending and Descending are at the top. Try both with Name, with your sort list and with Balance.
 - [ ] Double-click a number: its rows open, and they add up to it.
 - [ ] **A file with several month-ends:** Balance shows the last date only, and says so. With Month-Year in Rows, each month has its own balance.
 - [ ] Copy Table and Export ▾ ▸ Copy rich table: paste both into Excel. Same numbers.
@@ -50,6 +51,7 @@ Projects saved by any earlier test build are refused with a plain message. That 
 - [ ] + New Visual: branch on X, Balance on Y1, the rate on Y2: bars with a line, the rate on the right side.
 - [ ] The same several-month file: the chart shows the last date only, with a note under it.
 - [ ] Filters: press the funnel on the X field and untick two values: the bars go. In the Filters box, + Add another column. The total equals a pivot with the same filters. × on a chip brings the rows back.
+- [ ] Click the X field (its name): choose your sort list, then Descending, then Name, then the value. The bars move each time; Ctrl+Z takes it back.
 - [ ] Press the funnel on Balance: At least 10,000,000, Apply. Compare with the same filter on the Data page.
 - [ ] In a project, close the table of a chart: the chart says so. Reopen brings the table back.
 - [ ] Pop out: the chart opens in its own window. Drag it to a second screen. Close it: the chart comes back.

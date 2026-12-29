@@ -86,6 +86,8 @@ pub(crate) enum InsAct {
     FilterOn(FieldKey, String),
     FilterOpen(usize),
     FilterRemove(usize),
+    /// The order box of an X field: its name, and the chip it stands beside.
+    OrderOn(String, String),
     Highlight(Option<String>),
     Colour(String),
     ResetColours,
@@ -301,11 +303,16 @@ impl MicroParquetApp {
                 if chips.is_empty() {
                     return empty_well(ui, m, words::DROP_X);
                 }
-                match chip_row(ui, m, &chips, rects) {
+                match chip_row(ui, m, &chips, order_descends(spec), rects) {
                     Some(ChipAct::Remove(i)) => acts.push(VisAct::Inspector(InsAct::RemoveX(i))),
                     Some(ChipAct::Filter(i)) => {
                         if let Some(l) = levels.get(i) {
                             acts.push(VisAct::Inspector(InsAct::FilterOn(FieldKey::of_field(&l.name, &l.part, &l.model), format!("{} {}", fw::FUNNEL, l.short()))));
+                        }
+                    }
+                    Some(ChipAct::Order(i)) => {
+                        if let Some(l) = levels.get(i) {
+                            acts.push(VisAct::Inspector(InsAct::OrderOn(l.name.clone(), format!("Order of {}", l.short()))));
                         }
                     }
                     None => {}
@@ -551,8 +558,8 @@ impl MicroParquetApp {
                 self.visual_edit(id, format!("Add {name} to the X axis"), |s| {
                     if s.category.trim().is_empty() {
                         // the first field: labels go largest first, dates and numbers in their own order
+                        vis::order_by_name(s, order.clone().unwrap_or_default(), false);
                         s.by_value = is_text && order.is_none();
-                        s.order = order.unwrap_or_default();
                     }
                     if s.value_model_fields().iter().any(|f| f.name == name) {
                         return Err(format!("'{name}' is a value of this chart already. Take it off the Y axis first."));
@@ -563,8 +570,7 @@ impl MicroParquetApp {
             InsAct::AddXDate(f) => self.visual_edit(id, format!("Add {} to the X axis", f.name), |s| {
                 if s.category.trim().is_empty() {
                     // the parts of a date go in time
-                    s.by_value = false;
-                    s.order = f.sort_order().unwrap_or_default();
+                    vis::order_by_name(s, f.sort_order().unwrap_or_default(), false);
                     // and none of them is folded into "Other"
                     s.top_n = s.top_n.max(vis::FORECAST_MONTHS);
                 }
@@ -611,6 +617,7 @@ impl MicroParquetApp {
                 s.labels.mode = if on { LabelMode::All } else { LabelMode::None }; // v6 V2: every value, as the prototype
                 Ok(true)
             }),
+            InsAct::OrderOn(field, anchor) => self.open_visual_order(id, field, anchor),
             InsAct::FilterAdd => self.open_filter_list(id),
             InsAct::FilterOn(key, anchor) => self.open_filter_on(id, key, anchor),
             InsAct::FilterOpen(i) => self.open_filter_chip(id, i),
@@ -749,6 +756,12 @@ pub(crate) fn seg_even(ui: &mut egui::Ui, id: &str, rect: egui::Rect, items: &[(
 enum ChipAct {
     Remove(usize),
     Filter(usize),
+    Order(usize),
+}
+
+/// True when the X axis goes from the largest, the last or Z.
+fn order_descends(spec: &ChartSpec) -> bool {
+    if spec.by_value { !spec.sort_ascending } else { spec.order_descending }
 }
 
 /// True when the chart has a filter on this field.
@@ -770,8 +783,9 @@ fn value_filter(spec: &ChartSpec, slot: usize) -> Option<VisAct> {
     value_key(spec, slot).map(|k| VisAct::Inspector(InsAct::FilterOn(k, format!("{} value {slot}", fw::FUNNEL))))
 }
 
-/// The chips of the X well ("1. Region ⧩ ×", the funnel in the accent when the field is filtered), wrapping.
-fn chip_row(ui: &mut egui::Ui, m: &Mc, items: &[(String, bool)], rects: &mut Vec<(String, egui::Rect)>) -> Option<ChipAct> {
+/// The chips of the X well ("1. Region ⇅ ⧩ ×", the funnel in the accent when the field is filtered), wrapping. A chip opens its order;
+/// the arrow shows which way it goes.
+fn chip_row(ui: &mut egui::Ui, m: &Mc, items: &[(String, bool)], descends: bool, rects: &mut Vec<(String, egui::Rect)>) -> Option<ChipAct> {
     let c = &m.c;
     let w = ui.available_width();
     let h = line_h(theme::VIS_CHIP_TEXT) + 2.0 * theme::VIS_CHIP_PAD.y;
@@ -783,9 +797,9 @@ fn chip_row(ui: &mut egui::Ui, m: &Mc, items: &[(String, bool)], rects: &mut Vec
     let mut sizes = Vec::new();
     for (i, (it, _)) in items.iter().enumerate() {
         let num = galley(ui, &format!("{}.", i + 1), theme::VIS_CHIP_NUM, theme::family_medium(), c.text.gamma_multiply(0.6), None);
-        let name = galley(ui, it, theme::VIS_CHIP_TEXT, theme::family_medium(), c.text, Some(w * 0.75));
+        let name = galley(ui, it, theme::VIS_CHIP_TEXT, theme::family_medium(), c.text, Some(w * 0.7));
         let xg = galley(ui, "\u{d7}", theme::VIS_CHIP_X, theme::family_medium(), c.text, None);
-        let cw = 2.0 * theme::VIS_CHIP_PAD.x + num.size().x + name.size().x + theme::VIS_FILTER_ICON + xg.size().x + 3.0 * theme::VIS_CHIP_GAP;
+        let cw = 2.0 * theme::VIS_CHIP_PAD.x + num.size().x + name.size().x + 2.0 * theme::VIS_FILTER_ICON + xg.size().x + 4.0 * theme::VIS_CHIP_GAP;
         if x > 0.0 && x + cw > w {
             x = 0.0;
             y += h + theme::VIS_CHIP_GAP;
@@ -799,6 +813,13 @@ fn chip_row(ui: &mut egui::Ui, m: &Mc, items: &[(String, bool)], rects: &mut Vec
     ui.allocate_exact_size(egui::vec2(w, total_h), egui::Sense::hover());
     for ((i, r), (num, name, xg)) in placed.into_iter().zip(sizes) {
         ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(theme::VIS_CHIP_RADIUS), c.accent_soft);
+        let chip = ui.interact(r, ui.scope_id().with(("vis_chip", i)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Choose the order: ascending, descending, by value or a sort list");
+        if chip.hovered() {
+            ui.painter().rect_stroke(r, egui::epaint::CornerRadiusF32::same(theme::VIS_CHIP_RADIUS), theme::line(c.accent), egui::StrokeKind::Middle);
+        }
+        if chip.clicked() {
+            pressed = Some(ChipAct::Order(i));
+        }
         let mut tx = r.left() + theme::VIS_CHIP_PAD.x;
         let col = c.text.gamma_multiply(0.6);
         ui.painter().galley(egui::pos2(tx, r.center().y - num.size().y * 0.5), num.clone(), col);
@@ -806,6 +827,10 @@ fn chip_row(ui: &mut egui::Ui, m: &Mc, items: &[(String, bool)], rects: &mut Vec
         ui.painter().galley(egui::pos2(tx, r.center().y - name.size().y * 0.5), name.clone(), c.text);
         tx += name.size().x + theme::VIS_CHIP_GAP;
         let Some((it, filtered)) = items.get(i) else { continue };
+        rects.push((format!("Order of {it}"), egui::Rect::from_min_max(r.min, egui::pos2(tx + theme::VIS_FILTER_ICON, r.bottom()))));
+        let icon = if descends { theme::ph::SORT_DESCENDING } else { theme::ph::SORT_ASCENDING };
+        ui.painter().text(egui::pos2(tx + theme::VIS_FILTER_ICON * 0.5, r.center().y), egui::Align2::CENTER_CENTER, icon, egui::FontId::proportional(theme::VIS_FILTER_ICON), if chip.hovered() { c.accent } else { c.text2 });
+        tx += theme::VIS_FILTER_ICON + theme::VIS_CHIP_GAP;
         let fr = egui::Rect::from_center_size(egui::pos2(tx + theme::VIS_FILTER_ICON * 0.5, r.center().y), egui::Vec2::splat(theme::VIS_FILTER_ICON));
         rects.push((format!("{} {it}", fw::FUNNEL), fr));
         if funnel(ui, m, ("vis_chip_f", i), fr, *filtered).clicked() {

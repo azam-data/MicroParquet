@@ -374,7 +374,7 @@ fn natural_cmp(a: &str, b: &str) -> Ordering {
 
 /// One label of a key field: blanks last, numbers and dates by value, text in natural order.
 fn cmp_label(orders: &HashMap<Option<String>, f64>, numeric: bool, order: &SortOrder, a: &Option<String>, b: &Option<String>) -> Ordering {
-    cmp_label_in(orders, numeric, false, order, a, b)
+    cmp_label_in(orders, numeric, false, order, false, a, b)
 }
 
 /// Where a label of a lookup field sorts (M1): the values first, then "(blank)", "(blank key)", "(no match)", whatever the order chosen.
@@ -382,7 +382,7 @@ fn lookup_rank(k: &Option<String>) -> u8 {
     crate::model::key_rank(k)
 }
 
-fn cmp_label_in(orders: &HashMap<Option<String>, f64>, numeric: bool, lookup: bool, order: &SortOrder, a: &Option<String>, b: &Option<String>) -> Ordering {
+fn cmp_label_in(orders: &HashMap<Option<String>, f64>, numeric: bool, lookup: bool, order: &SortOrder, descending: bool, a: &Option<String>, b: &Option<String>) -> Ordering {
     if lookup {
         let (ra, rb) = (lookup_rank(a), lookup_rank(b));
         if ra != rb && (ra > 0 || rb > 0) {
@@ -391,7 +391,7 @@ fn cmp_label_in(orders: &HashMap<Option<String>, f64>, numeric: bool, lookup: bo
     }
     if !order.is_natural() {
         // a custom list or Tenor (U3): blanks last, then the listed or parsed values in order
-        return order.compare(a, b);
+        return order.compare_dir(a, b, descending);
     }
     match (a, b) {
         (None, None) => Ordering::Equal,
@@ -400,10 +400,12 @@ fn cmp_label_in(orders: &HashMap<Option<String>, f64>, numeric: bool, lookup: bo
         (Some(x), Some(y)) => {
             if numeric {
                 if let (Some(p), Some(q)) = (orders.get(a), orders.get(b)) {
-                    return p.partial_cmp(q).unwrap_or(Ordering::Equal);
+                    let o = p.partial_cmp(q).unwrap_or(Ordering::Equal);
+                    return if descending { o.reverse() } else { o };
                 }
             }
-            natural_cmp(x, y)
+            let o = natural_cmp(x, y);
+            if descending { o.reverse() } else { o }
         }
     }
 }
@@ -534,14 +536,14 @@ pub fn build_pivot(lf: LazyFrame, spec: &PivotSpec) -> Result<PivotBuild> {
     }
 
     let sort = spec.sort_by_value;
-    let field_orders: Vec<SortOrder> = all_fields
+    let field_orders: Vec<(SortOrder, bool)> = all_fields
         .iter()
-        .map(|f| spec.field_orders.iter().find(|o| o.field == **f).map(|o| o.order.clone()).unwrap_or_default())
+        .map(|f| spec.field_orders.iter().find(|o| o.field == **f).map(|o| (o.order.clone(), o.descending)).unwrap_or_default())
         .collect();
     let is_lookup: Vec<bool> = all_fields.iter().map(|f| spec.model_fields.iter().any(|m| &m.name == *f)).collect();
     let by_labels = |a: &Key, b: &Key, idx0: usize| -> Ordering {
         for (p, (x, y)) in a.iter().zip(b.iter()).enumerate() {
-            let o = cmp_label_in(&orders[idx0 + p], numeric_key[idx0 + p], is_lookup[idx0 + p], &field_orders[idx0 + p], x, y);
+            let o = cmp_label_in(&orders[idx0 + p], numeric_key[idx0 + p], is_lookup[idx0 + p], &field_orders[idx0 + p].0, field_orders[idx0 + p].1, x, y);
             if o != Ordering::Equal {
                 return o;
             }
@@ -570,7 +572,7 @@ pub fn build_pivot(lf: LazyFrame, spec: &PivotSpec) -> Result<PivotBuild> {
                     (None, Some(_)) => Ordering::Greater,
                     (Some(_), None) => Ordering::Less,
                 };
-                let o = o.then_with(|| cmp_label_in(&orders[k - 1], numeric_key[k - 1], is_lookup[k - 1], &field_orders[k - 1], &a[k - 1], &b[k - 1]));
+                let o = o.then_with(|| cmp_label_in(&orders[k - 1], numeric_key[k - 1], is_lookup[k - 1], &field_orders[k - 1].0, field_orders[k - 1].1, &a[k - 1], &b[k - 1]));
                 if o != Ordering::Equal {
                     return o;
                 }
