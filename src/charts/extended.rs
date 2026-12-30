@@ -188,7 +188,7 @@ pub fn resolve(chart: &SavedExtendedChart, cols: &[(String, DataType)], roles: &
     if is_design(&chart.kind) {
         return crate::designs::fit::resolve(chart, cols, roles, control);
     }
-    let mut out = SavedExtendedChart { id: chart.id.clone(), title: chart.title.clone(), kind: chart.kind.clone(), tab: chart.tab.clone(), top_n: chart.top_n, months_ahead: chart.months_ahead, map: chart.map.clone(), ..Default::default() };
+    let mut out = SavedExtendedChart { id: chart.id.clone(), title: chart.title.clone(), kind: chart.kind.clone(), tab: chart.tab.clone(), top_n: chart.top_n, months_ahead: chart.months_ahead, map: chart.map.clone(), palette: chart.palette, ..Default::default() };
     let numeric: Vec<String> = cols.iter().filter(|(_, t)| t.is_numeric()).map(|(n, _)| n.clone()).collect();
     let weight = |c: &str| crate::measures::rate_weight_column(&numeric, control, c, roles);
     let fits = |t: &DataType, wants: Wants| match wants {
@@ -503,7 +503,7 @@ impl Drawing {
 /// The tile's drawing, in `rect`. `title` is drawn at the top (the PDF's tile has no header of its own; the app's tile passes "").
 pub fn extended_layout(data: &ExtendedData, title: &str, rect: Rect, dark: bool) -> Result<ChartLayout, String> {
     dashboard_form_check(&data.chart.kind)?;
-    let l = drawing(data, title)?.layout(rect, dark);
+    let l = super::looks::with_palette(data.chart.palette, || drawing(data, title).map(|d| d.layout(rect, dark)))?;
     match &l.message {
         // a file never holds a chart's fault in place of the chart
         Some(why) if (is_recipe(&data.chart.kind) || is_design(&data.chart.kind)) && !crate::recipes::draw::for_screen() => Err(why.clone()),

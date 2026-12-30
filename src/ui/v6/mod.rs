@@ -83,6 +83,7 @@ pub mod visuals_fields;
 pub mod visuals_filters;
 pub mod visuals_inspector;
 pub mod visuals_format;
+pub mod visuals_looks;
 pub mod visuals_more;
 pub mod visuals_python;
 

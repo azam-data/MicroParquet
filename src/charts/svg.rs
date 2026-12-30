@@ -51,7 +51,9 @@ pub fn layout_svg(l: &ChartLayout, alt: &str) -> String {
             Prim::Tris { tris, fill } => {
                 let d: String = tris.iter().map(|t| format!("M{} {}L{} {}L{} {}Z", n(t[0].x), n(t[0].y), n(t[1].x), n(t[1].y), n(t[2].x), n(t[2].y))).collect();
                 let c = paint(*fill);
-                let _ = write!(o, "<path d=\"{d}\" fill=\"{c}\" stroke=\"{c}\" stroke-width=\"0.3\"/>");
+                // the hairline closes the seams of a solid shape; on a see-through one it would show as stripes
+                let seam = if fill.a() == 255 { format!(" stroke=\"{c}\" stroke-width=\"0.3\"") } else { String::new() };
+                let _ = write!(o, "<path d=\"{d}\" fill=\"{c}\"{seam}/>");
             }
             Prim::Flat { tris, outline, fill } => {
                 let shapes: Vec<&[Pos2]> = if outline.is_empty() { tris.iter().map(|t| t.as_slice()).collect() } else { outline.iter().map(|r| r.as_slice()).collect() };

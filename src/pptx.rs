@@ -6,6 +6,7 @@
 //! line saying so, never a different chart.
 
 use crate::charts::data::{waterfall_from_data, ChartData, StepKind};
+use crate::charts::looks::{with_palette, LineShape, RoundShape};
 use crate::charts::spec::{ChartKind, Stack};
 use crate::dashboard::*;
 use crate::kpi::{KpiSpec, KpiUnit, ThresholdColour, Tone};
@@ -98,6 +99,8 @@ pub(crate) struct ChartPart {
     pub(crate) second_kind: &'static str,
     /// How the axes are written (v6 V2): category names cut with "…", every n-th, ticks in the unit.
     pub(crate) fit: AxisFit,
+    /// Its lines are drawn as curves.
+    pub(crate) smooth: bool,
     /// v6 T6: a bullet. Its last series is then the targets, unseen but for their ticks.
     pub(crate) bullet: Option<BulletPart>,
 }
@@ -185,7 +188,7 @@ const CHART_NAMES_SHARE: f32 = 0.3;
 /// Applies the v6 V2 rule to a slide chart whose amounts were divided by `div`.
 fn fit_axes(mut part: ChartPart, div: f64, room: &ChartRoom) -> ChartPart {
     use crate::charts::layout::{ApproxMeasure, Measure};
-    if part.kind == "donut" || part.mini || part.categories.is_empty() {
+    if is_round(part.kind) || part.mini || part.categories.is_empty() {
         return part;
     }
     part.fit.pt = room.pt;
@@ -321,7 +324,16 @@ fn table_of_chart(c: &ChartData, scale: &(f64, usize, String), why: &str) -> Bod
     Body::Table { head, rows, indent: vec![0; n], bold: vec![false; n], note: Some(why.to_string()) }
 }
 
+/// A chart of the parts of a whole: no axes, a colour and a legend entry for each part.
+fn is_round(kind: &str) -> bool {
+    matches!(kind, "donut" | "pie")
+}
+
 pub(crate) fn chart_body(c: &ChartData, scale: &(f64, usize, String), room: &ChartRoom) -> Body {
+    with_palette(c.spec.palette, || chart_body_in_palette(c, scale, room))
+}
+
+fn chart_body_in_palette(c: &ChartData, scale: &(f64, usize, String), room: &ChartRoom) -> Body {
     // v6 P3: a Python chart goes on the slide as its picture (the same one the app and the PDF show)
     if let Some(p) = &c.picture {
         return match p.png() {
@@ -377,7 +389,7 @@ pub(crate) fn chart_body(c: &ChartData, scale: &(f64, usize, String), room: &Cha
             };
             let grouping = if kind == "area" && grouping == "clustered" { "standard" } else { grouping };
             let (div0, _) = measure_scale(spec, 0, scale);
-            let part = fit_axes(ChartPart { kind, grouping, horizontal: spec.horizontal && kind == "bar", categories: c.categories.clone(), series, unit: units[0].clone(), numfmt: if units[0] == "%" { "#,##0.0" } else { money_fmt(&units[0]) }, secondary, unit2, mini: false, second_kind: if line.is_some() { "line" } else { "" }, fit: AxisFit::default(), bullet: None }, div0, room);
+            let part = fit_axes(ChartPart { kind, grouping, horizontal: spec.horizontal && kind == "bar", categories: c.categories.clone(), series, unit: units[0].clone(), numfmt: if units[0] == "%" { "#,##0.0" } else { money_fmt(&units[0]) }, secondary, unit2, mini: false, second_kind: if line.is_some() { "line" } else { "" }, fit: AxisFit::default(), smooth: spec.line_shape() == LineShape::Smooth, bullet: None }, div0, room);
             Body::Chart(match &bullet {
                 Some(b) => with_ticks(part, b, div0, measure_scale(spec, 0, scale).1, room),
                 None => part,
@@ -388,22 +400,22 @@ pub(crate) fn chart_body(c: &ChartData, scale: &(f64, usize, String), room: &Cha
             let fit = AxisFit { pt: room.pt, values: if room.values { ["0%".to_string(), String::new()] } else { Default::default() }, ..AxisFit::default() };
             let row = c.values.first().cloned().unwrap_or_default();
             Body::Chart(ChartPart {
-                kind: "donut",
+                kind: if spec.marks.round == RoundShape::Pie { "pie" } else { "donut" },
                 grouping: "standard",
                 horizontal: false,
                 categories: c.categories.clone(),
-                series: vec![Series { name: c.measure_names.first().cloned().unwrap_or_default(), values: row.iter().map(|v| scaled(*v, div)).collect(), colour: colour_of(0), points: crate::charts::visual_draw::export_colours(c).unwrap_or_default(), hidden: false }],
+                series: vec![Series { name: c.measure_names.first().cloned().unwrap_or_default(), values: row.iter().map(|v| scaled(*v, div)).collect(), colour: colour_of(0), points: crate::charts::visual_draw::export_colours(c).unwrap_or_else(|| (0..c.categories.len()).map(colour_of).collect()), hidden: false }],
                 unit: measure_unit(spec, 0, scale),
                 numfmt: money_fmt(&measure_unit(spec, 0, scale)),
                 secondary: Vec::new(),
                 unit2: String::new(),
-                mini: false, second_kind: "", fit, bullet: None,
+                mini: false, second_kind: "", fit, smooth: false, bullet: None,
             })
         }
         ChartKind::Histogram => match &c.hist {
             Some(h) => {
                 let cats: Vec<String> = h.counts.iter().enumerate().map(|(i, _)| format!("{} \u{2013} {}", format_with_commas(h.edges[i], 2), format_with_commas(h.edges.get(i + 1).copied().unwrap_or(h.edges[i]), 2))).collect();
-                Body::Chart(fit_axes(ChartPart { kind: "bar", grouping: "clustered", horizontal: false, categories: cats, series: vec![Series { name: "Count".into(), values: h.counts.iter().map(|n| Some(*n as f64)).collect(), colour: colour_of(0), points: Vec::new(), hidden: false }], unit: plain("Count"), numfmt: "#,##0", secondary: Vec::new(), unit2: String::new(), mini: false, second_kind: "", fit: AxisFit::default(), bullet: None }, 1.0, room))
+                Body::Chart(fit_axes(ChartPart { kind: "bar", grouping: "clustered", horizontal: false, categories: cats, series: vec![Series { name: "Count".into(), values: h.counts.iter().map(|n| Some(*n as f64)).collect(), colour: colour_of(0), points: Vec::new(), hidden: false }], unit: plain("Count"), numfmt: "#,##0", secondary: Vec::new(), unit2: String::new(), mini: false, second_kind: "", fit: AxisFit::default(), smooth: false, bullet: None }, 1.0, room))
             }
             None => Body::Note("The histogram has no bins.".into()),
         },
@@ -436,7 +448,7 @@ pub(crate) fn chart_body(c: &ChartData, scale: &(f64, usize, String), room: &Cha
                     numfmt: money_fmt(&measure_unit(spec, 0, scale)),
                     secondary: Vec::new(),
                     unit2: String::new(),
-                    mini: false, second_kind: "", fit: AxisFit::default(), bullet: None,
+                    mini: false, second_kind: "", fit: AxisFit::default(), smooth: false, bullet: None,
                 }, div, room))
             }
         },
@@ -520,7 +532,7 @@ fn kpi_body(k: &crate::kpi::KpiValue, spec: &KpiSpec, default_unit: KpiUnit) -> 
         graphic: v.graphic.clone(),
         spark: if v.spark.iter().flatten().count() > 1 {
             let labels: Vec<String> = if k.spark_labels.len() == v.spark.len() { k.spark_labels.clone() } else { (1..=v.spark.len()).map(|i| i.to_string()).collect() };
-            Some(ChartPart { kind: "line", grouping: "standard", horizontal: false, categories: labels, series: vec![Series { name: spec.title.clone(), values: v.spark.clone(), colour: colour_of(0), points: Vec::new(), hidden: false }], unit: String::new(), numfmt: "#,##0.00", secondary: Vec::new(), unit2: String::new(), mini: true, second_kind: "", fit: AxisFit::default(), bullet: None })
+            Some(ChartPart { kind: "line", grouping: "standard", horizontal: false, categories: labels, series: vec![Series { name: spec.title.clone(), values: v.spark.clone(), colour: colour_of(0), points: Vec::new(), hidden: false }], unit: String::new(), numfmt: "#,##0.00", secondary: Vec::new(), unit2: String::new(), mini: true, second_kind: "", fit: AxisFit::default(), smooth: false, bullet: None })
         } else {
             None
         },
@@ -564,6 +576,10 @@ pub(crate) fn body_for(data: &ItemData, scale: &(f64, usize, String), kpi: &Opti
 /// running share in % on the right axis, Slope = one line per category from the first value to the second. Numbers are the ones the
 /// app and the PDF draw, as they are (no scaling), so the slide agrees with the dashboard.
 pub(crate) fn extended_body(e: &crate::charts::extended::ExtendedData) -> Body {
+    with_palette(e.chart.palette, || extended_body_in_palette(e))
+}
+
+fn extended_body_in_palette(e: &crate::charts::extended::ExtendedData) -> Body {
     use crate::charts::extended::Cell;
     let (p, c) = (&e.pairs, &e.chart);
     let fallback = |why: &str| {
@@ -584,7 +600,7 @@ pub(crate) fn extended_body(e: &crate::charts::extended::ExtendedData) -> Body {
         unit2: String::new(),
         mini: false,
         second_kind: "",
-        fit: AxisFit::default(), bullet: None,
+        fit: AxisFit::default(), smooth: false, bullet: None,
     };
     match e.chart.kind.trim().to_ascii_lowercase().as_str() {
         "combo" => {
@@ -684,12 +700,12 @@ pub(crate) fn chart_xml(c: &ChartPart) -> String {
         let fill = if s.hidden { "<a:noFill/>".to_string() } else { format!("<a:solidFill><a:srgbClr val=\"{}\"/></a:solidFill>", hex6(s.colour)) };
         let sp = match kind {
             "line" | "radar" => format!("<c:spPr><a:ln w=\"28575\" cap=\"rnd\"><a:solidFill><a:srgbClr val=\"{}\"/></a:solidFill><a:round/></a:ln></c:spPr><c:marker><c:symbol val=\"none\"/></c:marker>", hex6(s.colour)),
-            "donut" => String::new(),
+            "donut" | "pie" => String::new(),
             _ => format!("<c:spPr>{}</c:spPr>{}", fill, if kind == "bar" { "<c:invertIfNegative val=\"0\"/>" } else { "" }),
         };
-        let point = |k: usize| s.points.get(k).copied().unwrap_or_else(|| if kind == "donut" { colour_of(k) } else { s.colour });
-        let dpts: String = if kind == "donut" || (kind == "bar" && !s.points.is_empty()) {
-            let shape = if kind == "donut" { "" } else { "<c:invertIfNegative val=\"0\"/>" };
+        let point = |k: usize| s.points.get(k).copied().unwrap_or_else(|| if is_round(kind) { colour_of(k) } else { s.colour });
+        let dpts: String = if is_round(kind) || (kind == "bar" && !s.points.is_empty()) {
+            let shape = if is_round(kind) { "" } else { "<c:invertIfNegative val=\"0\"/>" };
             (0..n).map(|k| format!("<c:dPt><c:idx val=\"{}\"/>{shape}<c:bubble3D val=\"0\"/><c:spPr><a:solidFill><a:srgbClr val=\"{}\"/></a:solidFill></c:spPr></c:dPt>", k, hex6(point(k)))).collect()
         } else {
             String::new()
@@ -705,7 +721,7 @@ pub(crate) fn chart_xml(c: &ChartPart) -> String {
             let (place, percent) = match kind {
                 "bar" => ("<c:dLblPos val=\"outEnd\"/>", false),
                 "line" => ("<c:dLblPos val=\"t\"/>", false),
-                "donut" => ("", true),
+                "donut" | "pie" => ("", true),
                 _ => ("", false),
             };
             let ink = if percent { "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill>" } else { "" };
@@ -726,7 +742,7 @@ pub(crate) fn chart_xml(c: &ChartPart) -> String {
             last = n + 1,
             n = n,
             pts = pts,
-            smooth = if kind == "line" { "<c:smooth val=\"0\"/>" } else { "" }
+            smooth = if kind == "line" { format!("<c:smooth val=\"{}\"/>", u8::from(c.smooth)) } else { String::new() }
         )
     };
     let overlap = if c.bullet.is_some() || c.grouping == "stacked" || c.grouping == "percentStacked" { "<c:overlap val=\"100\"/>" } else { "" };
@@ -736,6 +752,7 @@ pub(crate) fn chart_xml(c: &ChartPart) -> String {
         "line" => format!("<c:lineChart><c:grouping val=\"standard\"/><c:varyColors val=\"0\"/>{}<c:marker val=\"1\"/><c:axId val=\"{}\"/><c:axId val=\"{}\"/></c:lineChart>", sers, ax.0, ax.1),
         "radar" => format!("<c:radarChart><c:radarStyle val=\"marker\"/><c:varyColors val=\"0\"/>{}<c:axId val=\"{}\"/><c:axId val=\"{}\"/></c:radarChart>", sers, ax.0, ax.1),
         "area" => format!("<c:areaChart><c:grouping val=\"{}\"/><c:varyColors val=\"0\"/>{}<c:axId val=\"{}\"/><c:axId val=\"{}\"/></c:areaChart>", c.grouping, sers, ax.0, ax.1),
+        "pie" => format!("<c:pieChart><c:varyColors val=\"1\"/>{}<c:firstSliceAng val=\"0\"/></c:pieChart>", sers),
         _ => format!("<c:doughnutChart><c:varyColors val=\"1\"/>{}<c:firstSliceAng val=\"0\"/><c:holeSize val=\"55\"/></c:doughnutChart>", sers),
     };
     let first: String = c.series.iter().enumerate().filter(|(i, _)| !c.secondary.contains(i)).map(|(i, s)| ser_xml(i, s, c.kind)).collect();
@@ -745,7 +762,7 @@ pub(crate) fn chart_xml(c: &ChartPart) -> String {
     if !second.is_empty() {
         groups.push_str(&group(second_kind, &second, (113, 114)));
     }
-    let axes = if c.kind == "donut" {
+    let axes = if is_round(c.kind) {
         String::new()
     } else {
         let (cat_pos, val_pos) = if c.horizontal { ("l", "b") } else { ("b", "l") };
@@ -791,7 +808,7 @@ pub(crate) fn chart_xml(c: &ChartPart) -> String {
         }
         x
     };
-    let hide_legend = c.mini || (c.series.len() == 1 && c.kind != "donut") || c.series.iter().any(|s| s.hidden);
+    let hide_legend = c.mini || (c.series.len() == 1 && !is_round(c.kind)) || c.series.iter().any(|s| s.hidden);
     let legend = if hide_legend { String::new() } else { "<c:legend><c:legendPos val=\"b\"/><c:overlay val=\"0\"/></c:legend>".to_string() };
     format!(
         "{XML}<c:chartSpace xmlns:c=\"{NS_C}\" xmlns:a=\"{NS_A}\" xmlns:r=\"{NS_R}\"><c:roundedCorners val=\"0\"/><c:chart><c:autoTitleDeleted val=\"1\"/><c:plotArea><c:layout/>{groups}{axes}</c:plotArea>{legend}<c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/></c:chart><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz=\"{size}\"/></a:pPr><a:endParaRPr lang=\"en-US\"/></a:p></c:txPr><c:externalData r:id=\"rId1\"><c:autoUpdate val=\"0\"/></c:externalData></c:chartSpace>"

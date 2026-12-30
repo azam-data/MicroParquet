@@ -10,6 +10,7 @@
 //! The HTML never loads anything: ECharts itself is compiled in (`assets/vendor/echarts/`), and the page
 //! has no `http`/`https` address of its own.
 
+use super::looks::{LineShape, RoundShape};
 use super::axis::{padded_floor, diverging_text, nice_ticks, value_text, ValueKind};
 use super::labels::LabelPlan;
 use super::spec::LabelMode;
@@ -462,9 +463,10 @@ fn mark_lines(env: &Env, p: &Plan, horizontal: bool) -> (Option<Value>, Option<V
 
 // ------------------------------------------------------------------------------- cartesian forms
 
-/// The rounded data-end of a bar: [top-left, top-right, bottom-right, bottom-left] in ECharts order.
-fn radius(positive: bool, horizontal: bool) -> Value {
-    let r = t::BAR_RADIUS_PX as f64;
+/// The rounded data-end of a bar: [top-left, top-right, bottom-right, bottom-left] in ECharts order; `half`: a half-round end.
+fn radius(positive: bool, horizontal: bool, half: bool) -> Value {
+    // ECharts takes a radius that is too large as the largest that fits: half the bar's thickness
+    let r = if half { t::BAR_MAX_PX_LABELLED } else { t::BAR_RADIUS_PX } as f64;
     match (horizontal, positive) {
         (false, true) => json!([r, r, 0, 0]),
         (false, false) => json!([0, 0, r, r]),
@@ -531,7 +533,7 @@ fn bar_series(env: &Env, p: &Plan, grid: usize, horizontal: bool) -> Vec<Value> 
                 let rounded = if !stacked { true } else { top_pos[c] == Some(si) || low_neg[c] == Some(si) };
                 let mut item = json!({"value": num(shown), "tip": env.tip(p, si, c, v)});
                 if rounded {
-                    item["itemStyle"] = json!({"borderRadius": radius(raw >= 0.0, horizontal)});
+                    item["itemStyle"] = json!({"borderRadius": radius(raw >= 0.0, horizontal, spec.rounds_bars())});
                 } else {
                     item["itemStyle"] = json!({"borderRadius": 0});
                 }
@@ -706,14 +708,14 @@ fn line_series(env: &Env, p: &Plan, grid: usize) -> Vec<Value> {
                             item["label"]["color"] = json!(hx(env.ink.ink2));
                         }
                     }
-                    if !markers {
+                    if !markers || spec.marks.no_dots {
                         // a line without markers still needs a (tiny, invisible) symbol to carry its end label
                         item["symbol"] = json!("circle");
                         item["symbolSize"] = json!(0);
                     }
                 } else if point_value {
                     item["label"] = label_style(env, &env.txt(p.vk, raw, false), "top");
-                    if !markers {
+                    if !markers || spec.marks.no_dots {
                         item["symbol"] = json!("circle");
                         item["symbolSize"] = json!(0);
                     }
@@ -722,14 +724,17 @@ fn line_series(env: &Env, p: &Plan, grid: usize) -> Vec<Value> {
             })
             .collect();
         let mut ser = json!({
-            "name": lit(&s.name), "type": "line", "xAxisIndex": grid, "yAxisIndex": grid, "data": data, "smooth": false,
-            "symbol": if markers { "circle" } else { "none" }, "symbolSize": t::MARKER_PX,
+            "name": lit(&s.name), "type": "line", "xAxisIndex": grid, "yAxisIndex": grid, "data": data, "smooth": spec.line_shape() == LineShape::Smooth,
+            "symbol": if markers && !spec.marks.no_dots { "circle" } else { "none" }, "symbolSize": t::MARKER_PX,
             "lineStyle": {"width": t::LINE_PX, "color": hx(s.colour), "cap": "round", "join": "round"},
             "itemStyle": {"color": hx(s.colour), "borderColor": surface, "borderWidth": t::MARKER_RING_PX},
             "emphasis": {"focus": "none"}, "connectNulls": false
         });
-        if spec.stepped {
-            ser["step"] = json!("end");
+        match spec.line_shape() {
+            LineShape::Stepped => ser["step"] = json!("end"),
+            // the curve never goes past the points it joins, as in the app
+            LineShape::Smooth => ser["smoothMonotone"] = json!("x"),
+            LineShape::Straight => {}
         }
         if direct && p.series.len() > 1 {
             // end labels of nearby curves are nudged apart vertically
@@ -1165,10 +1170,10 @@ fn donut_series(env: &Env) -> Result<Vec<Value>> {
         .filter_map(|(i, c)| data.values.first().and_then(|r| r.get(i)).copied().flatten().map(|v| (c.clone(), v, data.rows.first().and_then(|r| r.get(i)).copied().unwrap_or(0))))
         .collect();
     if parts.len() < 2 {
-        bail!("A donut needs at least 2 parts, but this chart has {}. Choose another form.", parts.len());
+        bail!("A {} needs at least 2 parts, but this chart has {}. Choose another form.", data.spec.marks.round.word(), parts.len());
     }
     if parts.iter().any(|(_, v, _)| *v < 0.0) {
-        bail!("A donut cannot show negative values. Use a bar chart.");
+        bail!("A {} cannot show negative values. Use a bar chart.", data.spec.marks.round.word());
     }
     let total: f64 = parts.iter().map(|p| p.1).sum();
     // colours by name in the order of the parts; past the eighth the de-emphasised grey (and every part keeps its own label)
@@ -1187,14 +1192,25 @@ fn donut_series(env: &Env) -> Result<Vec<Value>> {
                    "label": {"show": share >= 1.0, "formatter": lit(&text)}, "labelLine": {"show": share >= 1.0}})
         })
         .collect();
-    Ok(vec![json!({
-        "type": "pie", "radius": ["46%", "64%"], "center": ["50%", "55%"], "data": items, "avoidLabelOverlap": true, "minShowLabelAngle": 3.6,
+    let (radius, centre) = match data.spec.marks.round {
+        RoundShape::Donut => (["46%", "64%"], ["50%", "55%"]),
+        RoundShape::Pie => (["0%", "64%"], ["50%", "55%"]),
+        RoundShape::HalfDonut => (["66%", "92%"], ["50%", "76%"]),
+    };
+    let mut pie = json!({
+        "type": "pie", "radius": radius, "center": centre, "data": items, "avoidLabelOverlap": true, "minShowLabelAngle": 3.6,
         "itemStyle": {"borderColor": hx(env.ink.surface), "borderWidth": 2},
         // outside the ring with leader lines; labels that would overlap are hidden (they are in the tooltip)
         "label": {"show": true, "position": "outside", "color": hx(env.ink.ink), "fontFamily": t::FONT_HTML, "fontSize": t::label_pt()},
         "labelLine": {"show": true, "length": 14, "length2": 10, "lineStyle": {"color": hx(env.ink.muted), "width": 1}},
         "labelLayout": {"hideOverlap": true}
-    })])
+    });
+    if data.spec.marks.round == RoundShape::HalfDonut {
+        // ECharts counts from 3 o'clock, against the clock: from 9 o'clock over the top to 3 o'clock
+        pie["startAngle"] = json!(180);
+        pie["endAngle"] = json!(360);
+    }
+    Ok(vec![pie])
 }
 
 /// Sankey: the series (rows of the table) are the "from" nodes, the categories the "to" nodes, and each
@@ -1471,7 +1487,7 @@ fn finish(o: Map<String, Value>, spec: &ChartSpec, height: f64) -> Result<(Value
 /// The chart's option in both themes, with its height and table. Refusals (a donut with 6 parts, a
 /// waterfall that does not add up, bad advanced JSON) come back as errors with plain messages.
 pub fn chart_pair(data: &ChartData, opts: &LayoutOpts) -> Result<ChartOut> {
-    t::with_text_scale(data.spec.text_size.factor(), || chart_pair_scaled(data, opts))
+    super::looks::with_palette(data.spec.palette, || t::with_text_scale(data.spec.text_size.factor(), || chart_pair_scaled(data, opts)))
 }
 
 fn chart_pair_scaled(data: &ChartData, opts: &LayoutOpts) -> Result<ChartOut> {

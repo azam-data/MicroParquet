@@ -37,7 +37,7 @@ fn table() -> DataFrame {
     df!("District" => from, "Paid To" => to, "Wing" => wing, "Product" => product, "Report Date" => date, "Balance" => balance, "Interest Rate" => rate, "Net Flow" => net).expect("table")
 }
 
-fn open(name: &str, dark: bool) -> Rig {
+pub(super) fn open(name: &str, dark: bool) -> Rig {
     let mut r = rig(name, Panel6::Visuals, dark);
     r.app.open_in_memory_df("District deposits", table()).expect("open");
     pump(&mut r, "the table", &|r| r.app.status_message == "Opened 432 rows.");
@@ -46,7 +46,7 @@ fn open(name: &str, dark: bool) -> Rig {
     r
 }
 
-fn show(r: &mut Rig, kind: ExtendedChartKind) -> Result<ExtendedData, String> {
+pub(super) fn show(r: &mut Rig, kind: ExtendedChartKind) -> Result<ExtendedData, String> {
     r.app.shell6.charts_abc.selected = kind;
     let picks = &mut r.app.shell6.charts_abc.picks;
     *picks = Default::default();

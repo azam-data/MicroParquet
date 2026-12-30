@@ -3,6 +3,7 @@
 //! colours, and the slot is stored in the `ChartSpec`. Filtering one out later never repaints the
 //! others. A ninth name gets the de-emphasised "Other" colour; so does a series called "Other".
 
+use super::looks::{self, ChartPalette};
 use super::tokens::{self, SLOTS};
 use crate::chart::OTHER_LABEL;
 use serde::{Deserialize, Serialize};
@@ -12,6 +13,8 @@ use serde::{Deserialize, Serialize};
 pub enum Colour {
     /// Slot 0..8 of the categorical set (blue, orange, aqua, yellow, magenta, green, violet, red).
     Slot(usize),
+    /// The Base shade of a hue picked by hand while the chart is drawn in a palette of its own: the hue as the picker shows it.
+    Base(usize),
     /// The de-emphasised colour.
     Other,
     /// One of the two greys of older curves: 0 is the darker (more recent), 1 the fainter (older).
@@ -28,6 +31,7 @@ impl Colour {
     pub fn hex(&self, dark: bool) -> u32 {
         match self {
             Colour::Slot(i) => tokens::series_colour(*i, dark).unwrap_or_else(|| tokens::ink(dark).deemph),
+            Colour::Base(i) => looks::with_palette(ChartPalette::App, || Colour::Slot(*i).hex(dark)),
             Colour::Other => tokens::ink(dark).deemph,
             // the older curves: muted ink, then the de-emphasised grey (nearest the surface in each theme)
             Colour::Grey(0) => tokens::ink(dark).muted,
@@ -178,8 +182,9 @@ pub enum ColourPick {
 impl ColourPick {
     pub fn colour(&self) -> Colour {
         match self {
-            ColourPick::Slot { slot } if *slot < SLOTS => Colour::Slot(*slot),
-            ColourPick::Slot { .. } => Colour::Other,
+            ColourPick::Slot { slot } if *slot >= SLOTS => Colour::Other,
+            ColourPick::Slot { slot } if looks::palette_now().is_app() => Colour::Slot(*slot),
+            ColourPick::Slot { slot } => Colour::Base(*slot),
             ColourPick::Hex { hex } => Colour::Fixed(hex.0),
         }
     }

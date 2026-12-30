@@ -234,7 +234,7 @@ impl Pickers<'_> {
                 out.push(Field { id: "only is".into(), label: words::ONLY_IS.into(), items: c.values.iter().map(|v| same(v)).collect(), now: now.value });
             }
         }
-        let looks = [LookKind::App, LookKind::Blue].map(|l| (l.label().to_string(), l.label().to_string()));
+        let looks = LookKind::ALL.map(|l| (l.label().to_string(), l.label().to_string()));
         out.push(Field { id: "look".into(), label: words::LOOK.into(), items: looks.to_vec(), now: self.now.look.label().to_string() });
         out
     }
@@ -284,7 +284,7 @@ impl Pickers<'_> {
     pub fn with(&self, id: &str, value: &str) -> DesignUse {
         let mut u = self.now.clone();
         match id {
-            "look" => u.look = if value == LookKind::Blue.label() { LookKind::Blue } else { LookKind::App },
+            "look" => u.look = LookKind::named(value).unwrap_or_default(),
             "only" => {
                 let first = self.profile.columns.iter().find(|c| c.name == value).and_then(|c| c.values.first().cloned()).unwrap_or_default();
                 // no column: every row, also where the design would have started with one side

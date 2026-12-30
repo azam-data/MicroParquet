@@ -258,8 +258,10 @@ pub fn build_extended_chart(
     let mut notes = data.notes.clone();
     let title = title_of(&data.chart);
     if state.selected != ExtendedChartKind::ChoroplethMap {
-        let d = drawing(data, &title)?;
-        return Ok((d.layout(rect, dark), d.echarts(dark, &notes), None, notes));
+        return micro_parquet::charts::looks::with_palette(data.chart.palette, || {
+            let d = drawing(data, &title)?;
+            Ok((d.layout(rect, dark), d.echarts(dark, &notes), None, notes))
+        });
     }
     let values: BTreeMap<String, f64> = data.pairs.cats.iter().cloned().zip(data.pairs.v1.iter().copied()).collect();
     let Some(geo) = &state.loaded_map else {
@@ -273,8 +275,8 @@ pub fn build_extended_chart(
         return Ok((d.layout(rect, dark), d.echarts(dark, &notes), None, notes));
     };
     let spec = ChoroplethSpec { title, unit: data.chart.val_col.clone(), values, region_aliases: BTreeMap::from([("Barisal".into(), "Barishal".into())]) };
-    let (opt, report) = choropleth_echarts_option(&spec, geo, dark);
-    let (layout, _) = layout_choropleth(&spec, geo, rect.width(), rect.height(), dark);
+    let ((opt, report), (layout, _)) =
+        micro_parquet::charts::looks::with_palette(data.chart.palette, || (choropleth_echarts_option(&spec, geo, dark), layout_choropleth(&spec, geo, rect.width(), rect.height(), dark)));
     notes.push(if report.unmatched_data_regions.is_empty() {
         format!("Matched {} region(s) on map '{}'", report.matched.len(), geo.map_name)
     } else {
@@ -524,6 +526,18 @@ pub fn render_charts_abc_studio(
                     for n in [3, 6, 9, 12] {
                         if chips::chip(ui, &n.to_string(), state.picks.months_ahead.unwrap_or(6) == n).clicked() {
                             state.picks.months_ahead = Some(n);
+                        }
+                    }
+                });
+            }
+
+            // a recipe brings its own colours
+            if state.selected != ExtendedChartKind::Recipe {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(theme::semibold("Colours:").size(type_scale::CAPTION).color(theme::rgb(pal.text.secondary)));
+                    for p in micro_parquet::charts::looks::ChartPalette::ALL {
+                        if chips::chip(ui, p.label(), state.picks.palette == p).clicked() {
+                            state.picks.palette = p;
                         }
                     }
                 });

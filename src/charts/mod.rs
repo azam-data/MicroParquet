@@ -17,6 +17,7 @@ pub mod gallery;
 pub mod labels;
 pub mod layout;
 pub mod library;
+pub mod looks;
 pub mod pdf;
 pub mod pack;
 pub mod picture;

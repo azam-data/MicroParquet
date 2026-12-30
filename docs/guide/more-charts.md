@@ -24,7 +24,7 @@ When bars and lines do not show the point.
 
 ## 3. How to use it
 
-Pick the chart, then pick its columns. Point at a dot, bar or arrow to see its whole number.
+Pick the chart, then pick its columns. **Colours** offers App colours or Colourful. Point at a dot, bar or arrow to see its whole number.
 
 ## 4. Example
 

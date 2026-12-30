@@ -14,7 +14,7 @@ use eframe::egui;
 use micro_parquet::charts::extended::is_design;
 use micro_parquet::dashboard::{DashItemKind, DashPage};
 use micro_parquet::designs::draw::DesignDrawing;
-use micro_parquet::designs::{self, gallery, DesignUse, LookKind};
+use micro_parquet::designs::{self, gallery, DesignUse};
 use micro_parquet::project::SavedExtendedChart;
 use micro_parquet::shell6::Panel6;
 use std::sync::Arc;
@@ -327,7 +327,7 @@ impl MicroParquetApp {
 /// What the change to a design did, for Undo and the step log.
 pub(crate) fn change_label(was: &DesignUse, now: &DesignUse) -> String {
     if was.look != now.look {
-        return format!("Design look: {}", if now.look == LookKind::Blue { LookKind::Blue.label() } else { LookKind::App.label() });
+        return format!("Design look: {}", now.look.label());
     }
     if was.only != now.only {
         return match now.only.as_ref().filter(|o| !o.column.is_empty()) {

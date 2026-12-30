@@ -138,6 +138,9 @@ pub struct SavedExtendedChart {
     pub recipe: Option<crate::recipes::RecipeUse>,
     /// The ready-made design of a chart of the "Design" form, with its columns; the columns above are blank then.
     pub design: Option<crate::designs::DesignUse>,
+    /// Format 31: the colours of the marks; written only when it is not the app's own. (A design has its own `look`.)
+    #[serde(default, skip_serializing_if = "crate::charts::looks::ChartPalette::is_app")]
+    pub palette: crate::charts::looks::ChartPalette,
 }
 
 impl SavedExtendedChart {

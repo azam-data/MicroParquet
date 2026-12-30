@@ -14,7 +14,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 /// The format this build writes.
-pub const CURRENT: u32 = 30;
+pub const CURRENT: u32 = 31;
 
 /// RELEASE STEP: the format of the first release. `None` while nothing is released: only `CURRENT` opens. At the first release
 /// it becomes `Some(CURRENT's number)` and never changes again (a release tag is refused while it is `None`).
@@ -25,6 +25,9 @@ pub const UPGRADES: &[Upgrade] = &[
     // descending orders: a pivot field's `descending` and a chart's `order_descending`. Both are written only when they are on, and
     // a format 29 file can only mean "off", so there is nothing to change in it.
     Upgrade { to: 30, project: same_project, recipe_line: same_line },
+    // a chart's `palette` and `marks`, a "More charts" chart's `palette`, and the "colourful" look of a design. Each is written only
+    // when it is not the look every format 30 file has, so there is nothing to change in one.
+    Upgrade { to: 31, project: same_project, recipe_line: same_line },
 ];
 
 fn same_project(_: &mut Value) -> Result<()> {

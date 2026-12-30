@@ -3,6 +3,7 @@
 //! drawing is matplotlib in the house style (fonts, palette, marks, titles). A Sankey and a treemap
 //! have no matplotlib form: they use plotly, and the script says so in a comment.
 
+use super::looks::{with_palette, LineShape, RoundShape};
 use super::axis::ValueKind;
 use super::colours::ColourMap;
 use super::data::{heatmap, waterfall_from_data, ChartData, StepKind};
@@ -85,7 +86,7 @@ fn preamble(w: &mut String, dark: bool, plotly: bool, decimals: usize, labels: &
         hexs(dk.deemph)
     );
     let ser = |d: bool| format!("[{}]", (0..t::SLOTS).filter_map(|i| t::series_colour(i, d)).map(hexs).collect::<Vec<_>>().join(", "));
-    let _ = writeln!(w, "SERIES = {} if not DARK else {}  # blue, orange, aqua, yellow, magenta, green, violet, red", ser(false), ser(true));
+    let _ = writeln!(w, "SERIES = {} if not DARK else {}  # {}", ser(false), ser(true), if super::looks::palette_now().is_app() { "blue, orange, aqua, yellow, magenta, green, violet, red" } else { "violet, green, pink, amber, blue, orange, sky, red" });
     let _ = writeln!(w, "FONT = [\"Source Sans 3\", \"Segoe UI\", \"DejaVu Sans\"]  # the first one installed is used");
     if !plotly {
         let _ = writeln!(
@@ -145,10 +146,19 @@ fn colours_of(data: &ChartData, opts: &LayoutOpts) -> (ColourMap, Vec<String>) {
     (cm, named)
 }
 
+/// A colour of the script's own list (`SERIES`), past the last the last.
+fn slot(i: usize, dark: bool) -> u32 {
+    let i = i.min(t::SLOTS - 1);
+    match super::looks::palette_now().colours(dark) {
+        Some(c) => c[i],
+        None => if dark { t::SERIES_DARK[i] } else { t::SERIES_LIGHT[i] },
+    }
+}
+
 fn colour_dict(data: &ChartData, cm: &ColourMap) -> String {
     let item = |n: &str, c: Option<super::colours::Colour>| {
-        let l = c.map(|c| c.hex(false)).unwrap_or(t::SERIES_LIGHT[0]);
-        let d = c.map(|c| c.hex(true)).unwrap_or(t::SERIES_DARK[0]);
+        let l = c.map(|c| c.hex(false)).unwrap_or_else(|| slot(0, false));
+        let d = c.map(|c| c.hex(true)).unwrap_or_else(|| slot(0, true));
         format!("{}: {} if not DARK else {}", s(n), hexs(l), hexs(d))
     };
     let mut items: Vec<String> = data.series.iter().filter(|n| !n.is_empty()).map(|n| item(n, cm.get(n))).collect();
@@ -305,6 +315,62 @@ def draw(ax, df, kind, stack="grouped", horizontal=False, colours=None, stepped=
     return names
 "##;
 
+/// The drawing function, with what the chart's own look adds to it: a curve through the points, no dots.
+fn draw_code(spec: &super::spec::ChartSpec) -> String {
+    let mut code = DRAW.to_string();
+    if spec.line_shape() == LineShape::Smooth {
+        code = code
+            .replace("                ax.fill_between(x, base, top, color=colour, alpha=0.35, linewidth=0)\n                ax.plot(x, top, color=colour, linewidth=2, solid_capstyle=\"round\", label=n)", "                ax.fill_between(curve(x, base)[0], curve(x, base)[1], curve(x, top)[1], color=colour, alpha=0.35, linewidth=0)\n                ax.plot(*curve(x, top), color=colour, linewidth=2, solid_capstyle=\"round\", label=n)")
+            .replace("ax.fill_between(x, 0, vals, color=colour, alpha=0.10, linewidth=0)", "ax.fill_between(curve(x, vals)[0], 0, curve(x, vals)[1], color=colour, alpha=0.10, linewidth=0)")
+            .replace("                ax.plot(x, vals, color=colour, linewidth=2, solid_capstyle=\"round\", drawstyle=drawstyle, label=n,\n                        marker=", "                ax.plot(*curve(x, vals), color=colour, linewidth=2, solid_capstyle=\"round\", label=n)\n                ax.plot(x, vals, color=colour, linewidth=0,\n                        marker=");
+        code = format!("{CURVE}{code}");
+    }
+    if spec.line_shape() == LineShape::Stepped {
+        // the area under a stepped line has the same steps
+        code = code
+            .replace("alpha=0.35, linewidth=0)", "alpha=0.35, linewidth=0, step=\"post\")")
+            .replace("alpha=0.10, linewidth=0)", "alpha=0.10, linewidth=0, step=\"post\")")
+            .replace("ax.plot(x, top, color=colour, linewidth=2,", "ax.plot(x, top, color=colour, linewidth=2, drawstyle=drawstyle,");
+    }
+    if spec.kind == ChartKind::Area && spec.stack == Stack::Percent {
+        code = code.replace("        base = [0.0] * len(pos)\n        for i, n in enumerate(names):\n            vals = [float", "        base = [0.0] * len(pos)\n        if len(names) > 1:\n            df = df.div(df.abs().sum(axis=1), axis=0) * 100  # each part's share of its own total\n        for i, n in enumerate(names):\n            vals = [float");
+    }
+    if spec.marks.no_dots {
+        code = code.replace("marker=\"o\" if len(pos) <= 24 and not (kind == \"area\" and len(names) > 1) else None", "marker=None");
+    }
+    if spec.rounds_bars() {
+        code = format!("\n# matplotlib has no rounded bars, so the bars have square ends here.{code}");
+    }
+    code
+}
+
+const CURVE: &str = r##"
+def curve(x, y, steps=16):
+    """The points as a curve that meets every one of them and never goes past them (monotone cubic); a gap stays a gap."""
+    xs, ys, run = [], [], []
+    for px, py in list(zip(x, y)) + [(None, None)]:
+        if py is not None and not math.isnan(py):
+            run.append((px, py))
+            continue
+        d = [(b[1] - a[1]) / (b[0] - a[0]) for a, b in zip(run, run[1:])]
+        t = [d[0]] + [0 if p * q <= 0 else 2 * p * q / (p + q) for p, q in zip(d, d[1:])] + [d[-1]] if d else [0]
+        for k, (a, b) in enumerate(zip(run, run[1:])):
+            h = b[0] - a[0]
+            for j in range(steps):
+                u = j / steps
+                v = (2*u**3 - 3*u**2 + 1) * a[1] + (u**3 - 2*u**2 + u) * h * t[k] + (3*u**2 - 2*u**3) * b[1] + (u**3 - u**2) * h * t[k + 1]
+                xs.append(a[0] + h * u)
+                ys.append(min(max(v, min(a[1], b[1])), max(a[1], b[1])))
+        if run:
+            xs.append(run[-1][0])
+            ys.append(run[-1][1])
+        if px is not None:
+            xs.append(px)
+            ys.append(float("nan"))
+        run = []
+    return xs, ys
+"##;
+
 fn ref_lines(data: &ChartData, panel: usize, horizontal: bool, opts: &LayoutOpts, measure: usize, out: &mut String, indent: &str, axname: &str) {
     let vk = value_kind(&data.spec, measure);
     // the lines, then their labels: staggered above the plot (vertical lines) or at the right end (horizontal lines), so
@@ -422,7 +488,7 @@ pub fn chart_to_python(data: &ChartData, opts: &LayoutOpts) -> Result<String> {
     if data.spec.measure_list().iter().any(|m| m.time.is_some()) {
         anyhow::bail!("{}", crate::model::PYTHON_REFUSAL);
     }
-    t::with_text_scale(data.spec.text_size.factor(), || chart_to_python_scaled(data, opts))
+    with_palette(data.spec.palette, || t::with_text_scale(data.spec.text_size.factor(), || chart_to_python_scaled(data, opts)))
 }
 
 fn chart_to_python_scaled(data: &ChartData, opts: &LayoutOpts) -> Result<String> {
@@ -484,7 +550,7 @@ fn cartesian(w: &mut String, data: &ChartData, opts: &LayoutOpts, cm: &ColourMap
         Stack::Percent => "percent",
         _ => "grouped",
     };
-    w.push_str(DRAW);
+    w.push_str(&draw_code(spec));
     let kind_of = |k: ChartKind| match k {
         ChartKind::Line => "line",
         ChartKind::Area => "area",
@@ -700,19 +766,24 @@ plt.show()"##;
 fn donut(w: &mut String, data: &ChartData, opts: &LayoutOpts, cm: &ColourMap) -> Result<()> {
     let vals: Vec<Option<f64>> = shown(data, 0, opts).first().cloned().unwrap_or_default();
     if vals.iter().flatten().count() < 2 {
-        bail!("A donut needs at least 2 parts, but this chart has {}. Choose another form.", vals.iter().flatten().count());
+        bail!("A {} needs at least 2 parts, but this chart has {}. Choose another form.", data.spec.marks.round.word(), vals.iter().flatten().count());
     }
     let mut cm = cm.clone();
     cm.assign_all(&data.categories);
     let colours: Vec<String> = data.categories.iter().enumerate().map(|(i, c)| {
-        let l = cm.get(c).map(|x| x.hex(false)).unwrap_or(t::SERIES_LIGHT[i.min(t::SLOTS - 1)]);
-        let d = cm.get(c).map(|x| x.hex(true)).unwrap_or(t::SERIES_DARK[i.min(t::SLOTS - 1)]);
+        let l = cm.get(c).map(|x| x.hex(false)).unwrap_or_else(|| slot(i, false));
+        let d = cm.get(c).map(|x| x.hex(true)).unwrap_or_else(|| slot(i, true));
         format!("{} if not DARK else {}", hexs(l), hexs(d))
     }).collect();
     let _ = writeln!(w, "\nparts = pd.DataFrame({{\"Part\": {}, \"Value\": {}}})", list_s(&data.categories), list_f(&vals));
+    let (pie, total) = match data.spec.marks.round {
+        RoundShape::Donut => ("parts[\"Value\"], colors=COLOURS, startangle=90, counterclock=False, wedgeprops=dict(width=0.42, edgecolor=SURFACE, linewidth=2)", "ax.text(0, 0, fmt(parts[\"Value\"].sum()), ha=\"center\", va=\"center\", fontsize=15, fontweight=\"semibold\")"),
+        RoundShape::Pie => ("parts[\"Value\"], colors=COLOURS, startangle=90, counterclock=False, wedgeprops=dict(edgecolor=SURFACE, linewidth=2)", "ax.text(0, -1.45, \"Total  \" + fmt(parts[\"Value\"].sum()), ha=\"center\", va=\"center\", fontsize=11, fontweight=\"semibold\")"),
+        RoundShape::HalfDonut => ("parts[\"Value\"] / parts[\"Value\"].sum() / 2, normalize=False, colors=COLOURS, startangle=180, counterclock=False, wedgeprops=dict(width=0.42, edgecolor=SURFACE, linewidth=2)", "ax.text(0, 0.08, fmt(parts[\"Value\"].sum()), ha=\"center\", va=\"center\", fontsize=15, fontweight=\"semibold\")"),
+    };
     let _ = writeln!(
         w,
-        "\nCOLOURS = [{}]\nfig, ax = plt.subplots(figsize=(8, 6))\nfig.subplots_adjust(top=0.80, right=0.66)\nwedges, _ = ax.pie(parts[\"Value\"], colors=COLOURS, startangle=90, counterclock=False, wedgeprops=dict(width=0.42, edgecolor=SURFACE, linewidth=2))\nring_labels(ax, wedges, parts)\nax.text(0, 0, fmt(parts[\"Value\"].sum()), ha=\"center\", va=\"center\", fontsize=15, fontweight=\"semibold\")\nax.legend([f\"{{p}}  {{lab(v)}}\" if LABELS != \"none\" else p for p, v in zip(parts[\"Part\"], parts[\"Value\"])], loc=\"center left\", bbox_to_anchor=(1, 0.5))\ntitles(fig, TITLE, SUBTITLE, FOOTNOTE)\nplt.show()",
+        "\nCOLOURS = [{}]\nfig, ax = plt.subplots(figsize=(8, 6))\nfig.subplots_adjust(top=0.80, right=0.66)\nwedges, _ = ax.pie({pie})\nring_labels(ax, wedges, parts)\n{total}\nax.legend([f\"{{p}}  {{lab(v)}}\" if LABELS != \"none\" else p for p, v in zip(parts[\"Part\"], parts[\"Value\"])], loc=\"center left\", bbox_to_anchor=(1, 0.5))\ntitles(fig, TITLE, SUBTITLE, FOOTNOTE)\nplt.show()",
         colours.join(", ")
     );
     Ok(())

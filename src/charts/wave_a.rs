@@ -15,13 +15,18 @@ fn rgb32(c: Rgb) -> Color32 {
     Color32::from_rgb(c.r, c.g, c.b)
 }
 
-/// The app's light or dark colours, with the deck's while a slide is drawn (`tokens::with_deck_palette`).
+/// The app's light or dark colours, with the chart's own palette (`looks::with_palette`), else the deck's while a slide is drawn
+/// (`tokens::with_deck_palette`).
 pub(crate) fn drawing_palette(dark: bool) -> crate::design::Palette {
     let mut pal = active_palette(dark);
-    if let Some(deck) = super::tokens::deck_palette() {
-        let of = |c: u32| Rgb::new((c >> 16) as u8, (c >> 8) as u8, c as u8);
-        pal.brand.brand = of(deck[0]);
-        pal.data.series = deck.map(of);
+    let own = super::looks::palette_now();
+    let of = |c: u32| Rgb::new((c >> 16) as u8, (c >> 8) as u8, c as u8);
+    if let Some(colours) = own.colours(dark).or_else(super::tokens::deck_palette) {
+        pal.brand.brand = of(colours[0]);
+        pal.data.series = colours.map(of);
+    }
+    if let Some(soft) = own.soft(dark) {
+        pal.brand.soft = of(soft);
     }
     pal
 }

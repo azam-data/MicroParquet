@@ -201,7 +201,7 @@ fn push_text(
 
 /// Build an offline Apache ECharts 6.1.0 JSON option for any Wave B chart using DS1 tokens.
 pub fn wave_b_echarts_option(chart: &WaveBChart, dark: bool) -> JsonValue {
-    let pal = active_palette(dark);
+    let pal = super::wave_a::drawing_palette(dark);
     let series_hex: Vec<String> = pal.data.series.iter().copied().map(hex_str).collect();
     let ink = hex_str(pal.text.primary);
     let muted = hex_str(pal.text.secondary);

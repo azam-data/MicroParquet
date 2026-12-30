@@ -14,7 +14,7 @@ use serde_json::{json, Value as JsonValue};
 
 use crate::charts::colours::ColourMap;
 use crate::charts::layout::{ChartLayout, Face, LText, Prim, Role};
-use crate::design::{active_palette, Rgb};
+use crate::design::Rgb;
 
 fn rgb32(c: Rgb) -> Color32 {
     Color32::from_rgb(c.r, c.g, c.b)
@@ -397,7 +397,7 @@ pub fn choropleth_echarts_option(
     geo: &GeoFeatureCollection,
     dark: bool,
 ) -> (JsonValue, ChoroplethJoinReport) {
-    let pal = active_palette(dark);
+    let pal = super::wave_a::drawing_palette(dark);
     let report = join_choropleth_data(spec, geo);
     let min_v = report.matched.values().copied().fold(f64::INFINITY, f64::min);
     let max_v = report.matched.values().copied().fold(f64::NEG_INFINITY, f64::max);
@@ -453,7 +453,7 @@ pub fn layout_choropleth(
     dark: bool,
 ) -> (ChartLayout, ChoroplethJoinReport) {
     let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(width.max(260.0), height.max(200.0)));
-    let pal = active_palette(dark);
+    let pal = super::wave_a::drawing_palette(dark);
     let report = join_choropleth_data(spec, geo);
 
     let mut out = ChartLayout {

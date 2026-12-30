@@ -24,6 +24,7 @@ impl SliceShape {
         if ang < 0.0 {
             ang += std::f32::consts::TAU;
         }
-        ang >= self.a0 && ang <= self.a1
+        // (a half donut starts before 12 o'clock)
+        [ang, ang - std::f32::consts::TAU].iter().any(|a| *a >= self.a0 && *a <= self.a1)
     }
 }

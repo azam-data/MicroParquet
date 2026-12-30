@@ -511,9 +511,9 @@ fn c2_the_gallery_shows_every_chart_once_and_a_click_takes_the_card() {
         let dlg = theme::dialog_report(&rig.ctx, &gallery_title()).expect("the dialog");
         assert!(inside(dlg.window, rig.ctx.content_rect()), "{what}: the gallery {:?} fits the window", dlg.window);
         let g = rig.app.chart_gallery.rects.clone();
-        assert_eq!(g.cards.len(), 17, "{what}: every card is drawn");
+        assert_eq!(g.cards.len(), 29, "{what}: every card is drawn");
         let names: std::collections::BTreeSet<&String> = g.cards.iter().map(|(n, _)| n).collect();
-        assert_eq!(names.len(), 17, "{what}: no card is drawn twice");
+        assert_eq!(names.len(), 29, "{what}: no card is drawn twice");
         for (i, (a, ra)) in g.cards.iter().enumerate() {
             for (b, rb) in g.cards.iter().skip(i + 1) {
                 assert!(!overlap(*ra, *rb), "{what}: the cards '{a}' and '{b}' overlap");
