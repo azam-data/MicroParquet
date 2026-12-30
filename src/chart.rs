@@ -2,6 +2,7 @@
 //! aggregation, calculated over the whole tab after its steps (never just the page on screen).
 //! The drawer shows the result; "Open chart data as tab" puts the table in a tab.
 
+use crate::charts::closing::ON_LAST;
 use crate::pivot_table::{key_text_expr, BLANK_LABEL};
 use crate::sort_lists::SortOrder;
 use anyhow::{bail, Context, Result};
@@ -81,8 +82,13 @@ pub fn validate_chart(schema: &Schema, spec: &ChartSpec) -> Result<()> {
 }
 
 /// The aggregation of one group, over `__v` (and `__w`); `__n` is its row count.
-fn agg_exprs(spec: &ChartSpec) -> (Expr, Option<Expr>) {
+fn agg_exprs(spec: &ChartSpec, balance: bool) -> (Expr, Option<Expr>) {
     match spec.agg {
+        // a balance with no row on its date is 0, as on a pivot; one with rows there and no number stays blank
+        ChartAgg::Sum if balance => {
+            let total = when(col("__v").count().gt(lit(0))).then(col("__v").sum().cast(DataType::Float64));
+            (total.when(col("__on").any(true).not()).then(lit(0.0)).otherwise(lit(NULL).cast(DataType::Float64)), None)
+        }
         ChartAgg::Count => (len().cast(DataType::Float64), None),
         // a group whose values are all blank has no sum (blank, not 0); Count still counts the rows
         ChartAgg::Sum => (when(col("__v").count().gt(lit(0))).then(col("__v").sum().cast(DataType::Float64)).otherwise(lit(NULL).cast(DataType::Float64)), None),
@@ -97,7 +103,7 @@ fn agg_exprs(spec: &ChartSpec) -> (Expr, Option<Expr>) {
 }
 
 /// The data with `__c` (category text), `__s` (series text), `__v` and `__w` (numbers).
-fn working(lf: LazyFrame, schema: &Schema, spec: &ChartSpec) -> LazyFrame {
+fn working(lf: LazyFrame, schema: &Schema, spec: &ChartSpec, balance: bool) -> LazyFrame {
     let text = |name: &str| {
         let dt = schema.get(name).cloned().unwrap_or(DataType::String);
         key_text_expr(name, &dt).fill_null(lit(BLANK_LABEL))
@@ -115,6 +121,9 @@ fn working(lf: LazyFrame, schema: &Schema, spec: &ChartSpec) -> LazyFrame {
         (Some(w), true) => col(w.as_str()).cast(DataType::Float64).alias("__w"),
         _ => lit(NULL).cast(DataType::Float64).alias("__w"),
     });
+    if balance {
+        exprs.push(col(ON_LAST).alias("__on"));
+    }
     lf.select(exprs)
 }
 
@@ -143,8 +152,10 @@ pub fn compute_chart_fixed(lf: LazyFrame, spec: &ChartSpec, fixed: Option<&Fixed
     let mut lf = lf;
     let schema = lf.collect_schema().context("Chart: could not read the columns of the tab")?;
     validate_chart(&schema, spec)?;
-    let work = working(lf, &schema, spec);
-    let (value, mixed) = agg_exprs(spec);
+    // the total of a balance that is read on its last date
+    let balance = spec.agg == ChartAgg::Sum && schema.get(ON_LAST).is_some() && spec.closing.iter().any(|c| Some(&c.column) == spec.value.as_ref());
+    let work = working(lf, &schema, spec, balance);
+    let (value, mixed) = agg_exprs(spec, balance);
     let mut notes = Vec::new();
 
     // 1. The categories (and series) with their own totals: which are the top ones, and in what order.
@@ -287,6 +298,14 @@ pub fn compute_chart_fixed(lf: LazyFrame, spec: &ChartSpec, fixed: Option<&Fixed
         values[si][ci] = aa[i];
         rows[si][ci] = nn[i];
     }
+    if balance {
+        // a category and series that never meet: the pivot's cell is 0 too
+        for (v, n) in values.iter_mut().flatten().zip(rows.iter().flatten()) {
+            if *n == 0 {
+                *v = Some(0.0);
+            }
+        }
+    }
     Ok(ChartData { spec: spec.clone(), categories, series, values, rows, total_rows, distinct_categories, folded_categories, notes, kept_categories: kept, kept_series: series_kept, ..ChartData::default() })
 }
 
@@ -312,7 +331,7 @@ pub fn chart_table(data: &ChartData) -> Result<DataFrame> {
     let mut rows: Vec<i64> = Vec::new();
     for (j, name) in data.series.iter().enumerate() {
         for (i, c) in data.categories.iter().enumerate() {
-            if data.rows[j][i] == 0 {
+            if data.rows[j][i] == 0 && data.values[j][i].is_none() {
                 continue;
             }
             cats.push(c.clone());

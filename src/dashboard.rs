@@ -1205,8 +1205,7 @@ pub fn compute_item(req: &ItemRequest) -> Result<ItemData> {
         ItemSource::Extended { base, steps, chart } => {
             let lf = crate::pivot_table::without_total_rows(crate::engine::compile_tab_lazy(base, steps, &req.temp_dir)?, steps);
             let conditions: Vec<FilterCondition> = req.picks.iter().map(|(f, v)| pick_condition(f, v)).collect();
-            let lf = if conditions.is_empty() { lf } else { crate::engine::filter_by_conditions(lf, &conditions).context("The page's filters could not be applied to the chart")? };
-            Ok(ItemData::Extended(Box::new(crate::charts::extended::compute_closing(lf, chart, &crate::treat_as::Roles::of_source(base))?)))
+            Ok(ItemData::Extended(Box::new(crate::charts::extended::compute_filtered(lf, &conditions, chart, &crate::treat_as::Roles::of_source(base))?)))
         }
         ItemSource::Pivot { base, steps, spec } => {
             let lf = crate::engine::compile_tab_lazy(base, steps, &req.temp_dir)?;

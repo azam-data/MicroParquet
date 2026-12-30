@@ -271,3 +271,36 @@ fn a_tall_spike_in_the_north_is_whole() {
         assert!(cut < 1.0, "{cut} points cut at {w} by {h}");
     }
 }
+
+/// A name that left before the table's last date: a design with a balance never shows the one of an earlier date. It draws 0, or names the
+/// date it has no row for.
+#[test]
+fn a_name_with_no_row_on_the_last_date_never_brings_back_an_earlier_balance() {
+    use micro_parquet::charts::{closing, extended::compute_filtered};
+    let mut met = 0;
+    for d in designs::all() {
+        let df = samples::table(&d.table).unwrap();
+        if closing::date_of(&df.schema()).is_some() {
+            continue;
+        }
+        let Some(name) = d.roles.iter().map(|r| r.sample.clone()).find(|c| df.column(c).is_ok_and(|c| c.dtype().is_string())) else { continue };
+        let Some(gone) = df.column(&name).unwrap().str().unwrap().get(0).map(str::to_string) else { continue };
+        // the sample on two dates, the name only on the first
+        let on = |day: i32| df.clone().lazy().with_column(lit(day).cast(DataType::Date).alias("Report Date"));
+        let df = concat([on(20_787), on(20_805).filter(col(name.as_str()).neq(lit(gone.clone())))], UnionArgs::default()).unwrap().collect().unwrap();
+        let cols: Vec<(String, DataType)> = df.schema().iter().map(|(n, t)| (n.to_string(), t.clone())).collect();
+        let c = micro_parquet::charts::extended::resolve(&chart(DesignUse { only: None, ..sample_use(&d.id) }), &cols, &roles(), None).unwrap();
+        let filter = micro_parquet::models::FilterCondition { column: name.clone(), op: micro_parquet::models::CondOp::InList, values: vec![gone.clone()], ..Default::default() };
+        let whole = compute_filtered(df.clone().lazy(), &[], &c, &roles()).map(|e| e.notes).unwrap_or_default();
+        if !whole.iter().any(|n| n.contains("closing balance on") && !n.contains("each month")) {
+            continue; // no balance, or each date shows its own
+        }
+        met += 1;
+        match compute_filtered(df.lazy(), &[filter], &c, &roles()) {
+            Ok(e) => assert!(e.notes.iter().any(|n| n.contains("no rows on the last date")), "{}: {:?}", d.id, e.notes),
+            Err(e) => assert!(format!("{e:#}").contains("no rows on the last date"), "{}: {e:#}", d.id),
+        }
+        println!("{}", d.id);
+    }
+    assert!(met > 0, "no design of a balance was met");
+}

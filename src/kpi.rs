@@ -385,9 +385,27 @@ pub fn compute_kpi(req: &KpiRequest) -> Result<KpiValue> {
         let why = build.notes.iter().find(|n| n.row == row && n.column == col).map(|n| n.text.clone());
         (v, if v.is_none() { why.or_else(|| Some(format!("No value for {}", label))) } else { None })
     };
-    let (current, mut reason) = cell(&period, 0);
+    let (mut current, mut reason) = cell(&period, 0);
+    let missing = |label: &str| !labels_found.iter().any(|l| l.as_deref() == Some(label));
+    // the page's filters leave no row in a month that has dates in the table: a closing balance is 0 there, as a pivot shows beside
+    // the other branches. A filter on the date is the reader's own choice of date.
+    let closes = match &req.spec.source {
+        KpiSource::Measure(n) => matches!(crate::measures::find_measure(n), Some(crate::measures::NamedMeasure::Base { aggregation: crate::models::TimeAgg::ClosingBalance, .. })),
+        KpiSource::Value { value, .. } => value.time.is_some_and(|t| t.agg == crate::models::TimeAgg::ClosingBalance),
+    };
+    let on_date = |f: &crate::dashboard::PageFilter| f.model.as_ref().map_or(f.field == link.column, |m| m.lookup_tab == cal.tab);
+    let empty_months: Vec<String> = if closes && !smoothed && !req.picks.is_empty() && !req.picks.iter().any(|(f, _)| on_date(f)) && shown.iter().any(|l| missing(l)) {
+        let lf = crate::engine::compile_tab_lazy(&req.base, &req.steps, &req.temp_dir)?;
+        let dates = crate::model_calendar::snapshot_counts(lf, &link.column)?;
+        dates.into_iter().filter(|(d, _)| *d <= as_of).map(|(d, _)| d.format("%b %Y").to_string()).filter(|l| missing(l)).collect()
+    } else {
+        Vec::new()
+    };
+    if current.is_none() && empty_months.contains(&period) {
+        (current, reason) = (Some(0.0), None);
+    }
     // the month has no rows at all, so the pivot has no row to explain it: say it as the pivot does for a blank cell
-    if current.is_none() && !labels_found.iter().any(|l| l.as_deref() == Some(period.as_str())) {
+    if current.is_none() && missing(&period) {
         let lf = crate::engine::compile_tab_lazy(&req.base, &req.steps, &req.temp_dir)?;
         let last = crate::model_calendar::snapshot_counts(lf, &link.column).ok().and_then(|c| c.into_iter().map(|(d, _)| d).filter(|d| *d <= as_of).max());
         let balance = match &req.spec.source {
@@ -401,7 +419,7 @@ pub fn compute_kpi(req: &KpiRequest) -> Result<KpiValue> {
         Some(j) => cell(&period, j),
         None => (None, None),
     };
-    let spark: Vec<Option<f64>> = if req.spec.sparkline { labels.iter().map(|l| cell(l, 0).0).collect() } else { Vec::new() };
+    let spark: Vec<Option<f64>> = if req.spec.sparkline { labels.iter().map(|l| if empty_months.contains(l) { Some(0.0) } else { cell(l, 0).0 }).collect() } else { Vec::new() };
     let is_ratio = match &req.spec.source {
         KpiSource::Measure(n) => crate::measures::find_measure(n).is_some_and(|m| m.is_ratio()),
         KpiSource::Value { .. } => false,
@@ -419,17 +437,20 @@ fn table_spec(req: &KpiRequest, values: Vec<PivotValue>) -> PivotSpec {
     pivot_spec_with(&PivotSpec { values, data_tab: req.tab_key.clone(), ..Default::default() }, &req.picks)
 }
 
-/// The table a whole-table card reads: the tab after its steps, total rows left out, the page's filters applied.
-fn table_frame(req: &KpiRequest) -> Result<polars::prelude::LazyFrame> {
+/// The table a whole-table card reads: the tab after its steps, total rows left out, the page's filters applied. With it, the last date of
+/// each date column before those filters: the date a balance is read on.
+fn table_frame(req: &KpiRequest) -> Result<(polars::prelude::LazyFrame, crate::formula_measures::LastDates)> {
     let lf = crate::engine::compile_tab_lazy(&req.base, &req.steps, &req.temp_dir)?;
     let lf = crate::pivot_table::without_total_rows(lf, &req.steps);
     let spec = table_spec(req, Vec::new());
     let mut lf = crate::pivot_table::pivot_input(lf, &spec)?;
     let schema = lf.collect_schema().context("Could not read the column types of the card's table")?;
-    Ok(match crate::pivot_table::filter_predicate(&spec, &schema) {
+    let last = crate::pivot_table::last_dates(&lf, &spec, &schema)?;
+    let lf = match crate::pivot_table::filter_predicate(&spec, &schema) {
         Some(p) => lf.filter(p),
         None => lf,
-    })
+    };
+    Ok((lf, last))
 }
 
 fn first_u64(df: &polars::prelude::DataFrame, name: &str) -> Result<u64> {
@@ -443,7 +464,9 @@ fn compute_table_kpi(req: &KpiRequest, stat: &TableStat) -> Result<KpiValue> {
     let KpiSource::Value { value, .. } = &req.spec.source else {
         bail!("A whole-table card reads a column of its tab, not a measure. Open the card's settings and pick a column.");
     };
-    let mut lf = table_frame(req)?;
+    let (mut lf, last_dates) = table_frame(req)?;
+    // the page's filters leave rows, but none on the date the card's balances are read on: they are 0, as on a pivot
+    let mut none_on_date = false;
     let mut closing_text: Option<String> = None;
     if let Some(d) = req.spec.closing_on.as_deref().filter(|d| !d.trim().is_empty()) {
         let schema = lf.collect_schema().context("Could not read the column types of the card's table")?;
@@ -453,9 +476,14 @@ fn compute_table_kpi(req: &KpiRequest, stat: &TableStat) -> Result<KpiValue> {
             _ => {}
         }
         let day = || col(d).cast(DataType::Date);
-        lf = lf.filter(day().eq(day().max()));
-        let last = lf.clone().select([day().cast(DataType::Int32).max().alias("__d")]).collect().context("Could not read the last date of the card's table")?;
-        let date = last.column("__d")?.i32()?.get(0).and_then(crate::dates::date_from_days);
+        let seen = lf.clone().select([day().cast(DataType::Int32).max().alias("__d")]).collect().context("Could not read the last date of the card's table")?;
+        let left = seen.column("__d")?.i32()?.get(0).and_then(crate::dates::date_from_days);
+        let date = last_dates.get(d).copied().or(left);
+        none_on_date = left.is_some() && left != date;
+        lf = match date {
+            Some(x) => lf.filter(day().eq(lit(x))),
+            None => lf.filter(lit(false)),
+        };
         closing_text = Some(match date {
             Some(x) => format!("Balances on {} (last date in {})", crate::model_calendar::long_date(x), d),
             None => format!("No dates in {}", d),
@@ -473,7 +501,7 @@ fn compute_table_kpi(req: &KpiRequest, stat: &TableStat) -> Result<KpiValue> {
         // date), the same path as the Measures panel, so the card and "How is this worked out?" agree
         TableStat::Value if value.agg == PivotAgg::Formula => {
             let df = lf.collect().with_context(|| format!("Could not read the rows of the card's measure [{}]", value.field))?;
-            let mut run = crate::formula_measures::MeasureRun::new(&value.field, df, &req.tab_key)?;
+            let mut run = crate::formula_measures::MeasureRun::new_on(&value.field, df, &req.tab_key, &last_dates)?;
             match run.at(&crate::formula_measures::FilterContext::new())? {
                 crate::formula_measures::EvalValue::Number(x) => out.current = Some(x),
                 crate::formula_measures::EvalValue::Blank { reason } => out.reason = Some(reason),
@@ -522,7 +550,9 @@ fn compute_table_kpi(req: &KpiRequest, stat: &TableStat) -> Result<KpiValue> {
             };
             let df = lf.select([agg.alias("__v"), c().count().alias("__n")]).collect().with_context(|| format!("Could not work out the {} of '{}'", value.agg.label(), value.field))?;
             let filled = first_u64(&df, "__n")?;
-            out.current = if filled == 0 && !matches!(value.agg, PivotAgg::Count | PivotAgg::CountDistinct) { None } else { df.column("__v")?.cast(&DataType::Float64)?.f64()?.get(0) };
+            out.current = if none_on_date && value.agg == PivotAgg::Sum {
+                Some(0.0)
+            } else if filled == 0 && !matches!(value.agg, PivotAgg::Count | PivotAgg::CountDistinct) { None } else { df.column("__v")?.cast(&DataType::Float64)?.f64()?.get(0) };
             if out.current.is_none() {
                 out.reason = Some(if value.agg == PivotAgg::WeightedAvg && filled > 0 {
                     format!("The weights of '{}' add up to zero or have both signs in these rows, so there is no weighted rate", value.field)

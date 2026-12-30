@@ -79,11 +79,21 @@ struct Group {
 }
 
 /// The numbers of the design over `lf` (the tab after its steps and the page's filters).
-pub(crate) fn compute(lf: LazyFrame, chart: &SavedExtendedChart, roles: &Roles) -> Result<Worked, String> {
+/// `whole` is the table before those filters, when they pick rows: its last date is the one a balance is read on.
+pub(crate) fn compute(lf: LazyFrame, whole: Option<LazyFrame>, chart: &SavedExtendedChart, roles: &Roles) -> Result<Worked, String> {
     let u = chart.design.as_ref().ok_or_else(|| super::fit::NO_DESIGN.to_string())?;
-    let made = numbers(lf, u, roles, &chart.weight_col)?;
-    let drawing = DesignDrawing::new(chart.title.clone(), u.look, made.ask, made.columns, made.values)?;
-    Ok(Worked { pairs: ExtractedPairs::default(), own: Some(Drawing::G(Box::new(drawing))), rows: made.rows, notes: made.notes })
+    let mut gone = None;
+    let work = || -> Result<(DesignDrawing, usize, Vec<String>), String> {
+        let made = numbers(lf, whole, u, roles, &chart.weight_col, &mut gone)?;
+        Ok((DesignDrawing::new(chart.title.clone(), u.look, made.ask, made.columns, made.values)?, made.rows, made.notes))
+    };
+    let made = work();
+    let (drawing, rows, notes) = made.map_err(|e| match &gone {
+        // why there is nothing to draw: the filters leave no row on the date the balances are read on
+        Some(why) => format!("{} {why}", if e == NO_ROWS { "No row of the table is left for this design." } else { &e }),
+        None => e,
+    })?;
+    Ok(Worked { pairs: ExtractedPairs::default(), own: Some(Drawing::G(Box::new(drawing))), rows, notes })
 }
 
 pub(crate) struct Made {
@@ -95,7 +105,7 @@ pub(crate) struct Made {
     pub notes: Vec<String>,
 }
 
-pub(crate) fn numbers(lf: LazyFrame, u: &DesignUse, roles: &Roles, weight: &str) -> Result<Made, String> {
+pub(crate) fn numbers(lf: LazyFrame, whole: Option<LazyFrame>, u: &DesignUse, roles: &Roles, weight: &str, gone: &mut Option<String>) -> Result<Made, String> {
     let d = u.design()?;
     let no = |e: PolarsError| format!("The columns of the design's table could not be read: {e}");
     let schema = lf.clone().collect_schema().map_err(no)?;
@@ -112,9 +122,11 @@ pub(crate) fn numbers(lf: LazyFrame, u: &DesignUse, roles: &Roles, weight: &str)
         picks.push((r, c.to_string(), t.clone()));
     }
     let only = u.only.as_ref().filter(|o| !o.column.trim().is_empty());
-    let mut lf = match only {
-        Some(o) => only_rows(lf, &schema, o)?,
-        None => lf,
+    let (mut lf, mut whole) = match only {
+        // the design's own row filter picks rows, unless it is on the date itself
+        Some(o) if closing::date_of(&schema).is_some_and(|d| d != o.column) => (only_rows(lf.clone(), &schema, o)?, Some(whole.unwrap_or(lf))),
+        Some(o) => (only_rows(lf, &schema, o)?, whole.map(|w| only_rows(w, &schema, o)).transpose()?),
+        None => (lf, whole),
     };
     let mut notes: Vec<String> = only.iter().map(|o| format!("Only the rows where {} is {}.", o.column, o.value)).collect();
 
@@ -131,16 +143,28 @@ pub(crate) fn numbers(lf: LazyFrame, u: &DesignUse, roles: &Roles, weight: &str)
         let by = picks.iter().find(|p| p.1 == date && matches!(p.0.kind, Part::Day | Part::Month | Part::DueMonth));
         if by.is_none_or(|p| p.0.kind != Part::Day) {
             let periods = if by.is_some() { vec![(MONTH.to_string(), "month".to_string())] } else { Vec::new() };
-            let with = if by.is_some() { lf.with_column(col(date.as_str()).cast(DataType::Date).dt().strftime("%Y-%m").alias(MONTH)) } else { lf };
-            let (on, said) = closing::on_last_date(with, &balances, &periods).map_err(|e| format!("{e:#}"))?;
-            lf = if !said.is_empty() && amounts.iter().all(|a| balances.iter().any(|b| b.column == *a)) { closing::last_rows(on, &balances, &periods) } else { on };
-            notes.extend(said);
+            let month = |lf: LazyFrame| if by.is_some() { lf.with_column(col(date.as_str()).cast(DataType::Date).dt().strftime("%Y-%m").alias(MONTH)) } else { lf };
+            lf = month(lf);
+            whole = whole.map(month);
+            if let Some(last) = closing::last_days(whole.as_ref().unwrap_or(&lf), whole.as_ref().map(|_| &lf), &balances, &periods).map_err(|e| format!("{e:#}"))? {
+                let values = || picks.iter().filter(|p| p.0.kind.is_value());
+                let all = amounts.iter().all(|a| balances.iter().any(|b| b.column == *a));
+                // groups that only add up a balance: one with no row on the date is 0. A place in time counted from the date has no past.
+                let totals = values().all(|p| p.0.kind == Part::Amount) && !picks.iter().any(|p| matches!(p.0.kind, Part::Bucket | Part::DaysLeft | Part::DueMonth));
+                lf = match (all, totals) {
+                    (true, true) => last.zero_others(lf, &balances),
+                    (true, false) => last.only(lf),
+                    _ => last.blank_others(lf, &balances),
+                };
+                *gone = last.notes.get(1).cloned();
+                notes.extend(last.notes);
+            }
         }
     }
 
     // days are counted from the table's own date
     let counted = picks.iter().any(|p| matches!(p.0.kind, Part::Bucket | Part::DaysLeft) && is_date(&p.2));
-    let from = if counted { Some(as_of(&lf, &schema, &picks)?) } else { None };
+    let from = if counted { Some(as_of(whole.as_ref().unwrap_or(&lf), &schema, &picks)?) } else { None };
     if let Some(day) = from {
         notes.push(format!("Days are counted from {}.", day.format("%-d %b %Y")));
     }

@@ -16,9 +16,7 @@ The prototype has no such box, so it takes the look of the panel's own wells and
 - **Numbers and dates** also take a limit: at least, at most, more than, less than, between. A number starts there.
 - **A limit tests rows, not totals.** The box says so. Filtering on a bar's total is Top N, or a later request.
 - **A limit is a full figure** (10,000,000). "1 Cr" is refused, not guessed; charts are shown in several units.
-- **Closing balances.** A balance is read on the last date of the rows that are left. When a filter takes out every row of the
-  table's last date, the balances are of an earlier date. This was already so for "Keep only this", with no word about it. The chart
-  now says it under itself: "The filters leave no rows on the last date, 18 Dec 2026: the balances shown are of 30 Nov 2026."
+- **Closing balances.** Changed on 30 Dec 2026, see `docs/closing-balances-decisions.md`: the last date is the table's, before the filters.
 - **Undo** takes back each change.
 
 ## Not done

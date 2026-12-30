@@ -294,8 +294,23 @@ pub struct ExtendedData {
 
 /// `compute_extended` with every balance read on its last date, never added across dates (`closing`): the way each page works a chart out.
 pub fn compute_closing(lf: LazyFrame, chart: &SavedExtendedChart, roles: &crate::treat_as::Roles) -> anyhow::Result<ExtendedData> {
+    compute_filtered(lf, &[], chart, roles)
+}
+
+/// [`compute_closing`] on the rows a page's filters leave of `lf`; a balance is still read on the last date of the table itself.
+pub fn compute_filtered(lf: LazyFrame, filters: &[crate::models::FilterCondition], chart: &SavedExtendedChart, roles: &crate::treat_as::Roles) -> anyhow::Result<ExtendedData> {
+    let (lf, whole) = if filters.is_empty() {
+        (lf, None)
+    } else {
+        let schema = lf.clone().collect_schema().map_err(|e| anyhow::anyhow!("The columns of the chart's table could not be read: {e}"))?;
+        let whole = match super::closing::date_of(&schema) {
+            Some(date) => super::closing::before_filters(&lf, filters, &date)?,
+            None => None,
+        };
+        (crate::engine::filter_by_conditions(lf, filters).map_err(|e| e.context("The page's filters could not be applied to the chart"))?, whole)
+    };
     if is_recipe(&chart.kind) || is_design(&chart.kind) {
-        return compute_own(lf, chart, roles);
+        return compute_own(lf, whole, chart, roles);
     }
     let schema = lf.clone().collect_schema().map_err(|e| anyhow::anyhow!("The columns of the chart's table could not be read: {e}"))?;
     let used = |w: &[Well]| -> Vec<String> { wells(&chart.kind).iter().filter(|d| w.contains(&d.well)).map(|d| chart.column(d.well).to_string()).filter(|c| !c.is_empty()).collect() };
@@ -304,30 +319,41 @@ pub fn compute_closing(lf: LazyFrame, chart: &SavedExtendedChart, roles: &crate:
     // the dots of these are the rows themselves: a rate is read as it stands, not averaged
     let kind = chart.kind.trim().to_ascii_lowercase();
     let raw = kind == "dot strip" || (kind == "dot plot" && chart.val2_col.is_empty());
+    // these draw the rows themselves too, so a row of another date is taken out; every other form adds up, and a total with no row on
+    // the date is 0
+    let by_row = raw || kind == "candlestick";
     if !raw && !chart.weight_col.is_empty() && values.iter().any(|c| chart.is_rate(c)) {
         values.push(chart.weight_col.clone());
     }
     let closing = super::closing::columns_of(&schema, roles, values);
     let date = closing.first().map(|c| c.date.clone()).unwrap_or_default();
-    let (lf, periods) = if kind == "fan chart" && date == chart.date_col && !date.is_empty() {
+    let (lf, whole, periods) = if kind == "fan chart" && date == chart.date_col && !date.is_empty() {
         // a month shows its own closing balance
-        (wave_d::with_month(lf, chart), vec![(wave_d::FAN_MONTH.to_string(), "month".to_string())])
+        (wave_d::with_month(lf, chart), whole.map(|w| wave_d::with_month(w, chart)), vec![(wave_d::FAN_MONTH.to_string(), "month".to_string())])
     } else if used(&[Well::Category, Well::Level2, Well::Date]).contains(&date) {
         // each date shows its own balance already
         return compute_extended(lf, chart);
     } else {
-        (lf, Vec::new())
+        (lf, whole, Vec::new())
     };
-    let (mut lf, notes) = super::closing::on_last_date(lf, &closing, &periods)?;
+    let Some(last) = super::closing::last_days(whole.as_ref().unwrap_or(&lf), whole.as_ref().map(|_| &lf), &closing, &periods)? else {
+        return compute_extended(lf, chart);
+    };
+    if !by_row {
+        let mut data = compute_extended(last.zero_others(lf, &closing), chart).map_err(|e| anyhow::anyhow!(last.no_rows(format!("{e:#}"))))?;
+        data.notes.extend(last.notes);
+        return Ok(data);
+    }
+    let mut lf = last.blank_others(lf, &closing);
     let mut rows = None;
-    if !notes.is_empty() && shown.iter().all(|c| chart.is_rate(c) || closing.iter().any(|x| x.column == *c)) {
+    if shown.iter().all(|c| chart.is_rate(c) || closing.iter().any(|x| x.column == *c)) {
         let seen = lf.clone().select([len().alias("n")]).collect().map_err(|e| anyhow::anyhow!("The rows of the chart's table could not be counted: {e}"))?;
         rows = Some(seen.column("n")?.cast(&DataType::UInt64)?.u64()?.get(0).unwrap_or(0) as usize);
-        lf = super::closing::last_rows(lf, &closing, &periods);
+        lf = last.only(lf);
     }
-    let mut data = compute_extended(lf, chart)?;
+    let mut data = compute_extended(lf, chart).map_err(|e| anyhow::anyhow!(last.no_rows(format!("{e:#}"))))?;
     data.rows = rows.unwrap_or(data.rows);
-    data.notes.extend(notes);
+    data.notes.extend(last.notes);
     Ok(data)
 }
 
@@ -338,7 +364,7 @@ pub fn compute_extended(lf: LazyFrame, chart: &SavedExtendedChart) -> anyhow::Re
         dashboard_form_check(&chart.kind).map_err(anyhow::Error::msg)?;
     }
     if is_recipe(&chart.kind) || is_design(&chart.kind) {
-        return compute_own(lf, chart, &Roles::default());
+        return compute_own(lf, None, chart, &Roles::default());
     }
     if let Some(why) = chart.missing() {
         anyhow::bail!(why);
@@ -399,11 +425,12 @@ pub fn compute_extended(lf: LazyFrame, chart: &SavedExtendedChart) -> anyhow::Re
 }
 
 /// The numbers of a recipe or a design, which pick their columns by their own names. Each is tried once, to see that it works.
-fn compute_own(lf: LazyFrame, chart: &SavedExtendedChart, roles: &Roles) -> anyhow::Result<ExtendedData> {
+/// `whole` is the table before the page's filters, when those pick rows.
+fn compute_own(lf: LazyFrame, whole: Option<LazyFrame>, chart: &SavedExtendedChart, roles: &Roles) -> anyhow::Result<ExtendedData> {
     if let Some(why) = chart.missing() {
         anyhow::bail!(why);
     }
-    let worked = if is_design(&chart.kind) { crate::designs::data::compute(lf, chart, roles) } else { crate::recipes::data::compute(lf, chart, roles) };
+    let worked = if is_design(&chart.kind) { crate::designs::data::compute(lf, whole, chart, roles) } else { crate::recipes::data::compute(lf, whole, chart, roles) };
     let worked = worked.map_err(|e| if e == NO_ROWS { anyhow::anyhow!("No rows are left for the chart '{}' (check the page's filters).", chart.title) } else { anyhow::anyhow!(e) })?;
     Ok(ExtendedData { chart: chart.clone(), pairs: worked.pairs, own: worked.own, rows: worked.rows, notes: worked.notes })
 }

@@ -190,7 +190,9 @@ fn r2_a_filter_step_and_a_page_filter_change_the_cards() {
     let fdr = all.clone().lazy().filter(col("Product").eq(lit("FDR"))).collect().unwrap();
     let picks = vec![(f, vec!["FDR".to_string()])];
     assert_eq!(card(rows, &src, &[], picks.clone(), &d).current, Some(fdr.height() as f64));
-    assert!(close(card(total, &src, &[], picks, &d).current.unwrap(), sum_of(&last_date(&fdr), "Balance")));
+    // the balances are on the table's last date, whatever rows the filter leaves (as on a pivot)
+    let on_last = sum_of(&last_date(&all).lazy().filter(col("Product").eq(lit("FDR"))).collect().unwrap(), "Balance");
+    assert!(close(card(total, &src, &[], picks, &d).current.unwrap(), on_last));
 }
 
 #[test]
