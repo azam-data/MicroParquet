@@ -535,6 +535,7 @@ impl MicroParquetApp {
         micro_parquet::charts::echarts::clean_chart_temp(&paths.temp_dir);
         micro_parquet::split_tables::clean_old_copies(&paths.temp_dir, None);
         micro_parquet::csv_copies::clean_old_copies(&paths.temp_dir);
+        micro_parquet::fast_rows::clean_old_copies(&paths.temp_dir);
         let mut app = Self {
             jobs: JobQueue::new(move || egui_ctx.request_repaint()),
             tab_id_counter: 0,

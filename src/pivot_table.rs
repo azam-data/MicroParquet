@@ -12,6 +12,7 @@
 use crate::summary::weighted_rate_exprs;
 use crate::engine::natural_sort_key;
 use crate::sort_lists::SortOrder;
+use crate::fast_rows::InputRows;
 use crate::models::*;
 use anyhow::{bail, Context, Result};
 use polars::prelude::*;
@@ -109,6 +110,17 @@ pub fn key_text_expr(name: &str, dt: &DataType) -> Expr {
             .otherwise(c)
     } else {
         c
+    }
+}
+
+/// Where a number or a date stands in its order; `None` for a text.
+pub(crate) fn key_order_expr(name: &str, dt: &DataType) -> Option<Expr> {
+    if dtype_is_numeric(dt) {
+        Some(col(name).cast(DataType::Float64))
+    } else if dtype_is_date(dt) {
+        Some(col(name).cast(DataType::Date).cast(DataType::Int32).cast(DataType::Float64))
+    } else {
+        None
     }
 }
 
@@ -275,10 +287,8 @@ fn working_frame(lf: LazyFrame, spec: &PivotSpec, schema: &Schema) -> LazyFrame 
     for (i, f) in spec.rows.iter().chain(spec.columns.iter()).enumerate() {
         let dt = schema.get(f.as_str()).cloned().unwrap_or(DataType::String);
         exprs.push(key_text_expr(f, &dt).alias(format!("__k{i}")));
-        if dtype_is_numeric(&dt) {
-            exprs.push(col(f.as_str()).cast(DataType::Float64).alias(format!("__o{i}")));
-        } else if dtype_is_date(&dt) {
-            exprs.push(col(f.as_str()).cast(DataType::Date).cast(DataType::Int32).cast(DataType::Float64).alias(format!("__o{i}")));
+        if let Some(o) = key_order_expr(f, &dt) {
+            exprs.push(o.alias(format!("__o{i}")));
         }
     }
     for (j, v) in spec.values.iter().enumerate() {
@@ -418,10 +428,18 @@ fn key_label(k: &Key) -> String {
     k.iter().map(shown).collect::<Vec<_>>().join(" / ")
 }
 
+pub(crate) fn check_row_count(rows: usize) -> Result<()> {
+    if rows > MAX_PIVOT_ROWS {
+        bail!("Pivot: {} rows is too many (the most is {}). Remove a field from Rows or filter first.", rows, MAX_PIVOT_ROWS);
+    }
+    Ok(())
+}
+
 /// The pivot table of `lf` as a frame: label columns (the Rows fields), then the value columns
 /// (one per column label and value field, then the totals), and a last row of column totals.
-pub fn build_pivot(lf: LazyFrame, spec: &PivotSpec) -> Result<PivotBuild> {
-    let mut lf = pivot_input(lf, spec)?;
+pub fn build_pivot(rows: impl Into<InputRows>, spec: &PivotSpec) -> Result<PivotBuild> {
+    let rows = rows.into();
+    let mut lf = pivot_input(rows.lazy()?, spec)?;
     let schema = lf.collect_schema().context("Could not read the column types for this pivot")?;
     validate_pivot(&schema, spec)?;
     let (nr, nc) = (spec.rows.len(), spec.columns.len());
@@ -433,8 +451,11 @@ pub fn build_pivot(lf: LazyFrame, spec: &PivotSpec) -> Result<PivotBuild> {
 
     let lf_time = if spec.has_time_values() { Some(lf.clone()) } else { None };
     let lf_formula = if spec.values.iter().any(|v| v.agg == PivotAgg::Formula && v.time.is_none()) { Some(lf.clone()) } else { None };
-    let mut warnings = crate::pivot_time::stock_warnings(&lf, spec, &schema)?;
-    let work = working_frame(lf, spec, &schema);
+    let kept = match &rows {
+        InputRows::Kept(t) => Some(t),
+        InputRows::Lazy(_) => None,
+    };
+    let mut warnings = crate::pivot_time::stock_warnings(&lf, kept, spec, &schema)?;
     let rows_idx: Vec<usize> = (0..nr).collect();
     let cols_idx: Vec<usize> = (nr..nr + nc).collect();
     let all_idx: Vec<usize> = (0..nr + nc).collect();
@@ -461,8 +482,18 @@ pub fn build_pivot(lf: LazyFrame, spec: &PivotSpec) -> Result<PivotBuild> {
         levels.retain(|k| !k.is_empty());
     }
     let order_keys: Vec<usize> = (0..nr + nc).filter(|i| numeric_key[*i]).collect();
-    let frames: Vec<LazyFrame> = levels.iter().enumerate().map(|(n, keys)| aggregate(&work, spec, keys, if n == 0 { &order_keys } else { &[] })).collect();
-    let dfs = collect_all(frames).context("Could not calculate the pivot table")?;
+    let fast = match kept {
+        Some(t) => crate::fast_pivot::levels(t, spec, &schema, &levels, &order_keys)?,
+        None => None,
+    };
+    let dfs = match fast {
+        Some(dfs) => dfs,
+        None => {
+            let work = working_frame(lf, spec, &schema);
+            let frames: Vec<LazyFrame> = levels.iter().enumerate().map(|(n, keys)| aggregate(&work, spec, keys, if n == 0 { &order_keys } else { &[] })).collect();
+            collect_all(frames).context("Could not calculate the pivot table")?
+        }
+    };
 
     let mut cells: Cells = HashMap::new();
     let mut orders: Vec<HashMap<Option<String>, f64>> = vec![HashMap::new(); nr + nc];
@@ -488,9 +519,7 @@ pub fn build_pivot(lf: LazyFrame, spec: &PivotSpec) -> Result<PivotBuild> {
             }
         }
     }
-    if row_keys.len() > MAX_PIVOT_ROWS {
-        bail!("Pivot: {} rows is too many (the most is {}). Remove a field from Rows or filter first.", row_keys.len(), MAX_PIVOT_ROWS);
-    }
+    check_row_count(row_keys.len())?;
     if col_keys.len() * spec.values.len().max(1) > MAX_PIVOT_COLUMNS {
         bail!(
             "Pivot: {} columns is too many (the most is {}). Remove a field from Columns, use fewer values or filter first.",
@@ -501,7 +530,7 @@ pub fn build_pivot(lf: LazyFrame, spec: &PivotSpec) -> Result<PivotBuild> {
 
     // the time aggregations (Phase 9 M3) are worked out from the daily series, cell by cell
     let time_result = match lf_time {
-        Some(lf_time) => Some(crate::pivot_time::fill_time_cells(lf_time, spec, &schema, &levels, nr, &row_keys, &col_keys, &mut cells)?),
+        Some(lf_time) => Some(crate::pivot_time::fill_time_cells(lf_time, kept, spec, &schema, &levels, nr, &row_keys, &col_keys, &mut cells)?),
         None => None,
     };
     // R11: the formula measures, cell by cell, with the cell's labels as their filters
@@ -645,35 +674,33 @@ pub fn build_pivot(lf: LazyFrame, spec: &PivotSpec) -> Result<PivotBuild> {
         }
     }
 
+    // the cells by row, then by column, so a cell is found without copying its labels
+    let mut by_row: HashMap<&[Option<String>], HashMap<&[Option<String>], &Vec<Option<f64>>>> = HashMap::new();
+    for ((rk, ck), v) in &cells {
+        by_row.entry(rk.as_slice()).or_default().insert(ck.as_slice(), v);
+    }
+    let at = |row: &[Option<String>], column: &[Option<String>], j: usize| -> Option<f64> { by_row.get(row)?.get(column)?.get(j).copied().flatten() };
+    fn row_part(r: &RowKind) -> &[Option<String>] {
+        match r {
+            RowKind::Detail(k) | RowKind::Subtotal(_, k) => k,
+            RowKind::Grand => &[],
+        }
+    }
+    fn column_part(c: &ColKind) -> &[Option<String>] {
+        match c {
+            ColKind::Cell(k, _) => k,
+            ColKind::RowTotal(_) => &[],
+        }
+    }
     // a cell of the table, before "show values as"
-    let lookup = |r: &RowKind, c: &ColKind, j: usize| -> Option<f64> {
-        let rowpart: Key = match r {
-            RowKind::Detail(k) => k.clone(),
-            RowKind::Subtotal(_, k) => k.clone(),
-            RowKind::Grand => Vec::new(),
-        };
-        let colpart: Key = match c {
-            ColKind::Cell(k, _) => k.clone(),
-            ColKind::RowTotal(_) => Vec::new(),
-        };
-        cells.get(&(rowpart, colpart)).and_then(|v| v.get(j).copied().flatten())
-    };
+    let lookup = |r: &RowKind, c: &ColKind, j: usize| at(row_part(r), column_part(c), j);
     let denominator = |r: &RowKind, c: &ColKind, j: usize| -> Option<f64> {
-        let rowpart: Key = match r {
-            RowKind::Detail(k) | RowKind::Subtotal(_, k) => k.clone(),
-            RowKind::Grand => Vec::new(),
-        };
-        let colpart: Key = match c {
-            ColKind::Cell(k, _) => k.clone(),
-            ColKind::RowTotal(_) => Vec::new(),
-        };
-        let key = match spec.values.get(j).map(|v| v.look.show_as).unwrap_or_default() {
-            PivotShowAs::NoCalculation => return None,
-            PivotShowAs::PctOfRowTotal => (rowpart, Vec::new()),
-            PivotShowAs::PctOfColumnTotal => (Vec::new(), colpart),
-            PivotShowAs::PctOfGrandTotal => (Vec::new(), Vec::new()),
-        };
-        cells.get(&key).and_then(|v| v.get(j).copied().flatten())
+        match spec.values.get(j).map(|v| v.look.show_as).unwrap_or_default() {
+            PivotShowAs::NoCalculation => None,
+            PivotShowAs::PctOfRowTotal => at(row_part(r), &[], j),
+            PivotShowAs::PctOfColumnTotal => at(&[], column_part(c), j),
+            PivotShowAs::PctOfGrandTotal => at(&[], &[], j),
+        }
     };
 
     // label columns
@@ -1318,7 +1345,10 @@ fn fill_formula_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, cells: &
     };
     let fields: Vec<&String> = spec.rows.iter().chain(spec.columns.iter()).collect();
     let as_text: Vec<Expr> = fields.iter().map(|f| key_text_expr(f, schema.get(f.as_str()).unwrap_or(&DataType::String)).fill_null(lit(BLANK_LABEL)).alias(f.as_str())).collect();
-    let df = lf.with_columns(as_text).collect().context("Pivot: could not read the rows for the measures")?;
+    let mut lf = lf.with_columns(as_text);
+    let needed = crate::formula_measures::columns_named(schema, &spec.data_tab, &fields);
+    lf = lf.select(needed.iter().map(|c| col(c.as_str())).collect::<Vec<_>>());
+    let df = lf.collect().context("Pivot: could not read the rows for the measures")?;
     for (j, v) in spec.values.iter().enumerate() {
         if v.agg != PivotAgg::Formula || v.time.is_some() {
             continue;
@@ -1349,17 +1379,24 @@ pub fn apply_pivot_table(lf: LazyFrame, spec: &PivotSpec) -> Result<LazyFrame> {
 
 /// For each weighted-average value field: how many cells (groups of Rows × Columns) have weights
 /// of both signs, and so no rate. For the status-bar note.
-pub fn pivot_mixed_sign_cells(lf: LazyFrame, spec: &PivotSpec) -> Result<Vec<(String, usize)>> {
-    let mut lf = pivot_input(lf, spec)?;
+pub fn pivot_mixed_sign_cells(rows: impl Into<InputRows>, spec: &PivotSpec) -> Result<Vec<(String, usize)>> {
+    let rows = rows.into();
+    let mut lf = pivot_input(rows.lazy()?, spec)?;
     let schema = lf.collect_schema().context("Could not read the column types for this pivot")?;
     validate_pivot(&schema, spec)?;
     if !spec.values.iter().any(|v| v.agg == PivotAgg::WeightedAvg) {
         return Ok(Vec::new());
     }
     let (nr, nc) = (spec.rows.len(), spec.columns.len());
-    let work = working_frame(lf, spec, &schema);
     let keys: Vec<usize> = (0..nr + nc).collect();
-    let df = aggregate(&work, spec, &keys, &[]).collect().context("Could not check the weights for mixed signs")?;
+    let fast = match &rows {
+        InputRows::Kept(t) => crate::fast_pivot::levels(t, spec, &schema, std::slice::from_ref(&keys), &[])?.and_then(|mut v| v.pop()),
+        InputRows::Lazy(_) => None,
+    };
+    let df = match fast {
+        Some(df) => df,
+        None => aggregate(&working_frame(lf, spec, &schema), spec, &keys, &[]).collect().context("Could not check the weights for mixed signs")?,
+    };
     let mut out = Vec::new();
     for (j, v) in spec.values.iter().enumerate() {
         if v.agg != PivotAgg::WeightedAvg {
@@ -1387,13 +1424,7 @@ pub fn distinct_field_values(lf: LazyFrame, field: &str, limit: usize) -> Result
         .cloned()
         .ok_or_else(|| anyhow::anyhow!("Column '{}' was not found.", field))?;
     let numeric = dtype_is_numeric(&dt) || dtype_is_date(&dt);
-    let order = if dtype_is_numeric(&dt) {
-        col(field).cast(DataType::Float64)
-    } else if dtype_is_date(&dt) {
-        col(field).cast(DataType::Date).cast(DataType::Int32).cast(DataType::Float64)
-    } else {
-        lit(NULL).cast(DataType::Float64)
-    };
+    let order = key_order_expr(field, &dt).unwrap_or(lit(NULL).cast(DataType::Float64));
     let df = lf
         .select([key_text_expr(field, &dt).alias("__k"), order.alias("__o")])
         .group_by([col("__k")])

@@ -19,6 +19,49 @@ use chrono::NaiveDate;
 use polars::prelude::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+/// The figures of every key on every date, for the components of one group of filters.
+pub(crate) struct DaySeries {
+    /// Where the dates of a key are in `days`.
+    pub keys: HashMap<Vec<Option<String>>, usize>,
+    /// The dates of each key, each with its line of `stats`.
+    pub days: Vec<Vec<(NaiveDate, usize)>>,
+    /// One line for each key and date, `width` components wide.
+    pub stats: Vec<DayStats>,
+    pub width: usize,
+}
+
+impl DaySeries {
+    fn read(df: &DataFrame, keys: &[usize], width: usize) -> Result<DaySeries> {
+        let key_cols: Vec<Vec<Option<String>>> = keys.iter().map(|i| -> Result<Vec<Option<String>>> { Ok(df.column(&format!("__k{i}"))?.str()?.into_iter().map(|v| v.map(str::to_string)).collect()) }).collect::<Result<_>>()?;
+        let d = df.column("__d")?.cast(&DataType::Int32)?;
+        let d: Vec<Option<i32>> = d.i32()?.into_iter().collect();
+        let num = |name: String| -> Result<Vec<f64>> { Ok(df.column(&name)?.f64()?.into_iter().map(|v| v.filter(|x| x.is_finite()).unwrap_or(0.0)).collect()) };
+        let mut stats = vec![DayStats::default(); df.height() * width];
+        for n in 0..width {
+            let (sum, count, distinct, weighted, weight) = (num(format!("__sum{n}"))?, num(format!("__cnt{n}"))?, num(format!("__dst{n}"))?, num(format!("__ws{n}"))?, num(format!("__wt{n}"))?);
+            for (r, s) in stats.iter_mut().skip(n).step_by(width).enumerate() {
+                *s = DayStats { sum: sum[r], count: count[r], distinct: distinct[r], weighted: weighted[r], weight: weight[r] };
+            }
+        }
+        let mut out = DaySeries { keys: HashMap::new(), days: Vec::new(), stats, width };
+        for r in 0..df.height() {
+            let Some(date) = d[r].and_then(crate::dates::date_from_days) else { continue };
+            let at = *out.keys.entry(key_cols.iter().map(|c| c[r].clone()).collect()).or_insert(out.days.len());
+            if at == out.days.len() {
+                out.days.push(Vec::new());
+            }
+            out.days[at].push((date, r));
+        }
+        Ok(out)
+    }
+
+    /// The dates of a key with the figures of one component; none for a key with no rows.
+    fn days_of(&self, key: &[Option<String>], component: usize) -> BTreeMap<NaiveDate, DayStats> {
+        let days = self.keys.get(key).and_then(|at| self.days.get(*at));
+        days.into_iter().flatten().map(|(d, line)| (*d, self.stats.get(line * self.width + component).copied().unwrap_or_default())).collect()
+    }
+}
+
 /// What `fill_time_cells` found besides the numbers.
 #[derive(Debug, Default)]
 pub struct TimeResult {
@@ -332,7 +375,7 @@ fn plan_value(series: Option<&BTreeMap<(i32, u32), f64>>, agg: crate::measures::
     }
 }
 
-pub fn fill_time_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, levels: &[Vec<usize>], nr: usize, row_keys: &[Key], col_keys: &[Key], cells: &mut Cells) -> Result<TimeResult> {
+pub fn fill_time_cells(lf: LazyFrame, kept: Option<&std::sync::Arc<crate::fast_rows::KeptTable>>, spec: &PivotSpec, schema: &Schema, levels: &[Vec<usize>], nr: usize, row_keys: &[Key], col_keys: &[Key], cells: &mut Cells) -> Result<TimeResult> {
     let (ctx, cal, link) = context_of(spec)?;
     let title = cal.title_of(&spec.data_tab);
     let nc = spec.columns.len();
@@ -346,7 +389,11 @@ pub fn fill_time_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, levels:
         bail!("Pivot: the as-of date is not known yet (the dates of the tabs are still being read). Open the pivot again in a moment, or set the date in Data Model \u{25b8} Reporting As-Of Date.");
     };
     // the tab's snapshot dates: its dates after its steps and before the cell's filters
-    let counts = snapshot_counts(lf.clone(), &link.column).with_context(|| format!("Pivot: the date link of '{}' ('{}')", title, link.column))?;
+    let counts = match kept.filter(|_| schema.get(link.column.as_str()).is_some_and(|dt| matches!(dt, DataType::Date | DataType::Datetime(..)))) {
+        Some(t) => t.day_counts(&link.column, None),
+        None => snapshot_counts(lf.clone(), &link.column),
+    }
+    .with_context(|| format!("Pivot: the date link of '{}' ('{}')", title, link.column))?;
     let info = SnapshotInfo::from_counts(&counts);
     let month_end = info.frequency == Frequency::MonthEnd;
     let timeline = Timeline { snapshots: counts.iter().map(|c| c.0).collect(), fiscal: cal.settings, tab: title.clone(), as_of };
@@ -361,7 +408,15 @@ pub fn fill_time_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, levels:
             let dt = schema.get(fields[i].as_str()).with_context(|| format!("Pivot: the field '{}' is not in the table", fields[i]))?;
             exprs.push(key_text_expr(fields[i], dt).fill_null(lit(crate::pivot_table::BLANK_LABEL)).alias(format!("__cl{n}")));
         }
-        let df = lf.clone().select(exprs).filter(col("__cd").is_not_null()).unique(None, UniqueKeepStrategy::Any).sort(["__cd"], Default::default()).collect().context("Pivot: the dates of the table could not be read")?;
+        // the labels follow from the date alone, so kept rows work them out once for each different date
+        let dates = match kept {
+            Some(t) => {
+                let parts = PivotSpec { date_fields: spec.date_fields.iter().filter(|f| f.column == link.column).cloned().collect(), ..Default::default() };
+                crate::pivot_table::pivot_input(t.values_of(&link.column)?.lazy(), &parts)?
+            }
+            None => lf.clone(),
+        };
+        let df = dates.select(exprs).filter(col("__cd").is_not_null()).unique(None, UniqueKeepStrategy::Any).sort(["__cd"], Default::default()).collect().context("Pivot: the dates of the table could not be read")?;
         for d in df.column("__cd")?.i32()?.into_iter() {
             cal_days.push(d.and_then(crate::dates::date_from_days).context("Pivot: the table has a date that can't be read")?);
         }
@@ -446,7 +501,18 @@ pub fn fill_time_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, levels:
         }
     }
     let mut frames: Vec<LazyFrame> = Vec::new();
+    let mut daily: Vec<DaySeries> = Vec::new();
     for (g, filters) in groups.iter().enumerate() {
+        if let Some(t) = kept {
+            let values: Vec<crate::fast_pivot::DayWant> = in_group[g]
+                .iter()
+                .map(|&ci| crate::fast_pivot::DayWant { column: &comps[ci].column, agg: comps[ci].agg, weight: comps[ci].weight.as_deref().map(str::trim).filter(|w| !w.is_empty()) })
+                .collect();
+            if let Some(found) = crate::fast_pivot::days(t, &spec_rows, schema, date_col, filters, &values, &wanted).context("Pivot: the daily series could not be calculated")? {
+                daily.extend(found);
+                continue;
+            }
+        }
         let mut tg = tw.clone();
         if !filters.is_empty() {
             tg = crate::engine::filter_by_conditions(tg, filters).context("Pivot: the filters of a named measure could not be applied")?;
@@ -485,7 +551,17 @@ pub fn fill_time_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, levels:
             frames.push(work.clone().group_by(by).agg(aggs));
         }
     }
-    let dfs = collect_all(frames).context("Pivot: the daily series could not be calculated")?;
+    // every group of filters is worked out the same way, so one of the two lists is empty
+    if !frames.is_empty() {
+        if !daily.is_empty() {
+            bail!("Pivot: the daily series could not be calculated. Open the pivot again.");
+        }
+        let dfs = collect_all(frames).context("Pivot: the daily series could not be calculated")?;
+        let sets = in_group.iter().flat_map(|g| wanted.iter().map(move |keys| (g.len(), keys)));
+        for (df, (width, keys)) in dfs.iter().zip(sets) {
+            daily.push(DaySeries::read(df, keys, width)?);
+        }
+    }
     // the plan tables behind the plan measures (Phase 11), by month and the pivot's keys
     let mut plan_series: Vec<Vec<PlanSeries>> = Vec::new();
     for (pi, pc) in plans.iter().enumerate() {
@@ -495,39 +571,11 @@ pub fn fill_time_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, levels:
         });
         plan_series.push(plan_series_of(&ctx, spec, pc, &who.unwrap_or_else(|| pc.column.clone()), &fields, &nc_at, &wanted, &spec_rows.filters)?);
     }
-    // key texts -> (date -> stats of each component of the group)
-    type Series = HashMap<Vec<Option<String>>, BTreeMap<NaiveDate, Vec<DayStats>>>;
-    let mut series: Vec<Vec<Series>> = Vec::new();
-    let mut dfi = dfs.iter();
-    for g in 0..groups.len() {
-        let mut per_keys: Vec<Series> = Vec::new();
-        for keys in wanted.iter() {
-            let Some(df) = dfi.next() else {
-                bail!("Pivot: the daily series of a measure could not be found. Open the pivot again.");
-            };
-            let key_cols: Vec<Vec<Option<String>>> = keys.iter().map(|i| -> Result<Vec<Option<String>>> { Ok(df.column(&format!("__k{i}"))?.str()?.into_iter().map(|v| v.map(str::to_string)).collect()) }).collect::<Result<_>>()?;
-            let d = df.column("__d")?.cast(&DataType::Int32)?;
-            let d: Vec<Option<i32>> = d.i32()?.into_iter().collect();
-            let num = |name: String| -> Result<Vec<f64>> { Ok(df.column(&name)?.f64()?.into_iter().map(|v| v.filter(|x| x.is_finite()).unwrap_or(0.0)).collect()) };
-            let mut stats: Vec<[Vec<f64>; 5]> = Vec::new();
-            for n in 0..in_group[g].len() {
-                stats.push([num(format!("__sum{n}"))?, num(format!("__cnt{n}"))?, num(format!("__dst{n}"))?, num(format!("__ws{n}"))?, num(format!("__wt{n}"))?]);
-            }
-            let mut map: Series = HashMap::new();
-            for r in 0..df.height() {
-                let Some(date) = d[r].and_then(crate::dates::date_from_days) else { continue };
-                let key: Vec<Option<String>> = key_cols.iter().map(|c| c[r].clone()).collect();
-                let per_date = map.entry(key).or_default().entry(date).or_default();
-                if per_date.is_empty() {
-                    per_date.resize(in_group[g].len(), DayStats::default());
-                }
-                for (n, s) in stats.iter().enumerate() {
-                    per_date[n] = DayStats { sum: s[0][r], count: s[1][r], distinct: s[2][r], weighted: s[3][r], weight: s[4][r] };
-                }
-            }
-            per_keys.push(map);
-        }
-        series.push(per_keys);
+    // the daily series of each group of filters, one for each of its sets of keys
+    let mut left = daily.into_iter();
+    let series: Vec<Vec<DaySeries>> = groups.iter().map(|_| left.by_ref().take(wanted.len()).collect()).collect();
+    if series.iter().any(|s| s.len() != wanted.len()) {
+        bail!("Pivot: the daily series of a measure could not be found. Open the pivot again.");
     }
 
     // the keys the cells have, level by level
@@ -737,10 +785,7 @@ pub fn fill_time_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, levels:
             };
             let dates_of = |ci: usize| -> BTreeMap<NaiveDate, DayStats> {
                 let c = &comps[ci];
-                match series[c.group][which].get(&nc_key) {
-                    Some(m) => m.iter().map(|(d, s)| (*d, s.get(c.pos).copied().unwrap_or_default())).collect(),
-                    None => empty.clone(),
-                }
+                series[c.group][which].days_of(&nc_key, c.pos)
             };
             let term_dates: Vec<(usize, BTreeMap<NaiveDate, DayStats>)> = res_cis(res).into_iter().map(|ci| (ci, dates_of(ci))).collect();
             let base_value = |res: &Res, days: &[NaiveDate], text: &str| -> Measured {
@@ -989,11 +1034,20 @@ pub fn distinct_dates(lf: LazyFrame, date_column: &str) -> Result<usize> {
 /// The warnings of a pivot (Phase 9 M3): a plain Sum or Count of a column tagged Balance, over rows that span more than one snapshot
 /// date, adds balances of different dates. A warning, never a refusal. A pivot with no data tab (outside a project, and every pivot
 /// made before M3), a column that is not tagged, or a tab with no date link has none.
-pub fn stock_warnings(lf: &LazyFrame, spec: &PivotSpec, schema: &Schema) -> Result<Vec<String>> {
+pub fn stock_warnings(lf: &LazyFrame, kept: Option<&std::sync::Arc<crate::fast_rows::KeptTable>>, spec: &PivotSpec, schema: &Schema) -> Result<Vec<String>> {
     if spec.data_tab.is_empty() {
         return Ok(Vec::new());
     }
     let plain: Vec<(String, String)> = spec.values.iter().filter(|v| v.time.is_none() && matches!(v.agg, PivotAgg::Sum | PivotAgg::Count)).map(|v| (v.agg.label().to_string(), v.field.clone())).collect();
+    if let Some(t) = kept {
+        return stock_warnings_by(&spec.data_tab, &plain, |c| {
+            if schema.get(c).is_none() {
+                return Ok(None);
+            }
+            let keep = t.filtered(spec, schema)?;
+            Ok(Some(t.day_counts(c, keep.as_ref().map(|k| k.as_slice()))?.len()))
+        });
+    }
     let mut rows = lf.clone();
     if let Some(p) = crate::pivot_table::filter_predicate(spec, schema) {
         rows = rows.filter(p);
@@ -1003,6 +1057,17 @@ pub fn stock_warnings(lf: &LazyFrame, spec: &PivotSpec, schema: &Schema) -> Resu
 
 /// The warnings for `plain` values (aggregation label, column) over the rows `rows`, of the data tab `data_tab`.
 pub fn stock_warnings_for(rows: LazyFrame, data_tab: &str, plain: &[(String, String)]) -> Result<Vec<String>> {
+    let mut rows = rows;
+    stock_warnings_by(data_tab, plain, |c| {
+        if rows.collect_schema().ok().and_then(|s| s.get(c).cloned()).is_none() {
+            return Ok(None);
+        }
+        distinct_dates(rows.clone(), c).map(Some)
+    })
+}
+
+/// `dates` gives the number of different dates of a date column over the rows, `None` when they have no such column.
+fn stock_warnings_by(data_tab: &str, plain: &[(String, String)], mut dates: impl FnMut(&str) -> Result<Option<usize>>) -> Result<Vec<String>> {
     let Some(ctx) = model::scope() else {
         return Ok(Vec::new());
     };
@@ -1016,11 +1081,9 @@ pub fn stock_warnings_for(rows: LazyFrame, data_tab: &str, plain: &[(String, Str
     if tagged.is_empty() {
         return Ok(Vec::new());
     }
-    let mut rows = rows;
-    if rows.collect_schema().ok().and_then(|s| s.get(link.column.as_str()).cloned()).is_none() {
+    let Some(n) = dates(&link.column)? else {
         return Ok(Vec::new());
-    }
-    let n = distinct_dates(rows, &link.column)?;
+    };
     if n < 2 {
         return Ok(Vec::new());
     }
