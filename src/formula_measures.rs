@@ -1437,6 +1437,29 @@ pub fn referenced_columns(engine: &FormulaEngine, expr: &FormulaExpr) -> Vec<Str
     out
 }
 
+/// The columns of a table that a formula measure of this thread can read: a pivot then keeps only those in memory. A column is left
+/// out only when nothing names it: no formula or setting (in any case), no field of the pivot, no link, and it holds no dates.
+pub fn columns_named(schema: &Schema, data_tab: &str, fields: &[&String]) -> Vec<String> {
+    let all = || schema.iter_names().map(|n| n.to_string()).collect::<Vec<_>>();
+    let Some(list) = measures_scope() else { return all() };
+    let mut said = String::new();
+    for m in list.iter() {
+        said.push_str(&format!("{}\n{}\n{:?}\n", m.name, m.formula, m.meta).to_lowercase());
+    }
+    let keys: Vec<String> = crate::model::scope().map(|c| c.links.iter().filter(|l| data_tab.is_empty() || l.link.data_tab == data_tab).flat_map(|l| l.link.keys.iter().map(|k| k.data.clone())).collect()).unwrap_or_default();
+    let odd = |n: &str| n.contains(['[', ']', '"', '\'', '\\']);
+    let named: Vec<String> = schema
+        .iter()
+        .filter(|(n, dt)| {
+            let n = n.as_str();
+            odd(n) || matches!(dt, DataType::Date | DataType::Datetime(..)) || fields.iter().any(|f| f.as_str() == n) || keys.iter().any(|k| k == n) || said.contains(n.trim().to_lowercase().as_str())
+        })
+        .map(|(n, _)| n.to_string())
+        .collect();
+    // no column at all would lose the number of rows
+    if named.is_empty() { all() } else { named }
+}
+
 /// R11: `df` with the columns of linked lookup tables that `columns` name ("Branch master · Region") and `df` does not have, joined
 /// by the model's link from the data tab `data_tab` (its project key). A text column says "(no match)" for a key with no lookup row
 /// and "(blank key)" for a blank key; a number column is blank there. A lookup whose key repeats is refused with the Key check's

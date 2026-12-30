@@ -9,9 +9,9 @@
 //! subtotal from the group's own source rows (one group-by per level), never by adding up the children. So a Count distinct,
 //! an Average or a W.Avg subtotal is the figure of the whole group.
 
-use crate::engine::compile_tab_lazy;
+use crate::fast_rows::{self, InputRows};
 use crate::models::*;
-use crate::pivot_table::{build_pivot, PivotBuild, BLANK_LABEL, GRAND_TOTAL_LABEL, TOTAL_LABEL};
+use crate::pivot_table::{PivotBuild, BLANK_LABEL, GRAND_TOTAL_LABEL, TOTAL_LABEL};
 use anyhow::{bail, Result};
 use polars::prelude::*;
 use std::collections::HashMap;
@@ -196,8 +196,8 @@ pub fn nested_view_of_tab(source: &TabSource, steps: &[TransformStep], temp_dir:
     let Some((at, spec)) = nested_pivot_of(steps) else {
         return Ok(None);
     };
-    let lf = compile_tab_lazy(source, &steps[..at], temp_dir)?;
-    Ok(Some(build_nested(lf, &spec)?))
+    let rows = fast_rows::rows_for(source, &steps[..at], temp_dir)?;
+    Ok(Some(build_nested(rows, &spec)?))
 }
 
 /// What the screen draws for a tab: folded groups, data bars and sparklines included.
@@ -205,27 +205,27 @@ pub fn page_view_of_tab(source: &TabSource, steps: &[TransformStep], temp_dir: &
     let Some((at, spec)) = page_pivot_of(steps) else {
         return Ok(None);
     };
-    let lf = compile_tab_lazy(source, &steps[..at], temp_dir)?;
-    Ok(Some(build_page(lf, &spec)?))
+    let rows = fast_rows::rows_for(source, &steps[..at], temp_dir)?;
+    Ok(Some(build_page(rows, &spec)?))
 }
 
 /// The grouped view of a pivot's input with every group open: the pivot is built with its subtotals on (each from its group's
 /// own rows), then arranged.
-pub fn build_nested(lf: LazyFrame, spec: &PivotSpec) -> Result<NestedView> {
+pub fn build_nested(rows: impl Into<InputRows>, spec: &PivotSpec) -> Result<NestedView> {
     if !spec.layout.is_grouped() {
         bail!("This pivot is in the Side by side layout. Choose Nested in the pivot's layout first.");
     }
     let mut open = spec.clone();
     open.display.collapsed.clear();
-    build_view(lf, &open)
+    build_view(&rows.into(), &open)
 }
 
 /// The view the screen draws, with its sparklines.
-pub fn build_page(lf: LazyFrame, spec: &PivotSpec) -> Result<NestedView> {
-    let spark_input = spec.display.sparklines.then(|| lf.clone());
-    let mut view = build_view(lf, spec)?;
-    if let Some(lf) = spark_input {
-        add_sparks(lf, spec, &mut view);
+pub fn build_page(rows: impl Into<InputRows>, spec: &PivotSpec) -> Result<NestedView> {
+    let rows = rows.into();
+    let mut view = build_view(&rows, spec)?;
+    if spec.display.sparklines {
+        add_sparks(&rows, spec, &mut view);
     }
     Ok(view)
 }
@@ -237,17 +237,17 @@ fn with_subtotals(spec: &PivotSpec) -> PivotSpec {
     s
 }
 
-fn build_view(lf: LazyFrame, spec: &PivotSpec) -> Result<NestedView> {
+fn build_view(rows: &InputRows, spec: &PivotSpec) -> Result<NestedView> {
     if spec.rows.is_empty() {
         bail!("The Nested layout needs at least one field in Rows. Add a field to Rows, or use Side by side.");
     }
-    let build = build_pivot(lf, &with_subtotals(spec))?;
+    let build = fast_rows::build(rows, &with_subtotals(spec))?;
     arrange(&build, spec)
 }
 
 /// The first value across the sparkline's field, one line of the view each, worked out by the pivot engine (so a weighted
 /// average or a distinct count is the figure of its own rows). What cannot be drawn is said in `view.note`.
-fn add_sparks(lf: LazyFrame, spec: &PivotSpec, view: &mut NestedView) {
+fn add_sparks(rows: &InputRows, spec: &PivotSpec, view: &mut NestedView) {
     let chosen = spec.display.spark_field.trim();
     let field = if chosen.is_empty() { spec.columns.first().cloned().unwrap_or_default() } else { chosen.to_string() };
     let Some(first) = spec.values.first() else { return };
@@ -264,7 +264,7 @@ fn add_sparks(lf: LazyFrame, spec: &PivotSpec, view: &mut NestedView) {
     across.values = vec![PivotValue { look: Default::default(), ..first.clone() }];
     across.row_totals = false;
     across.sort_by_value = None;
-    match build_pivot(lf, &across) {
+    match fast_rows::build(rows, &across) {
         Ok(build) => {
             let at: HashMap<&[Option<String>], usize> = build.row_keys.iter().enumerate().map(|(i, k)| (k.as_slice(), i)).collect();
             let cols: Vec<&Series> = build.df.get_columns().iter().skip(build.label_columns).collect();

@@ -535,6 +535,7 @@ impl MicroParquetApp {
         micro_parquet::charts::echarts::clean_chart_temp(&paths.temp_dir);
         micro_parquet::split_tables::clean_old_copies(&paths.temp_dir, None);
         micro_parquet::csv_copies::clean_old_copies(&paths.temp_dir);
+        micro_parquet::fast_copies::clean_left(&paths.temp_dir);
         let mut app = Self {
             jobs: JobQueue::new(move || egui_ctx.request_repaint()),
             tab_id_counter: 0,
@@ -738,6 +739,7 @@ impl eframe::App for MicroParquetApp {
             self.pivot_save_popout_rect();
         }
         micro_parquet::charts::echarts::clean_chart_temp(&self.paths.temp_dir);
+        micro_parquet::fast_rows::close(&self.paths.temp_dir);
         // the view the window was in comes back next time
         if let Some(m) = self.window_maximized_now {
             self.settings.window_maximized = Some(m);

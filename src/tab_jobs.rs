@@ -252,6 +252,7 @@ pub fn load_tab(req: LoadRequest, ctx: &JobCtx) -> Result<LoadedTab> {
 }
 
 fn load_tab_staged(req: LoadRequest, ctx: &JobCtx) -> Result<LoadedTab> {
+    let _screen = crate::fast_rows::on_screen();
     let LoadRequest { tab_id, title, source, steps, col_formats, temp_dir, reconcile_rate_used } = req;
     // 1/3 Reading: open the source, the first page and the control totals.
     ctx.set_stages(&LOAD_STAGES);
@@ -428,6 +429,7 @@ pub struct Refreshed {
 /// Rebuilds a tab's page and totals. A pipeline error is a normal result (`error`), not a failed
 /// job, so the tab shows "—" and the reason instead of keeping the previous totals.
 pub fn refresh_tab(req: RefreshRequest, ctx: &JobCtx) -> Result<Refreshed> {
+    let _screen = crate::fast_rows::on_screen();
     let ctrl = req.control_col.as_deref();
     ctx.check()?;
     // Steps that cannot run stop the table before them; the rest of the list is kept and shown.
@@ -1123,6 +1125,7 @@ pub struct SummaryResult {
 
 /// The summary row of the whole result after all steps, in one aggregation pass.
 pub fn compute_tab_summary(req: SummaryRequest, ctx: &JobCtx) -> Result<SummaryResult> {
+    let _screen = crate::fast_rows::on_screen();
     ctx.check()?;
     // a pivot's subtotal and Grand total rows are not data: counting them would add twice
     let lf = crate::pivot_table::without_total_rows(compile_tab_lazy(&req.source, &req.steps, &req.temp_dir)?, &req.steps);
@@ -1154,6 +1157,7 @@ pub struct StepCountsResult {
 /// Rows after each step (index 0 = the source). Only the missing ones are computed; a turned-off
 /// step has the count of the step before it.
 pub fn compute_step_counts(req: StepCountsRequest, ctx: &JobCtx) -> Result<StepCountsResult> {
+    let _screen = crate::fast_rows::on_screen();
     use polars::prelude::*;
     let mut counts = req.known.clone();
     counts.resize(req.steps.len() + 1, None);
@@ -1167,6 +1171,10 @@ pub fn compute_step_counts(req: StepCountsRequest, ctx: &JobCtx) -> Result<StepC
             continue;
         }
         ctx.set_progress(format!("Counting rows after step {} of {}…", i, req.steps.len()), Some(i as f32 / (req.steps.len() + 1) as f32));
+        if let Some(n) = crate::fast_rows::known_rows(&req.source, &req.steps[..i]) {
+            counts[i] = Some(n);
+            continue;
+        }
         let lf = compile_tab_lazy(&req.source, &req.steps[..i], &req.temp_dir)?;
         let df = lf.select([len().alias("n")]).collect()?;
         counts[i] = df.column("n").ok().and_then(|s| s.u32().ok().and_then(|c| c.get(0))).map(|n| n as usize);
@@ -1205,6 +1213,7 @@ pub fn compute_profile(tab_id: u64, source: TabSource, steps: Vec<TransformStep>
 
 /// Statistics of one column over the whole result.
 pub fn compute_tab_column_stats(req: ColumnStatsRequest, ctx: &JobCtx) -> Result<ColumnStatsResult> {
+    let _screen = crate::fast_rows::on_screen();
     ctx.check()?;
     ctx.set_progress(format!("Statistics of {}…", req.column), None);
     let key = stats_key(&req.source, &req.steps);
@@ -1319,6 +1328,7 @@ pub const PIVOT_PREVIEW_ROWS_MAX: usize = 500;
 pub const PIVOT_EMPTY_HINT: &str = "Drag fields into Rows or Columns, and a field into Values, to see the table.";
 
 pub fn compute_pivot_preview(req: PivotPreviewRequest, ctx: &JobCtx) -> Result<PivotPreviewResult> {
+    let _screen = crate::fast_rows::on_screen();
     ctx.check()?;
     ctx.set_progress("Pivot preview…".to_string(), None);
     let mut lf = compile_tab_lazy(&req.source, &req.steps, &req.temp_dir)?;
@@ -1332,13 +1342,13 @@ pub fn compute_pivot_preview(req: PivotPreviewRequest, ctx: &JobCtx) -> Result<P
         (Err(PIVOT_EMPTY_HINT.to_string()), 0)
     } else {
         let wants_nested = req.spec.layout.is_grouped() && !req.spec.rows.is_empty();
-        let lf_nested = if wants_nested { Some(lf.clone()) } else { None };
-        match crate::pivot_table::build_pivot(lf, &req.spec) {
+        let rows = crate::fast_rows::rows_for(&req.source, &req.steps, &req.temp_dir)?;
+        match crate::fast_rows::build(&rows, &req.spec) {
             Ok(b) => {
                 let n = b.df.height();
                 notes = b.notes.clone();
                 warnings = b.warnings.clone();
-                match lf_nested.map(|l| crate::pivot_view::build_nested(l, &req.spec)) {
+                match wants_nested.then(|| crate::pivot_view::build_nested(rows, &req.spec)) {
                     Some(Ok(v)) => {
                         let lines = v.rows.len();
                         nested = Some(v.head(limit));
@@ -1374,8 +1384,12 @@ pub struct PivotValuesResult {
 pub const PIVOT_FILTER_VALUES_MAX: usize = 2000;
 
 pub fn compute_pivot_values(req: PivotValuesRequest, ctx: &JobCtx) -> Result<PivotValuesResult> {
+    let _screen = crate::fast_rows::on_screen();
     ctx.check()?;
-    let lf = compile_tab_lazy(&req.source, &req.steps, &req.temp_dir)?;
+    let lf = match crate::fast_rows::values_for(&req.source, &req.steps, &req.field, req.lookup.is_some(), &req.temp_dir)? {
+        Some(values) => values,
+        None => compile_tab_lazy(&req.source, &req.steps, &req.temp_dir)?,
+    };
     let lf = match &req.lookup {
         Some(f) => match crate::model::with_lookup_columns(lf, &[crate::model::LookupWant { field: f.clone(), out: req.field.clone(), as_: crate::model::LookupAs::Text, unmatched_out: None, blank_key_out: None }], "Filter") {
             Ok(lf) => lf,
@@ -1441,14 +1455,14 @@ pub fn show_rows_nested_job(req: NestedShowRowsRequest, ctx: &JobCtx) -> Result<
 }
 
 fn show_rows_inner(req: ShowRowsRequest, nested_row: Option<Vec<Option<String>>>, ctx: &JobCtx) -> Result<JobOutput> {
+    let _screen = crate::fast_rows::on_screen();
     ctx.set_progress("Finding the rows of that cell\u{2026}", None);
     ctx.check()?;
     let Some((before, rest)) = req.steps.split_at_checked(req.pivot_at) else {
         anyhow::bail!("Show rows: the pivot is no longer one of this tab's steps. Open the pivot again.");
     };
     let later = rest.get(1..).unwrap_or(&[]);
-    let lf = crate::engine::compile_tab_lazy(&req.base, before, &req.temp_dir)?;
-    let build = crate::pivot_table::build_pivot(lf, &req.spec)?;
+    let build = crate::fast_rows::pivot_of(&req.base, before, &req.spec, &req.temp_dir)?;
     ctx.check()?;
     let cell = if let Some(row_key) = nested_row {
         if !later.is_empty() {
@@ -1512,6 +1526,7 @@ pub struct NestedViewResult {
 
 /// Builds the Nested view on the worker: the pivot's source rows grouped once for every level, never added up from the flat table.
 pub fn compute_nested_view(req: NestedViewRequest, ctx: &JobCtx) -> Result<NestedViewResult> {
+    let _screen = crate::fast_rows::on_screen();
     ctx.check()?;
     ctx.set_progress("Nested pivot\u{2026}", None);
     let pipeline = crate::steps_edit::pipeline_hash(&req.source, &req.steps);
@@ -1553,13 +1568,13 @@ pub fn pivot_report_of_tab(source: &TabSource, steps: &[TransformStep], temp_dir
     if spec.data_tab.is_empty() || spec.values.is_empty() || (spec.rows.is_empty() && spec.columns.is_empty()) {
         return Ok(None);
     }
-    let lf = compile_tab_lazy(source, &steps[..at], temp_dir)?;
-    let b = crate::pivot_table::build_pivot(lf, &spec)?;
-    Ok(Some(PivotReport { warnings: b.warnings, notes: b.notes }))
+    let b = crate::fast_rows::pivot_of(source, &steps[..at], &spec, temp_dir)?;
+    Ok(Some(PivotReport { warnings: b.warnings.clone(), notes: b.notes.clone() }))
 }
 
 /// Makes the report of a pivot tab on the worker.
 pub fn compute_pivot_report(req: PivotReportRequest, ctx: &JobCtx) -> Result<PivotReportResult> {
+    let _screen = crate::fast_rows::on_screen();
     ctx.check()?;
     ctx.set_progress("Pivot notes\u{2026}", None);
     let pipeline = crate::steps_edit::pipeline_hash(&req.source, &req.steps);

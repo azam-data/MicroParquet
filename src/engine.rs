@@ -631,7 +631,12 @@ pub fn validate_steps(source: &TabSource, steps: &[TransformStep], temp_dir: &Pa
         if step.is_skipped() {
             continue;
         }
-        let attempt = apply_single_step(lf.clone(), step).and_then(|next| {
+        let kept_pivot = if crate::fast_rows::is_on_screen() && issues.is_empty() && matches!(step, TransformStep::PivotTable { .. }) { step.as_pivot_spec() } else { None };
+        let made = match kept_pivot {
+            Some(spec) => crate::fast_rows::pivot_of(source, &steps[..i], &spec, temp_dir).map(|p| p.df.clone().lazy()),
+            None => apply_single_step(lf.clone(), step),
+        };
+        let attempt = made.and_then(|next| {
             let mut probe = next.clone();
             probe.collect_schema().map(|_| next).map_err(anyhow::Error::from)
         });
@@ -2252,6 +2257,13 @@ pub fn compile_tab_lazy(
     steps: &[TransformStep],
     temp_dir: &Path,
 ) -> Result<LazyFrame> {
+    // a job of the screen takes a pivot from the kept rows, so a change of the pivot does not read the file again
+    if crate::fast_rows::is_on_screen() {
+        if let Some((at, spec)) = steps.iter().enumerate().rev().filter(|(_, s)| matches!(s, TransformStep::PivotTable { .. })).find_map(|(i, s)| Some((i, s.as_pivot_spec()?))) {
+            let pivot = crate::fast_rows::pivot_of(source, &steps[..at], &spec, temp_dir)?;
+            return apply_steps_to(pivot.df.clone().lazy(), &steps[at + 1..]);
+        }
+    }
     let mut lf = match source {
         TabSource::SingleFile {
             path,
@@ -3958,7 +3970,7 @@ pub fn weighted_mixed_sign_notes(
     for (i, step) in steps.iter().enumerate() {
         if let Some(spec) = step.as_pivot_spec() {
             if spec.values.iter().any(|v| v.agg == crate::models::PivotAgg::WeightedAvg) && !step.is_skipped() {
-                let input = compile_tab_lazy(source, &steps[..i], temp_dir)?;
+                let input = crate::fast_rows::rows_for(source, &steps[..i], temp_dir)?;
                 for (label, n) in crate::pivot_table::pivot_mixed_sign_cells(input, &spec)? {
                     notes.push(format!(
                         "{}: {} is blank for {} cell(s) whose weights mix positive and negative",
