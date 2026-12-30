@@ -332,6 +332,51 @@ fn plan_value(series: Option<&BTreeMap<(i32, u32), f64>>, agg: crate::measures::
     }
 }
 
+/// The pivot's filters that pick days but whose field is not a period of Rows or Columns: a Calendar field, or the date column itself.
+fn date_filters<'a>(spec: &'a PivotSpec, calendar: &HashSet<String>, fields: &[&String], date: &str) -> Vec<&'a crate::models::PivotFilter> {
+    spec.filters.iter().filter(|f| !f.values.is_empty() && if calendar.contains(&f.field) { !fields.contains(&&f.field) } else { f.field == date }).collect()
+}
+
+/// The days those filters leave, or `None` when there are none of them.
+fn chosen_days(lf: &LazyFrame, spec: &PivotSpec, schema: &Schema, ctx: &ModelContext, cal: &model::CalendarScope, filters: Vec<&crate::models::PivotFilter>) -> Result<Option<std::collections::BTreeSet<NaiveDate>>> {
+    let mut out: Option<std::collections::BTreeSet<NaiveDate>> = None;
+    for f in filters {
+        // a Calendar field is a column of the Calendar; the table's date and its parts are columns of the table
+        let (frame, day, column, dt) = match spec.model_fields.iter().find(|m| m.name == f.field && !cal.tab.is_empty() && m.lookup_tab == cal.tab) {
+            Some(m) => {
+                let link = ctx.links.iter().find(|l| l.link.data_tab == spec.data_tab && l.link.lookup_tab == cal.tab);
+                if let Some(r) = link.and_then(|l| l.refusal.as_ref()) {
+                    bail!("Pivot: {}", r);
+                }
+                let Some(ct) = link.and_then(|l| l.lookup.as_ref()) else {
+                    bail!("Pivot: the Calendar tab is not open. Open Data Model \u{25b8} Calendar set-up to make it again.");
+                };
+                let mut clf = crate::engine::compile_tab_lazy(&ct.source, &ct.steps, &ctx.temp_dir).context("Pivot: the Calendar could not be read")?;
+                let dt = clf.collect_schema().context("Pivot: the Calendar's columns could not be read")?.get(m.column.as_str()).cloned();
+                (clf, "Date".to_string(), m.column.clone(), dt)
+            }
+            None => {
+                let day = cal.date_links.iter().find(|l| l.data_tab == spec.data_tab).map(|l| l.column.clone()).unwrap_or_default();
+                (lf.clone(), day, f.field.clone(), schema.get(f.field.as_str()).cloned())
+            }
+        };
+        let dt = dt.with_context(|| format!("Pivot: the filter's field '{}' is not in the table any more. Take the filter off.", f.field))?;
+        let wanted: Vec<String> = f.values.iter().flatten().cloned().collect();
+        let df = frame
+            .filter(key_text_expr(&column, &dt).fill_null(lit(crate::pivot_table::BLANK_LABEL)).is_in(lit(Series::new("wanted".into(), wanted))))
+            .select([col(day.as_str()).cast(DataType::Date).cast(DataType::Int32).alias("__cd")])
+            .unique(None, UniqueKeepStrategy::Any)
+            .collect()
+            .with_context(|| format!("Pivot: the days of the filter on '{}' could not be read", f.field))?;
+        let days: std::collections::BTreeSet<NaiveDate> = df.column("__cd")?.i32()?.into_iter().flatten().filter_map(crate::dates::date_from_days).collect();
+        out = Some(match out {
+            Some(o) => o.intersection(&days).copied().collect(),
+            None => days,
+        });
+    }
+    Ok(out)
+}
+
 pub fn fill_time_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, levels: &[Vec<usize>], nr: usize, row_keys: &[Key], col_keys: &[Key], cells: &mut Cells) -> Result<TimeResult> {
     let (ctx, cal, link) = context_of(spec)?;
     let title = cal.title_of(&spec.data_tab);
@@ -396,13 +441,18 @@ pub fn fill_time_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, levels:
         }
     }
 
+    // a filter on a date field that is not in Rows or Columns picks days too: the balances close on the last one it leaves
+    let chosen = chosen_days(&lf, spec, schema, &ctx, &cal, date_filters(spec, &cal_names, &fields, &link.column))?;
+    let as_of = chosen.as_ref().and_then(|c| c.range(..=as_of).next_back().copied()).unwrap_or(as_of);
+    let timeline = Timeline { as_of, ..timeline };
+
     // the pivot's filters on Calendar fields pick days; the others pick rows
     let cal_filters: Vec<Vec<String>> = cal_at
         .iter()
         .map(|&i| spec.filters.iter().filter(|f| &f.field == fields[i]).flat_map(|f| f.values.iter().flatten().cloned()).collect::<Vec<_>>())
         .collect();
     let cal_filtered: Vec<bool> = cal_at.iter().map(|&i| spec.filters.iter().any(|f| &f.field == fields[i] && !f.values.is_empty())).collect();
-    let spec_rows = PivotSpec { filters: spec.filters.iter().filter(|f| !cal_names.contains(&f.field)).cloned().collect(), ..spec.clone() };
+    let spec_rows = PivotSpec { filters: spec.filters.iter().filter(|f| !cal_names.contains(&f.field) && f.field != link.column).cloned().collect(), ..spec.clone() };
 
     // the series: the rows by the pivot's other keys and the date
     let date_col = link.column.as_str();
@@ -670,6 +720,9 @@ pub fn fill_time_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, levels:
                 if let Some(first) = first_snap {
                     days = crate::measures::days_between(first, as_of);
                 }
+                if let Some(c) = &chosen {
+                    days.retain(|d| c.contains(d));
+                }
                 let text = match (days.first(), days.last()) {
                     (Some(a), Some(b)) => format!("{} to {}", long_date(*a), long_date(*b)),
                     _ => format!("the period up to {}", long_date(as_of)),
@@ -679,7 +732,7 @@ pub fn fill_time_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, levels:
             let mut days: Vec<NaiveDate> = Vec::new();
             let (mut first_day, mut last_day): (Option<NaiveDate>, Option<NaiveDate>) = (None, None);
             for (idx, d) in cal_days.iter().enumerate() {
-                let mut ok = true;
+                let mut ok = chosen.as_ref().is_none_or(|c| c.contains(d));
                 for n in 0..cal_at.len() {
                     let label = &cal_labels[n][idx];
                     let fits = match &cal_key[n] {

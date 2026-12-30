@@ -30,10 +30,19 @@ The saved file format does not change.
 
 - Python charts: the script reads its own table.
 - A Reporting As-Of Date set earlier than the last date moves pivots and measure cards, not ordinary charts.
-- A pivot with a filter on a date or Calendar field that is not in Rows or Columns does not move its closing date (found while testing).
 
 ## Checks
 
 `tests/phase9/closing.rs` compares every kind with the pivot on one table; the unit tests are in `src/charts/closing.rs`, and
 `tests/v6_designs.rs` runs the gallery.
 Stub proof: with the old rule put back in `before_filters`, 5 of these tests fail.
+
+## A date filter on a pivot chooses the closing date too
+
+Found while testing the above, approved by the owner on 30 Dec 2026. A pivot filtered by a month that was not in Rows or Columns still showed
+the latest balances (a Calendar field), or 0 (the date column itself). MicroParquet 1.15.0 and Pivotry 0.2.0 have this fault.
+
+- Such a filter now picks days, as it already did in Rows or Columns: the balances close on the last date it leaves, up to the as-of date.
+  Averages, totals, opening balances, weighted rates, MTD, YTD and shifts follow it, and so do pivots on a dashboard with a page filter.
+- With several months ticked, the latest one closes.
+- Only pivots with time values and such a filter change. Code: `chosen_days` in `pivot_time.rs`.
