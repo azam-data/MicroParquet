@@ -18,6 +18,9 @@ use std::collections::BTreeMap;
 /// The most rows a recipe is given.
 pub const MAX_ROWS: usize = 10_000;
 
+/// A recipe draws rows, and the filters leave none on the date.
+const NONE_LEFT: &str = "No row of the table is left for this chart.";
+
 fn is_date(t: &DataType) -> bool {
     matches!(t, DataType::Date | DataType::Datetime(_, _))
 }
@@ -104,8 +107,9 @@ fn plain_name(s: &str) -> String {
     s.chars().map(|c| if matches!(c, '.' | '[' | ']' | '\'' | '"' | '\\' | '`') { '_' } else { c }).collect()
 }
 
-/// The numbers of the recipe over `lf` (the tab after its steps and the page's filters).
-pub(crate) fn compute(lf: LazyFrame, chart: &SavedExtendedChart, roles: &Roles) -> Result<Worked, String> {
+/// The numbers of the recipe over `lf` (the tab after its steps and the page's filters). `whole` is the table before those filters, when
+/// they pick rows: its last date is the one a balance is read on.
+pub(crate) fn compute(lf: LazyFrame, whole: Option<LazyFrame>, chart: &SavedExtendedChart, roles: &Roles) -> Result<Worked, String> {
     let Some(r) = &chart.recipe else { return Err("Pick a recipe first.".to_string()) };
     let schema = lf.clone().collect_schema().map_err(|e| format!("The columns of the chart's table could not be read: {e}"))?;
     for f in &r.fields {
@@ -139,7 +143,7 @@ pub(crate) fn compute(lf: LazyFrame, chart: &SavedExtendedChart, roles: &Roles) 
         }
         names.push(n);
     }
-    let made = if r.every_row { rows_as_they_are(lf, &schema, roles, &uses)? } else { totals(lf, &schema, chart, roles, &uses)? };
+    let made = if r.every_row { rows_as_they_are(lf, whole, &schema, roles, &uses)? } else { totals(lf, whole, &schema, chart, roles, &uses)? };
     if made.count > MAX_ROWS {
         return Err(format!(
             "This chart would have {} {}, and a recipe is given {} at most. {}",
@@ -154,7 +158,8 @@ pub(crate) fn compute(lf: LazyFrame, chart: &SavedExtendedChart, roles: &Roles) 
     let mut notes = made.notes;
     let drawing = RecipeDrawing::new(chart.title.clone(), r.text.clone(), map, columns, made.count);
     // drawn once here, so that a recipe that fails says so in every place the chart is used
-    notes.extend(super::draw::trial(&drawing)?);
+    let gone = notes.iter().find(|n| n.starts_with(closing::NO_ROWS_ON_DATE)).cloned();
+    notes.extend(super::draw::trial(&drawing).map_err(|e| gone.map_or(e.clone(), |why| format!("{e} {why}")))?);
     Ok(Worked { pairs: ExtractedPairs::default(), own: Some(Drawing::R(Box::new(drawing))), rows: made.rows, notes })
 }
 
@@ -176,7 +181,7 @@ fn count_of(lf: &LazyFrame) -> Result<usize, String> {
 }
 
 /// One row for each combination of the columns that are not totals.
-fn totals(lf: LazyFrame, schema: &Schema, chart: &SavedExtendedChart, roles: &Roles, uses: &[(String, bool)]) -> Result<Made, String> {
+fn totals(lf: LazyFrame, whole: Option<LazyFrame>, schema: &Schema, chart: &SavedExtendedChart, roles: &Roles, uses: &[(String, bool)]) -> Result<Made, String> {
     let keys: Vec<&str> = uses.iter().filter(|u| !u.1).map(|u| u.0.as_str()).collect();
     let values: Vec<&str> = uses.iter().filter(|u| u.1).map(|u| u.0.as_str()).collect();
     let mut read: Vec<String> = values.iter().map(|v| v.to_string()).collect();
@@ -190,13 +195,23 @@ fn totals(lf: LazyFrame, schema: &Schema, chart: &SavedExtendedChart, roles: &Ro
     let by_date = balances.first().is_some_and(|b| keys.contains(&b.date.as_str()));
     let (mut lf, mut notes, mut all_rows) = (lf, Vec::new(), None);
     if !balances.is_empty() && !by_date {
-        let (on, said) = closing::on_last_date(lf, &balances, &[]).map_err(|e| format!("{e:#}"))?;
-        lf = on;
-        if !said.is_empty() && values.iter().all(|v| chart.is_rate(v) || balances.iter().any(|b| b.column == *v)) {
-            all_rows = Some(count_of(&lf)?);
-            lf = closing::last_rows(lf, &balances, &[]);
+        if let Some(last) = closing::last_days(whole.as_ref().unwrap_or(&lf), whole.as_ref().map(|_| &lf), &balances, &[]).map_err(|e| format!("{e:#}"))? {
+            let balance = |v: &&str| balances.iter().any(|b| b.column == **v);
+            lf = if values.iter().all(balance) {
+                // a group with no row on the date is 0
+                last.zero_others(lf, &balances)
+            } else if values.iter().all(|v| chart.is_rate(v) || balance(v)) {
+                all_rows = Some(count_of(&lf)?);
+                let on = last.only(lf);
+                if last.notes.len() > 1 {
+                    return Err(last.no_rows(NONE_LEFT.to_string()));
+                }
+                on
+            } else {
+                last.blank_others(lf, &balances)
+            };
+            notes = last.notes;
         }
-        notes = said;
     }
     let (mut gs, rows, blank) = groups(lf, chart, &keys, &values, false)?;
     // in the order of the table's own values: numbers and dates as such, text by its letters
@@ -241,7 +256,7 @@ fn kind_of(t: Option<&DataType>) -> Takes {
 
 /// The table's own rows. With a balance and no date among the columns, only the rows of the last date: added up by the recipe, the
 /// others would count each account again.
-fn rows_as_they_are(lf: LazyFrame, schema: &Schema, roles: &Roles, uses: &[(String, bool)]) -> Result<Made, String> {
+fn rows_as_they_are(lf: LazyFrame, whole: Option<LazyFrame>, schema: &Schema, roles: &Roles, uses: &[(String, bool)]) -> Result<Made, String> {
     let balances = closing::columns_of(schema, roles, uses.iter().map(|u| u.0.clone()));
     let by_date = balances.first().is_some_and(|b| uses.iter().any(|u| u.0 == b.date));
     let (mut lf, mut notes) = (lf, Vec::new());
@@ -250,10 +265,12 @@ fn rows_as_they_are(lf: LazyFrame, schema: &Schema, roles: &Roles, uses: &[(Stri
         return Err(NO_ROWS.to_string());
     }
     if !balances.is_empty() && !by_date {
-        let (_, said) = closing::on_last_date(lf.clone(), &balances, &[]).map_err(|e| format!("{e:#}"))?;
-        if !said.is_empty() {
-            lf = closing::last_rows(lf, &balances, &[]);
-            notes = said;
+        if let Some(last) = closing::last_days(whole.as_ref().unwrap_or(&lf), whole.as_ref().map(|_| &lf), &balances, &[]).map_err(|e| format!("{e:#}"))? {
+            if last.notes.len() > 1 {
+                return Err(last.no_rows(NONE_LEFT.to_string()));
+            }
+            lf = last.only(lf);
+            notes = last.notes;
         }
     }
     let select: Vec<Expr> = uses

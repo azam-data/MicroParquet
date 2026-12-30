@@ -168,7 +168,13 @@ fn compute_base(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
     let level = spec.at_level();
     let spec = &level;
     let conditions = spec.row_conditions();
-    let earlier = earlier_date_note(&lf, spec, &conditions)?;
+    let timed = spec.measure_list().iter().any(|m| m.time.is_some());
+    // a balance is read on the table's last date, whatever rows the filters leave (as on a pivot)
+    let balance_date = if timed { time_date(&spec.data_tab) } else { spec.closing.first().map(|c| c.date.clone()) };
+    let whole = match &balance_date {
+        Some(date) => super::closing::before_filters(&lf, &conditions, date)?,
+        None => None,
+    };
     let lf = if conditions.is_empty() { lf } else { crate::engine::filter_by_conditions(lf, &conditions).context("Chart: the drill path or the chart's filters could not be applied")? };
     // the date parts of the category, series or facet (W2) are added as columns first
     let fields = spec.date_fields();
@@ -180,8 +186,8 @@ fn compute_base(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
         crate::dates::with_date_fields(lf, &fields, &schema, "Chart")?
     };
     // time values (M4): the pivot's own calculation, so a chart shows the pivot's number
-    if spec.measure_list().iter().any(|m| m.time.is_some()) {
-        return compute_time_chart(lf, spec);
+    if timed {
+        return compute_time_chart(lf, spec, whole.zip(balance_date));
     }
     // the stock warning (M3): a Sum or Count of a column tagged Balance over rows of more than one date
     let warnings = if spec.data_tab.is_empty() {
@@ -203,33 +209,46 @@ fn compute_base(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
     }
     let lf = crate::model::with_lookup_columns(lf, &chart_lookup_wants(spec), "Chart")?;
     // a balance is read on the last date, never added across dates
-    let (lf, closing_notes) = super::closing::on_last_date(lf, &spec.closing, &date_periods(spec))?;
-    let mut data = match spec.expand_child() {
-        Some(child) => compute_expanded(lf, spec, &child.name)?,
-        None => compute_on(lf, spec)?,
+    let periods = date_periods(spec);
+    let whole = match whole {
+        Some(w) => Some(with_periods(w, spec)?),
+        None => None,
+    };
+    let last = super::closing::last_days(whole.as_ref().unwrap_or(&lf), whole.as_ref().map(|_| &lf), &spec.closing, &periods)?;
+    let lf = match &last {
+        Some(l) => l.mark_rows(lf, &spec.closing),
+        None => lf,
+    };
+    let data = match spec.expand_child() {
+        Some(child) => compute_expanded(lf, spec, &child.name),
+        None => compute_on(lf, spec),
+    };
+    let mut data = match &last {
+        // a form that draws rows has none to draw: the message says which date it is about
+        Some(l) => data.map_err(|e| anyhow::anyhow!(l.no_rows(format!("{e:#}"))))?,
+        None => data?,
     };
     data.notes.extend(warnings);
-    data.notes.extend(closing_notes);
-    data.notes.extend(earlier);
+    data.notes.extend(last.into_iter().flat_map(|l| l.notes));
     Ok(data)
 }
 
-/// A balance is read on the last date of the rows the filters leave. When a filter on something else than the date takes out every
-/// row of the table's last date, the balances are of an earlier one: the chart says so, never shows them silently.
-fn earlier_date_note(lf: &LazyFrame, spec: &ChartSpec, conditions: &[crate::models::FilterCondition]) -> Result<Option<String>> {
-    let Some(date) = spec.closing.first().map(|c| c.date.clone()) else { return Ok(None) };
-    let on_date: Vec<_> = conditions.iter().filter(|c| c.lookup.is_none() && c.column == date).cloned().collect();
-    if on_date.len() == conditions.len() || !date_periods(spec).is_empty() {
-        return Ok(None);
+/// The date column a time value of the data tab `tab` is read by.
+fn time_date(tab: &str) -> Option<String> {
+    crate::model::scope().and_then(|c| c.calendar.as_ref().and_then(|k| k.date_links.iter().find(|l| l.data_tab == tab).map(|l| l.column.clone())))
+}
+
+/// The table before its filters with the columns `date_periods` names, and no others.
+fn with_periods(lf: LazyFrame, spec: &ChartSpec) -> Result<LazyFrame> {
+    let names: Vec<String> = date_periods(spec).into_iter().map(|p| p.0).collect();
+    let mut lf = lf;
+    let fields: Vec<_> = spec.date_fields().into_iter().filter(|f| names.contains(&f.name)).collect();
+    if !fields.is_empty() {
+        let schema = lf.collect_schema().context("Could not read the column types for the chart")?;
+        lf = crate::dates::with_date_fields(lf, &fields, &schema, "Chart")?;
     }
-    let last = |conditions: &[crate::models::FilterCondition]| -> Result<Option<i32>> {
-        let rows = if conditions.is_empty() { lf.clone() } else { crate::engine::filter_by_conditions(lf.clone(), conditions).context("Chart: the drill path or the chart's filters could not be applied")? };
-        let d = rows.select([col(date.as_str()).cast(DataType::Date).max().cast(DataType::Int32).alias("d")]).collect().with_context(|| format!("Chart: the dates of '{date}' could not be read"))?;
-        Ok(d.column("d")?.i32()?.get(0))
-    };
-    let (Some(all), Some(left)) = (last(&on_date)?, last(conditions)?) else { return Ok(None) };
-    let word = |d: i32| chrono::NaiveDate::from_ymd_opt(1970, 1, 1).and_then(|e| e.checked_add_signed(chrono::Duration::days(d.into()))).map(|d| d.format("%-d %b %Y").to_string()).unwrap_or_default();
-    Ok((left < all).then(|| format!("The filters leave no rows on the last date, {}: the balances shown are of {}.", word(all), word(left))))
+    let wants: Vec<_> = chart_lookup_wants(spec).into_iter().filter(|w| names.contains(&w.out)).collect();
+    crate::model::with_lookup_columns(lf, &wants, "Chart")
 }
 
 /// The columns that split the chart by the date its balances are on (the date itself, a part of it, a Calendar field), with their words.
@@ -270,11 +289,14 @@ fn compute_expanded(mut lf: LazyFrame, spec: &ChartSpec, child: &str) -> Result<
     Ok(data)
 }
 
+/// Whether a row given to the pivot is one of the chart's ("1"), or only names a date of the table ("0").
+const SHOWN_ROW: &str = "__shown_row";
+
 /// A chart whose measures are time values (Phase 9 M4): the same value type as the pivot, worked out by the pivot's own code
 /// (`build_pivot`) for the chart's category (rows) and series (columns), so a mark is exactly the pivot's cell. The categories come
-/// in the pivot's order (Calendar order for a Calendar field). A chart filter or a drill level has already taken its rows away, so
-/// the tab's snapshot dates are those of the rows left.
-fn compute_time_chart(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
+/// in the pivot's order (Calendar order for a Calendar field). A chart filter or a drill level has already taken its rows away; `whole`
+/// is then the table before that with its date column, because the tab's snapshot dates are the table's, not those of the rows left.
+fn compute_time_chart(lf: LazyFrame, spec: &ChartSpec, whole: Option<(LazyFrame, String)>) -> Result<ChartData> {
     use crate::models::{PivotAgg, PivotFieldOrder, PivotSortByValue, PivotSpec, PivotValue};
     let measures = spec.measure_list();
     if measures.iter().any(|m| m.time.is_none()) {
@@ -312,7 +334,7 @@ fn compute_time_chart(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
     }
     let sort_by_value = spec.by_value.then_some(PivotSortByValue { value_index: 0, descending: !spec.sort_ascending });
     let series_field = spec.series.clone().filter(|s| !s.trim().is_empty());
-    let pivot = PivotSpec {
+    let mut pivot = PivotSpec {
         rows: std::iter::once(spec.category.clone()).chain(child).collect(),
         columns: series_field.iter().cloned().collect(),
         values: measures.iter().map(|m| PivotValue { field: m.column.clone().unwrap_or_default(), agg: PivotAgg::Sum, weight_col: m.weight.clone(), time: m.time, ..Default::default() }).collect(),
@@ -325,6 +347,15 @@ fn compute_time_chart(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
         ..Default::default()
     };
     let total_rows = lf.clone().select([len().alias("__n")]).collect().context("Chart: the rows could not be counted")?.column("__n")?.cast(&DataType::UInt64)?.u64()?.get(0).unwrap_or(0);
+    let lf = match whole {
+        Some((whole, date)) => {
+            // one row of every date of the table goes along, and the pivot's own filter keeps it out of every number
+            pivot.filters.push(crate::models::PivotFilter { field: SHOWN_ROW.to_string(), values: vec![Some("1".to_string())] });
+            let dates = whole.unique(Some(vec![date]), UniqueKeepStrategy::Any).with_column(lit("0").alias(SHOWN_ROW));
+            concat([lf.with_column(lit("1").alias(SHOWN_ROW)), dates], UnionArgs::default()).context("Chart: the dates of the table could not be read")?
+        }
+        None => lf,
+    };
     let build = crate::pivot_table::build_pivot(lf, &pivot).context("Chart")?;
     let df = &build.df;
     let mut labels: Vec<Vec<String>> = Vec::new();

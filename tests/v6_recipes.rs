@@ -246,3 +246,27 @@ fn a_recipe_goes_into_the_pdf_the_powerpoint_file_the_page_and_a_workbook() {
     micro_parquet::charts::xlsx::write_extended_xlsx(&d.join("a.xlsx"), &e).unwrap();
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// Branch B has no row on the last date: its balance is 0, or the message names the date; never the 200 of the date before.
+#[test]
+fn a_branch_with_no_row_on_the_last_date_never_brings_back_an_earlier_balance() {
+    let table = small().lazy().filter(col("Branch").eq(lit("A")).or(col("Date").lt(col("Date").max()))).collect().unwrap();
+    let cols: Vec<(String, DataType)> = table.get_columns().iter().map(|c| (c.name().to_string(), c.dtype().clone())).collect();
+    let bar = lite("bar", r#"{"x":{"field":"Branch","type":"nominal"},"y":{"field":"Outstanding","type":"quantitative"}}"#);
+    let run = |every_row: bool, only_b: bool| {
+        let mut r = bar.as_use();
+        r.every_row = every_row;
+        r.picks = bar.fields.iter().zip([("Branch", false), ("Outstanding", !every_row)]).map(|(f, (c, total))| RecipePick { field: f.key.clone(), column: c.into(), total }).collect();
+        let chart = resolve(&SavedExtendedChart { kind: KIND.into(), title: "Bars".into(), recipe: Some(r), ..Default::default() }, &cols, &roles(), None).unwrap();
+        let filter = micro_parquet::models::FilterCondition { column: "Branch".into(), op: micro_parquet::models::CondOp::InList, values: vec!["B".into()], ..Default::default() };
+        let filters = if only_b { vec![filter] } else { vec![] };
+        micro_parquet::charts::extended::compute_filtered(table.clone().lazy(), &filters, &chart, &roles()).map_err(|e| format!("{e:#}"))
+    };
+    let rows = numbers(&run(false, false).unwrap());
+    assert!(rows.len() == 2 && rows[0][1].contains("100") && rows[1][1].contains("0.0") && !rows[1][1].contains("200"), "{rows:?}");
+    let d = run(false, true).unwrap();
+    assert!(numbers(&d).len() == 1 && !numbers(&d)[0][1].contains("200"), "{:?}", numbers(&d));
+    assert!(d.notes.iter().any(|n| n.contains("no rows on the last date")), "{:?}", d.notes);
+    let e = run(true, true).unwrap_err();
+    assert!(e.contains("no rows on the last date"), "{e}");
+}

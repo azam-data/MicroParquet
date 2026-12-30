@@ -1259,6 +1259,14 @@ fn distinct_dates(df: &DataFrame, column: &str) -> Result<usize> {
 
 /// The rows a measure reads: all of `df`, or for a Stock measure the rows of the last date of its snapshot column.
 pub fn measure_rows(df: &DataFrame, who: &str, meta: &MeasureMeta) -> Result<(DataFrame, Option<StockCut>)> {
+    measure_rows_on(df, who, meta, &LastDates::new())
+}
+
+/// The last date of each date column of a table before a pivot's or a card's filters: `df` may have no row on it any more.
+pub type LastDates = BTreeMap<String, chrono::NaiveDate>;
+
+/// [`measure_rows`] with the closing balance read on the table's last date in `last`, when it is there, not on that of the rows left.
+fn measure_rows_on(df: &DataFrame, who: &str, meta: &MeasureMeta, last: &LastDates) -> Result<(DataFrame, Option<StockCut>)> {
     if meta.kind != MeasureKind::Stock {
         return Ok((df.clone(), None));
     }
@@ -1273,7 +1281,10 @@ pub fn measure_rows(df: &DataFrame, who: &str, meta: &MeasureMeta) -> Result<(Da
     // an average balance reads the rows of every date (with a date); a closing balance those of the last date
     let keep = match average_of {
         Some(_) => day.clone().is_not_null(),
-        None => day.clone().eq(day.clone().max()),
+        None => match last.get(&c) {
+            Some(d) => day.clone().eq(lit(*d)),
+            None => day.clone().eq(day.clone().max()),
+        },
     };
     let cut = df.clone().lazy().filter(keep).collect().with_context(|| format!("Could not read the dates of '{}'", c))?;
     let date = cut
@@ -1283,7 +1294,8 @@ pub fn measure_rows(df: &DataFrame, who: &str, meta: &MeasureMeta) -> Result<(Da
         .collect()
         .ok()
         .and_then(|d| d.column("__d").ok().and_then(|x| x.i32().ok().and_then(|v| v.get(0))))
-        .and_then(crate::dates::date_from_days);
+        .and_then(crate::dates::date_from_days)
+        .or_else(|| last.get(&c).copied().filter(|_| average_of.is_none()));
     let rows = cut.height();
     if average_of == Some(0) {
         bail!("[{}] is an average balance, and the date column '{}' has no dates.", who, c);
@@ -1623,6 +1635,15 @@ impl MeasureRun {
 
     /// As `new`, with the linked columns the cells will filter on (`context_columns`, "Branch master · Region") joined too.
     pub fn new_for(name: &str, df: DataFrame, data_tab: &str, context_columns: &[String]) -> Result<MeasureRun> {
+        Self::build(name, df, data_tab, context_columns, &LastDates::new())
+    }
+
+    /// As `new`, for rows that filters have left: a closing balance is read on the last date of the table before them (`last`).
+    pub fn new_on(name: &str, df: DataFrame, data_tab: &str, last: &LastDates) -> Result<MeasureRun> {
+        Self::build(name, df, data_tab, &[], last)
+    }
+
+    fn build(name: &str, df: DataFrame, data_tab: &str, context_columns: &[String], last: &LastDates) -> Result<MeasureRun> {
         let list = measures_scope().unwrap_or_default();
         let Some(own) = list.iter().find(|f| f.name == name) else {
             bail!("The measure [{}] is not in the project any more. Pick another in Values, or make it again in Measures.", name);
@@ -1641,7 +1662,7 @@ impl MeasureRun {
         let df = with_linked_columns(df, data_tab, context_columns)?;
         stock_use_refusal(&engine, &df, name, &expr, &own.meta, &metas)?;
         average_refusal(&engine, name, &expr, &own.meta)?;
-        let (rows, cut) = measure_rows(&df, name, &own.meta)?;
+        let (rows, cut) = measure_rows_on(&df, name, &own.meta, last)?;
         Ok(MeasureRun { name: name.to_string(), engine, expr, rows, cut, meta: own.meta.clone() })
     }
 

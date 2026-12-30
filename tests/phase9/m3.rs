@@ -141,7 +141,7 @@ fn m3_a_daily_tab_closes_at_the_last_balance_and_the_average_carries_the_balance
 }
 
 /// The as-of date is the table's, whatever the pivot's own filters leave: a branch with no row on the last date has no balance there,
-/// never the balance of an earlier date. (A chart, which reads the last date of the rows left, names the earlier date in a note.)
+/// never the balance of an earlier date. (Charts and KPI cards: `closing.rs`.)
 #[test]
 fn m3_a_filter_that_empties_the_last_date_never_brings_back_an_earlier_balance() {
     let dd = dir("p9m3_filter_last_date");
