@@ -5,8 +5,11 @@ Run on any computer with Python 3.9+ and internet (CI runs it on windows-latest)
 
     python tools/python_pack/build_pack.py --python 3.12.8 --out dist/python-pack
 
-Result: <out>/Pivotry-Python-Pack-win64.zip holding one folder, `python/`, with python.exe,
-Lib/site-packages and pack.json. Unpack it as <data folder>/python (next to the app).
+Result, two files:
+  <out>/Pivotry-Python-Pack-win64.zip holds one folder, `python/`, with python.exe, Lib/site-packages and pack.json.
+  Unpack it as <data folder>/python (next to the app). Tests, headers and other developer files are left out.
+  <out>/Pivotry-Python-Statistics-Addon-win64.zip holds the wheels of requirements-addon.txt that the pack does not
+  already have. The user adds them in the app (Settings, Python packages, "Add from folder").
 
 Only the standard library is used here. Nothing is installed on the build machine.
 """
@@ -14,6 +17,9 @@ import argparse, hashlib, json, os, re, shutil, subprocess, sys, tempfile, urlli
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PACK_FORMAT = 1  # must match PACK_FORMAT in src/python/pack.rs
+# Never needed to run a script: tests, type stubs, C headers and sources, link libraries, and the parts of pyarrow for
+# servers and cloud storage (the app works offline).
+NOT_NEEDED = re.compile(r"(^|/)tests?/|(^|/)include/|\.(pyi|pxd|pyx|h|hpp|c|cpp|cc|f90|lib|pdb|a)$|^pyarrow/[^/]*(flight|substrait|_s3)")
 
 
 def sha256(path):
@@ -39,7 +45,23 @@ def patch_pth(py_dir, major_minor):
 
 def install_wheel(wheel, site):
     with zipfile.ZipFile(wheel) as z:
-        z.extractall(site)
+        z.extractall(site, [n for n in z.namelist() if ".dist-info/" in n or not NOT_NEEDED.search(n)])
+
+
+def required(file):
+    """The library names in a requirements file."""
+    with open(os.path.join(HERE, file)) as f:
+        return [re.split(r"[<>=!~ ]", l.strip())[0].lower() for l in f if l.strip() and not l.startswith("#")]
+
+
+def pip_download(mm, files, dest, find_links=None):
+    cmd = [sys.executable, "-m", "pip", "download", "--only-binary=:all:", "--platform", "win_amd64",
+           "--python-version", mm, "--implementation", "cp", "--abi", "cp" + mm.replace(".", ""), "-d", dest]
+    if find_links:
+        cmd += ["--no-index", "--find-links", find_links]
+    for f in files:
+        cmd += ["-r", os.path.join(HERE, f)]
+    subprocess.check_call(cmd)
 
 
 def dist_info_version(site):
@@ -76,24 +98,25 @@ def main():
         z.extractall(py_dir)
     patch_pth(py_dir, mm)
 
-    wheels = a.wheels or os.path.join(work, "wheels")
+    # Both sets are resolved together first, so the add-on's versions fit the pack's. The pack's own wheels are then
+    # picked from that set; what is left over is the add-on.
+    every = a.wheels or os.path.join(work, "wheels")
     if not a.wheels:
-        os.makedirs(wheels)
-        subprocess.check_call([
-            sys.executable, "-m", "pip", "download", "--only-binary=:all:", "--platform", "win_amd64",
-            "--python-version", mm, "--implementation", "cp", "--abi", "cp" + mm.replace(".", ""),
-            "-r", os.path.join(HERE, "requirements.txt"), "-d", wheels,
-        ])
-    count = 0
-    for name in sorted(os.listdir(wheels)):
-        if name.endswith(".whl"):
-            install_wheel(os.path.join(wheels, name), site)
-            count += 1
-    print("installed", count, "wheels")
+        pip_download(mm, ["requirements.txt", "requirements-addon.txt"], every)
+    base = os.path.join(work, "base")
+    pip_download(mm, ["requirements.txt"], base, find_links=every)
+    in_pack = sorted(n for n in os.listdir(base) if n.endswith(".whl"))
+    for name in in_pack:
+        install_wheel(os.path.join(base, name), site)
+    print("installed", len(in_pack), "wheels")
+    names = {n.split("-")[0].lower() for n in in_pack}
+    addon = sorted(n for n in os.listdir(every) if n.endswith(".whl") and n.split("-")[0].lower() not in names)
+    missing = [w for w in required("requirements-addon.txt") if w.replace("-", "_") not in {n.split("-")[0].lower() for n in addon}]
+    if missing:
+        sys.exit("Not in the add-on: %s. Stopped." % ", ".join(missing))
 
     versions = dist_info_version(site)
-    wanted = [l.split(">")[0].split("<")[0].split("=")[0].strip().lower()
-              for l in open(os.path.join(HERE, "requirements.txt")) if l.strip() and not l.startswith("#")]
+    wanted = required("requirements.txt")
     libs = {}
     for w in wanted:
         v = versions.get(w)
@@ -113,6 +136,14 @@ def main():
                 full = os.path.join(root, fn)
                 z.write(full, os.path.relpath(full, work))
     print("wrote", zip_path, round(os.path.getsize(zip_path) / 1e6, 1), "MB")
+    addon_path = os.path.join(out, "Pivotry-Python-Statistics-Addon-win64.zip")
+    with zipfile.ZipFile(addon_path, "w", zipfile.ZIP_STORED) as z:  # wheels are zips already
+        for name in addon:
+            z.write(os.path.join(every, name), "statistics-addon/" + name)
+        z.writestr("statistics-addon/README.txt",
+                   "scipy, statsmodels and scikit-learn for the Pivotry Python pack.\r\n"
+                   "Unzip this, then in the app: Settings, Python packages, Add from folder, and pick this folder.\r\n")
+    print("wrote", addon_path, round(os.path.getsize(addon_path) / 1e6, 1), "MB,", len(addon), "wheels")
     shutil.rmtree(work, ignore_errors=True)
 
 

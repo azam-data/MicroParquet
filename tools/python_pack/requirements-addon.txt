@@ -1,0 +1,5 @@
+# The statistics add-on: wheels the user adds with Settings, Python packages, "Add from folder". Not inside the pack,
+# to keep it small. Resolved together with requirements.txt, so the versions fit the pack.
+scipy>=1.14,<2
+statsmodels>=0.14,<1
+scikit-learn>=1.5,<2
