@@ -428,9 +428,9 @@ fn formula_measures_are_the_same() {
     let d = dir("formula");
     let src = source(&d, "accounts", &table(8_000), false);
     let m = |name: &str, formula: &str, kind| SavedFormulaMeasure { name: name.into(), formula: formula.into(), meta: MeasureMeta { kind, ..Default::default() } };
-    let list = Some(Arc::new(vec![m("Yield", "WAVG(rate, Balance) * 2", MeasureKind::Ratio), m("Lines", "COUNT(Customer)", MeasureKind::Flow)]));
+    let list = Some(Arc::new(vec![m("Yield", "WAVG(rate, Balance) * 2", MeasureKind::Ratio), m("Lines", "COUNT(Customer)", MeasureKind::Flow), m("Closing", "SUM(balance)", MeasureKind::Stock)]));
     let v = |f: &str| PivotValue { field: f.into(), agg: PivotAgg::Formula, ..Default::default() };
-    let s = PivotSpec { rows: vec!["Region".into()], columns: vec!["GL".into()], values: vec![v("Yield"), v("Lines")], row_totals: true, column_totals: true, ..Default::default() };
+    let s = PivotSpec { rows: vec!["Region".into()], columns: vec!["GL".into()], values: vec![v("Yield"), v("Lines"), v("Closing")], filters: vec![PivotFilter { field: "Product".into(), values: vec![Some("Product 1".into())] }], row_totals: true, column_totals: true, ..Default::default() };
     with_measures_scope(list, || {
         let slow = build_pivot(compile_tab_lazy(&src, &[], &d).expect("opens"), &s).expect("slow");
         let _screen = on_screen();
