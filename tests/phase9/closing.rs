@@ -215,3 +215,54 @@ fn closing_every_chart_kind_draws_a_balance_of_0() {
         }
     }
 }
+
+fn by(field: &str, values: &[&str]) -> PivotFilter {
+    PivotFilter { field: field.into(), values: values.iter().map(|v| Some(v.to_string())).collect() }
+}
+
+/// A month (or the date itself) picked in the pivot's filter, and not in Rows or Columns: the pivot shows what it shows for that month in
+/// Rows. It used to show the latest balance for a Calendar field, and 0 for the date column.
+#[test]
+fn closing_a_month_filter_off_the_rows_chooses_the_pivots_closing_date() {
+    let dd = dir("p9closing_month_filter");
+    let month = month_year();
+    let mut rate = time("Rate", TimeAgg::WAvgAtClosing);
+    rate.weight_col = Some("Balance".into());
+    let values = || vec![time("Balance", TimeAgg::ClosingBalance), time("Interest", TimeAgg::TotalFlow), time("Balance", TimeAgg::OpeningBalance), time("Balance", TimeAgg::PeriodAmount), time("Balance", TimeAgg::AverageBalance), rate.clone()];
+    let pivot = |filters: Vec<PivotFilter>, rows: &[&str]| run(&dd, &data(), model(&dd), &PivotSpec { filters, ..spec(rows, &[], values(), &["Month-Year"]) });
+    let numbers = |b: &micro_parquet::pivot_table::PivotBuild, row: &str| -> Vec<Option<f64>> { names(b)[1..].iter().map(|c| at(b, row, c)).collect() };
+    let nov = pivot(vec![by(&month, &["Nov 2026"])], &["Branch"]);
+    let col = "Closing balance of Balance";
+    assert_eq!([at(&nov, "BR-01", col), at(&nov, "BR-02", col), at(&nov, "Grand total", col)], [Some(200.0), Some(20.0), Some(220.0)]);
+    let in_rows = pivot(vec![], &[&month]);
+    assert_eq!(numbers(&nov, "Grand total"), numbers(&in_rows, "Nov 2026"), "every value is the month's own");
+    // two months: the later one closes
+    let two = pivot(vec![by(&month, &["Oct 2026", "Nov 2026"])], &["Branch"]);
+    assert_eq!((at(&two, "BR-01", col), at(&two, "BR-01", "Total of Interest")), (Some(200.0), Some(2.0)), "{:?}", names(&two));
+    // the date column itself
+    let day = pivot(vec![by("Date", &["2026-11-30"])], &["Branch"]);
+    assert_eq!([at(&day, "BR-01", col), at(&day, "BR-02", col)], [Some(200.0), Some(20.0)]);
+    // with another filter beside it, and with no filter, nothing else moves
+    let both = pivot(vec![by(&month, &["Nov 2026"]), by("Branch", &["BR-02"])], &["Branch"]);
+    assert_eq!(at(&both, "BR-02", col), Some(20.0));
+    let none = pivot(vec![], &["Branch"]);
+    assert_eq!([at(&none, "BR-01", col), at(&none, "BR-02", col)], [Some(300.0), Some(0.0)]);
+}
+
+/// The page filter of a dashboard reaches its pivots the same way.
+#[test]
+fn closing_a_page_filter_on_the_month_moves_the_pivot_card() {
+    let dd = dir("p9closing_month_page");
+    let got = pivot(&dd, time("Balance", TimeAgg::ClosingBalance), &[pick_month("Nov 2026")]);
+    assert_eq!(got, [("BR-01".to_string(), Some(200.0)), ("BR-02".to_string(), Some(20.0))]);
+}
+
+/// Month to date and the prior period count from the month picked.
+#[test]
+fn closing_a_shift_counts_from_the_month_picked() {
+    let dd = dir("p9closing_month_shift");
+    let v = crate::p9_m4::tv("Balance", TimeAgg::ClosingBalance, TimeWindow::Mtd, TimeShift::PriorPeriod, TimeShow::Value, TimePartial::FullPeriod);
+    let s = PivotSpec { filters: vec![by(&month_year(), &["Nov 2026"])], ..spec(&["Branch"], &[], vec![v], &["Month-Year"]) };
+    let b = run(&dd, &data(), model(&dd), &s);
+    assert_eq!(at(&b, "BR-01", &names(&b)[1]), Some(100.0), "October's closing: {:?}", b.df);
+}
