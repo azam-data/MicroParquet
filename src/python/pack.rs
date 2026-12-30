@@ -99,8 +99,8 @@ pub fn message(status: &PackStatus) -> Option<String> {
     Some(match status {
         PackStatus::Ready { .. } => return None,
         PackStatus::Missing { folder } => format!(
-            "Python is not installed. Unpack the Python pack zip into {} (so that python.exe sits in that folder). Ask IT for the Python pack if you do not have it. Everything else in the app works without it.",
-            folder.display()
+            "Python is not installed. Unpack the Python pack zip into {} (the zip makes the folder python there, with python.exe in it). Ask IT for the Python pack if you do not have it. Everything else in the app works without it.",
+            folder.parent().unwrap_or(folder).display()
         ),
         PackStatus::Broken { folder, reason } => format!(
             "The Python pack in {} cannot be used: {}. Unpack the Python pack zip again, or ask IT. Everything else in the app works without it.",

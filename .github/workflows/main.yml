@@ -4,7 +4,7 @@ on:
   workflow_dispatch: # Allows manual 1-click build in the GitHub Actions tab
     inputs:
       editions:
-        description: 'Which edition(s) to build (a v* tag builds both; pivotry-v* builds Pivotry)'
+        description: 'Which edition(s) to build (a v* tag builds MicroParquet; pivotry-v* builds Pivotry)'
         type: choice
         options:
           - both
@@ -21,8 +21,8 @@ on:
         default: windows
   push:
     tags:
-      - 'v*'          # Publishes MicroParquet + Pivotry release archives
-      - 'pivotry-v*'  # Publishes Pivotry Standard release archives
+      - 'v*'          # Publishes the MicroParquet release
+      - 'pivotry-v*'  # Publishes the Pivotry release
 
 permissions:
   contents: write
@@ -38,7 +38,7 @@ jobs:
         id: pick
         env:
           PLATFORMS: ${{ github.event_name == 'workflow_dispatch' && inputs.platforms || 'both' }}
-          EDITIONS: ${{ github.event_name == 'workflow_dispatch' && inputs.editions || (startsWith(github.ref, 'refs/tags/pivotry-v') && 'pivotry' || 'both') }}
+          EDITIONS: ${{ github.event_name == 'workflow_dispatch' && inputs.editions || (startsWith(github.ref, 'refs/tags/pivotry-v') && 'pivotry' || 'microparquet') }}
         run: |
           MP_WIN='{"edition":"microparquet","app_name":"MicroParquet","bundle_id":"com.azamdata.microparquet","icon_icns":"assets/icon/microparquet.icns","readme":"README.md","cargo_flags":"","os_name":"MicroParquet-Windows-x64-Portable","runner":"windows-latest","target":"x86_64-pc-windows-msvc","bin_target":"MicroParquet","bin_name":"MicroParquet.exe","archive_name":"MicroParquet-Windows-x64-Portable.zip"}'
           MP_MAC='{"edition":"microparquet","app_name":"MicroParquet","bundle_id":"com.azamdata.microparquet","icon_icns":"assets/icon/microparquet.icns","readme":"README.md","cargo_flags":"","os_name":"MicroParquet-macOS-Apple-Silicon-App","runner":"macos-latest","target":"aarch64-apple-darwin","bin_target":"MicroParquet","bin_name":"MicroParquet","archive_name":"MicroParquet-macOS-AppleSilicon-App.zip"}'
@@ -87,6 +87,16 @@ jobs:
           VERSION=$(grep -m1 '^version' Cargo.toml | tr -d '\r' | sed 's/.*"\(.*\)".*/\1/')
           if [ "$TAG" != "v$VERSION" ]; then
             echo "Tag $TAG does not match Cargo.toml version $VERSION"
+            exit 1
+          fi
+      - name: Check the tag matches Pivotry's version
+        if: startsWith(github.ref, 'refs/tags/pivotry-v')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION=$(sed -nE 's/^pub const APP_VERSION: &str = "([^"]+)".*/\1/p' src/edition.rs)
+          if [ "$TAG" != "pivotry-v$VERSION" ]; then
+            echo "Tag $TAG does not match Pivotry's version $VERSION in src/edition.rs"
             exit 1
           fi
       # Files of a release must open in every later version, so the release's file format is set first (docs/file-format.md).
@@ -170,7 +180,11 @@ jobs:
         shell: bash
         run: |
           APP_DIR="dist/${{ matrix.app_name }}.app"
-          VERSION=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          if [ "${{ matrix.edition }}" = "pivotry" ]; then
+            VERSION=$(sed -nE 's/^pub const APP_VERSION: &str = "([^"]+)".*/\1/p' src/edition.rs)
+          else
+            VERSION=$(grep -m1 '^version' Cargo.toml | tr -d '\r' | sed 's/.*"\(.*\)".*/\1/')
+          fi
           mkdir -p "${APP_DIR}/Contents/MacOS"
           mkdir -p "${APP_DIR}/Contents/Resources"
 
@@ -244,4 +258,24 @@ jobs:
         with:
           files: ${{ matrix.archive_name }}
           body_path: ${{ steps.notes.outputs.path }}
-          generate_release_notes: true
+          generate_release_notes: ${{ steps.notes.outputs.path == '' }}
+
+  # The Python pack goes on the same release page, after the apps, so a failed test or build never publishes it alone.
+  pack:
+    name: Python pack
+    needs: test
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/python-pack.yml
+
+  publish-pack:
+    name: Add the Python pack to the release
+    needs: [build, pack]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Pivotry-Python-Pack-win64
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: Pivotry-Python-Pack-win64.zip

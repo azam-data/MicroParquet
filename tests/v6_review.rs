@@ -295,3 +295,23 @@ fn the_texts_of_a_workbook_never_move_to_another_cell() {
     let e = read_xlsx_sheet(&p, None).err().unwrap().to_string();
     assert!(e.contains("B2") && e.contains("missing from the workbook"), "{e}");
 }
+
+#[test]
+fn a_formula_never_gives_the_answer_of_a_table_that_was_closed() {
+    use micro_parquet::formula_measures::{EvalValue, FilterContext, FormulaEngine};
+    let mut engine = FormulaEngine::new();
+    for n in 0..500 {
+        // the tables have the same columns and rows, and each is closed before the next is made
+        let df = df!("Balance" => [n as f64, 1.0, 2.0]).unwrap();
+        let got = engine.eval_str(&df, "SUM(Balance)", &FilterContext::new()).unwrap();
+        assert!(matches!(got, EvalValue::Number(v) if v == n as f64 + 3.0), "table {n}: {got:?}");
+    }
+    // two tables that share their first column and differ in the second
+    let a = df!("Branch" => ["Dhaka", "Ctg"], "Balance" => [1.0, 2.0]).unwrap();
+    let mut b = a.clone();
+    b.with_column(Series::new("Balance".into(), [10.0, 20.0])).unwrap();
+    for (t, want) in [(&a, 3.0), (&b, 30.0), (&a, 3.0)] {
+        let got = engine.eval_str(t, "SUM(Balance)", &FilterContext::new()).unwrap();
+        assert!(matches!(got, EvalValue::Number(v) if v == want), "{got:?}, not {want}");
+    }
+}

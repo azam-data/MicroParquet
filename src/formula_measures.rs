@@ -447,8 +447,9 @@ pub struct FormulaEngine {
     rank_cache: BTreeMap<(String, String, FilterContext), (HashMap<String, f64>, Vec<f64>)>,
     /// Cached prefix sums keyed by `(expr_key, order_col, outer_ctx)` -> `(order_val -> running_total)`.
     running_total_cache: BTreeMap<(String, String, FilterContext), HashMap<String, f64>>,
-    /// Signature of the DataFrame currently cached (`height`, `width`, `first_col_name`, `first_col_ptr`).
-    df_sig: Option<(usize, usize, String, usize)>,
+    /// The table the caches belong to. It is kept (its columns are shared, not copied), so that no other table can come to stand
+    /// at the same address and be taken for it.
+    cached_df: Option<DataFrame>,
     /// Number of cache hits (useful for performance diagnostics & tests).
     pub cache_hits: usize,
     /// Number of cache misses (actual DataFrame evaluations).
@@ -464,16 +465,10 @@ impl Clone for FormulaEngine {
     }
 }
 
-fn dataframe_signature(df: &DataFrame) -> (usize, usize, String, usize) {
-    let (name, ptr) = df
-        .get_columns()
-        .first()
-        .map(|c| {
-            let p = c.chunks().first().map(|a| a.as_ref() as *const _ as *const () as usize).unwrap_or(0);
-            (c.name().to_string(), p)
-        })
-        .unwrap_or_default();
-    (df.height(), df.width(), name, ptr)
+/// True when both are the same table: the same columns, by name and by the memory they stand in. Both must be alive.
+fn same_table(a: &DataFrame, b: &DataFrame) -> bool {
+    let at = |c: &Series| c.chunks().iter().map(|x| x.as_ref() as *const _ as *const () as usize).collect::<Vec<_>>();
+    a.height() == b.height() && a.width() == b.width() && a.get_columns().iter().zip(b.get_columns()).all(|(x, y)| x.name() == y.name() && at(x) == at(y))
 }
 
 impl FormulaEngine {
@@ -495,20 +490,19 @@ impl FormulaEngine {
         self.wavg_group_cache.clear();
         self.rank_cache.clear();
         self.running_total_cache.clear();
-        self.df_sig = None;
+        self.cached_df = None;
         self.cache_hits = 0;
         self.cache_misses = 0;
     }
 
     fn ensure_df_cache(&mut self, df: &DataFrame) {
-        let sig = dataframe_signature(df);
-        if self.df_sig.as_ref() != Some(&sig) {
+        if !self.cached_df.as_ref().is_some_and(|c| same_table(c, df)) {
             self.cache.clear();
             self.agg_group_cache.clear();
             self.wavg_group_cache.clear();
             self.rank_cache.clear();
             self.running_total_cache.clear();
-            self.df_sig = Some(sig);
+            self.cached_df = Some(df.clone());
         }
     }
 

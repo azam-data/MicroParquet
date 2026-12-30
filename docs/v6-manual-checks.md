@@ -5,7 +5,79 @@ Claude has already walked the whole path in both apps with made-up data and comp
 check: the real Windows app, real Microsoft Office, and your own eyes.
 
 Use `synthetic_2000_rows.csv`, one Excel file with two sheets, and one PDF table. Keep them off GitHub.
-Projects saved by any earlier test build are refused with a plain message. That is expected until the first release.
+Projects saved by build 51839135584 or earlier are refused with a plain message. Projects saved by the final build keep opening in every later version.
+
+## New since build 52537278144: only this
+You finished the list on that build, and it stays finished. Do these in Pivotry, and the first and last ones in MicroParquet too.
+
+- [ ] **Project file.** New Project and Save project as give a `.pvbi` file (Pivotry) or `.mpbi` (MicroParquet). Save, close, open again: everything is there.
+- [ ] **Data page.** With nothing open it only says "No data yet" and points to Home. Open…, Stack files… and Batch… are gone from its ribbon. All ways to bring data in are on Home and work from there.
+- [ ] **Pivot columns.** A column is as wide as what is in it, and no number is cut. Drag one wider: it stays.
+- [ ] **Side panel** on Pivots and on Visuals: drag its left edge narrower and wider. Close the app and open it: the widths are kept. Double-click the edge: the normal width is back.
+- [ ] **Editors** (SQL, Python, Steps): they open with only the text. The buttons at the top right show and hide each panel, and what you leave open is remembered.
+- [ ] **Pop out** an editor: it moves to its own window, and the app stays usable. Run something, then Dock back: your text is still there.
+- [ ] **SQL Tidy:** `select sum(balance) from self` gets SUM in capitals. The column name stays as you typed it.
+- [ ] **Colour profile** (Settings ▸ House colours): choose Hot pink, look at a chart and a dashboard in light and dark. Then + New profile…: change the five colours (click a square, or type a code), give it a name, Save and use. Change… and Delete work on it.
+- [ ] Close the app and open it: the colours you chose are still there.
+
+## New since build 52341013885
+
+- [ ] Visuals: click the X field (its name). Choose your sort list, then Descending, then Name, then the value. The bars move each time; Ctrl+Z takes it back.
+- [ ] Pivots: click the field in Rows. Ascending and Descending are at the top. Try both with Name, with your sort list and with Balance. The totals stay the same.
+- [ ] A chart of closing balances by month: the months follow the order you choose. Each month's balance is the same in every order.
+- [ ] Open a project you saved in an earlier final build, look at one chart and one pivot, then save. The numbers are the same, and the old file is kept beside it as "(before update)".
+
+## New since build 52237960695
+
+- [ ] Settings ▸ Sort lists: fill a list from Term Period and drag a term by its dots from the bottom to the top. The list scrolls by itself, and Save list keeps the order. A pivot by Term Period then shows that order.
+- [ ] Visuals, a chart with A/C type on X: press the small funnel on the X field and untick two types. Their bars go. Click the chip in the Filters box to change it; × brings the bars back.
+- [ ] Filters box ▸ + Add: filter by a column that is not on the chart. The total equals a pivot with the same filter. (If the filter leaves no rows on the file's last date, the chart shows an earlier balance with a note, and the pivot shows 0. Charts will follow pivots in the next release.)
+- [ ] The funnel on Balance: At least 10,000,000, Apply. It tests each row, not the bar's total. Compare with the same filter on the Data page.
+- [ ] Charts you already checked: open one or two saved ones. Without a filter their numbers are the same as before. Right-click a bar ▸ Keep only this still works, and now shows as a chip in the Filters box.
+
+## New since the morning build of 28 December (build 52188564906)
+- [ ] SQL editor: paste a long query on one line, press Tidy / Format. SELECT, FROM, WHERE and so on are on lines of their own, and Run gives the same result as before.
+- [ ] SQL editor: leave out a closing bracket or quote and press Tidy / Format. The query stays as it was, and a message says which one is open.
+
+## Changed since you did the first half (build 52119013936): look at these again
+**Everything you already ticked stays ticked.** Only these parts changed. Use the new build for the rest of the list.
+Projects you saved in build 52119013936 still open.
+
+- [ ] The gear opens Settings at once. Display has the zoom; Tools & help has Assistant, Python packages and Design kit.
+- [ ] Top right shows one mode (Author or Viewer) and one icon (sun or moon). A click on each changes it.
+- [ ] Projects ▾ ▸ Save a viewer copy of the project: the window says the copy holds no data; the copy opens in Viewer mode.
+- [ ] **The table on screen.** It could now and then show values of the page before. Sort, filter and page through a table, and compare a few cells with an Excel export. If a cell on screen looked wrong in the first half, look at it again.
+- [ ] Visuals ▸ + New Visual opens the ordinary chart builder. **More charts…** there opens the design gallery.
+- [ ] Design gallery: the panel at the left is not cut at its right edge.
+- [ ] Design "Value ridges": the top of the tallest ridge is whole. Look also at Rate bubbles, Bond timeline, the cash tide, Maturity wall, Limits on one line and District spikes with your own numbers: nothing is cut.
+
+## The final build (Pivotry 0.2.0, MicroParquet 1.15.0): 10 minutes
+Checks you already ticked in an earlier build need not be done again. Do these in the final build:
+
+- [ ] Settings ▸ About shows **Pivotry 0.2.0** and **MicroParquet 1.15.0**.
+- [ ] MicroParquet: copy the `portable_data` folder of version 1.14.0 beside the new app and start it. It starts, and your settings, schemas and rule files are there.
+- [ ] MicroParquet: open a project of 1.14.0. It is refused with a plain message, and the old file is unchanged.
+- [ ] Two CSV files with the same name in two folders, both opened with "Heal broken lines": each shows its own rows and total.
+- [ ] Copy a whole project folder, change a number in the copy's CSV, open the copy's project and Refresh: the total is the copy's.
+- [ ] Copy cells with an account number such as 00123 and a 17-digit one from Excel, then Paste clipboard: every digit stays.
+- [ ] Export a Parquet file with decimal amounts to Excel and add them up with SUM: the total is the app's.
+- [ ] Filter "Contains" with a bracket or a dot, for example `(FDR)`: only rows with exactly that text stay.
+- [ ] In a project saved with the final build: save, close, open again. Everything is there.
+
+## New since your last build (run 51839135584): check these first
+Do them in Pivotry. Do the first one and the last two in MicroParquet too. Start new projects: ones saved in that build will not open.
+
+- [ ] **Large file.** Open your biggest file as Parquet (1 million rows or more). The row count and total are the same as from the CSV. Export to CSV and check the total again.
+- [ ] **Old large exports.** If you exported large Parquet files with an earlier MicroParquet, compare their totals with the source. That version could repeat some rows and miss others.
+- [ ] **Units.** Status bar ▸ Units: switch Crore, Lakh, Million. Currency…: type one and see it on screen and in an export.
+- [ ] **SQL and Python editors.** Save, Rename and Delete a saved query. Send a result to a table, pivot and chart. (Python: part 10.)
+- [ ] **SQL totals.** In the SQL editor run `SELECT Branch, SUM(Balance) AS Total FROM self GROUP BY Branch HAVING SUM(Balance) > 1000000 ORDER BY SUM(Balance) DESC` (use your own column names and a limit that drops some branches). Only branches above the limit show, largest first, and each total matches a pivot.
+- [ ] **Old SQL results.** If you used HAVING or ORDER BY on a total in an earlier MicroParquet (1.6.0 to 1.14.0), run it again and compare. It could give wrong rows without saying so.
+- [ ] **11 new charts, recipes and ready-made designs:** the section "More charts".
+- [ ] **Split into master tables:** that section.
+- [ ] **Changed windows.** Group By, Calculated Column, Chart and Pivot table open centred and show a preview.
+- [ ] **MicroParquet, old menus gone.** Find the banking tools under Data ▸ Analyse and run one you use every month.
+- [ ] **Help.** Ask AI: ask how to do two things. The menus it names are there.
 
 ## 1. Start (Windows only)
 - [ ] Unzip and start the app. If Windows SmartScreen blocks it, write down the exact words and stop here on that PC.
@@ -21,9 +93,6 @@ Projects saved by any earlier test build are refused with a plain message. That 
 - [ ] The control total in the status bar is the same as in Excel, and the Δ is 0.00.
 - [ ] Open the Excel file: you can choose the sheet.
 - [ ] Paste clipboard: copy a small range in Excel, then press the button.
-- [ ] The gear opens Settings at once. Display has the zoom; Tools & help has Assistant, Python packages and Design kit.
-- [ ] Top right shows one mode (Author or Viewer) and one icon (sun or moon). A click on each changes it.
-- [ ] Projects ▾ ▸ Save a viewer copy of the project: the window says the copy holds no data; the copy opens in Viewer mode.
 
 ## 3. Data page
 - [ ] Heading ▾: filter, sort, change type, fill down. Each adds a step on the right; Ctrl+Z takes it back.
@@ -38,7 +107,6 @@ Projects saved by any earlier test build are refused with a plain message. That 
 
 ## 5. Pivots
 - [ ] + New Pivot: drag Region or Branch to Rows, Balance and the rate to Values. The grand total equals the control total.
-- [ ] Click the field in Rows: Ascending and Descending are at the top. Try both with Name, with your sort list and with Balance.
 - [ ] Double-click a number: its rows open, and they add up to it.
 - [ ] **A file with several month-ends:** Balance shows the last date only, and says so. With Month-Year in Rows, each month has its own balance.
 - [ ] Copy Table and Export ▾ ▸ Copy rich table: paste both into Excel. Same numbers.
@@ -50,13 +118,9 @@ Projects saved by any earlier test build are refused with a plain message. That 
 ## 6. Visuals and KPIs
 - [ ] + New Visual: branch on X, Balance on Y1, the rate on Y2: bars with a line, the rate on the right side.
 - [ ] The same several-month file: the chart shows the last date only, with a note under it.
-- [ ] Filters: press the funnel on the X field and untick two values: the bars go. In the Filters box, + Add another column. The total equals a pivot with the same filters. × on a chip brings the rows back.
-- [ ] Click the X field (its name): choose your sort list, then Descending, then Name, then the value. The bars move each time; Ctrl+Z takes it back.
-- [ ] Press the funnel on Balance: At least 10,000,000, Apply. Compare with the same filter on the Data page.
 - [ ] In a project, close the table of a chart: the chart says so. Reopen brings the table back.
 - [ ] Pop out: the chart opens in its own window. Drag it to a second screen. Close it: the chart comes back.
 - [ ] KPIs: + KPI from a column, and + New KPI card with your measure. The rate card ends in %.
-- [ ] On the laptop: drag the left edge of the side panel on Pivots and on Visuals, narrower and wider. Close the app and open it: the widths are kept. Double-click the edge: the normal width is back.
 
 ## 7. Dashboard and Report
 - [ ] Send the pivot, the chart and the cards to a dashboard. Drag, resize, then Present.
@@ -99,8 +163,6 @@ Projects saved by any earlier test build are refused with a plain message. That 
 
 ## Saved code
 - [ ] SQL editor: write a query, close the editor, save the project, open it again. The query is in the list at the left, under its name.
-- [ ] Settings ▸ Sort lists: fill a list from Term Period and drag a term by its dots from the bottom to the top. The list scrolls by itself, and Save list keeps the order.
-- [ ] SQL editor: paste a long query on one line, press Tidy / Format. SELECT, FROM, WHERE and so on are on lines of their own, and Run gives the same result as before.
 - [ ] SQL editor and Python editor: + New, type a name, Save, Rename, Delete. None of them needs a run.
 - [ ] Open a CSV and type a nickname in Columns and types. In the SQL editor of another table: `SELECT * FROM nickname`.
 
@@ -111,7 +173,7 @@ Projects saved by any earlier test build are refused with a plain message. That 
 
 ## 10. Only if you use Python
 - [ ] Without the Python pack, everything above works, and the Python editor says in one line what is missing.
-- [ ] Unzip the Python pack beside the app. Python editor ▸ Run Script gives a result; a Python chart draws.
+- [ ] Unzip the Python pack into the data folder beside the app (`pivotry_data` or `portable_data`); it makes a folder `python` there. Python editor ▸ Run Script gives a result; a Python chart draws.
 - [ ] Python editor: add two cells, run them with Shift+Enter, press Stop on a slow one (`import time; time.sleep(30)`), then Restart Python.
 - [ ] Switch Script / Notebook at the top. In the notebook, send one cell's table to Table, Pivot and Chart, and a picture to a chart.
 - [ ] Notebook ▸ Copy code to Script: only the code comes over, and Run Script gives the same result.
@@ -120,9 +182,5 @@ Projects saved by any earlier test build are refused with a plain message. That 
 
 ## 11. A glance in the dark theme
 - [ ] Press the sun at the top right (it turns into a moon) and click through the nine pages: nothing is unreadable.
-
-## Colour profiles
-- [ ] Settings ▸ House colours ▸ Hot pink. Buttons and charts are pink, in light and dark. Close the app and open it: still pink.
-- [ ] + New profile…: change all five colours (click a square, or type a code), give it a name, Save and use. Change… and Delete work on it.
 
 Note anything odd with a full-screen picture (PrtScn) and the page's name.

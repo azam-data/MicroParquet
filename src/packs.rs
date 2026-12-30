@@ -585,7 +585,7 @@ pub fn run_pack(pack: &ReportPack, spec: &PackRunSpec, paths: &PortablePaths, ru
     let r = |a: &str, b: &str, c: &str| [a.to_string(), b.to_string(), c.to_string(), blank(), blank(), blank()];
     rows.push(r("Pack", &pack.name, ""));
     rows.push(r("Run time", run_time, ""));
-    rows.push(r("App version", env!("CARGO_PKG_VERSION"), ""));
+    rows.push(r("App version", crate::edition::APP_VERSION, ""));
     rows.push(r("Cutoff date", cutoff, ""));
     if used.iter().any(|u| u.sample) {
         rows.push(r("Warning", "Sample parameters", "Some files below are marked sample: confirm their numbers before they go into a return."));

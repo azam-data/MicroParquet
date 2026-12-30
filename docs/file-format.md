@@ -5,6 +5,8 @@ with nothing lost. The code is `src/file_format.rs`, the tests are `tests/v6_fil
 
 ## RELEASE STEP: at the first release, once
 
+Done for Pivotry 0.2.0 and MicroParquet 1.15.0: `FIRST_RELEASE` is **29**.
+
 Do this in the last pull request before the first tag, after the last format change:
 
 1. In `src/file_format.rs` set `FIRST_RELEASE` to `Some(<the number in CURRENT>)`.

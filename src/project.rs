@@ -181,7 +181,7 @@ pub struct Project {
 
 impl Default for Project {
     fn default() -> Self {
-        Self { project_version: PROJECT_VERSION, app_version: env!("CARGO_PKG_VERSION").to_string(), saved_at: String::new(), active_tab: String::new(), tabs: Vec::new(), model: crate::model::Model::default(), dashboard: None, report_tabs: Vec::new(), extended_charts: Vec::new(), report_design: None, visual_only_tabs: Vec::new(), step_log: Vec::new(), saved_code: Vec::new(), slides: Default::default(), viewer_only: false, upgraded_from: None }
+        Self { project_version: PROJECT_VERSION, app_version: crate::edition::APP_VERSION.to_string(), saved_at: String::new(), active_tab: String::new(), tabs: Vec::new(), model: crate::model::Model::default(), dashboard: None, report_tabs: Vec::new(), extended_charts: Vec::new(), report_design: None, visual_only_tabs: Vec::new(), step_log: Vec::new(), saved_code: Vec::new(), slides: Default::default(), viewer_only: false, upgraded_from: None }
     }
 }
 
