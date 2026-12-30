@@ -15,7 +15,7 @@ Each change of a pivot read the whole file again, about five times: the check of
 - **Only the jobs of the screen use it.** Exports, packs, batch runs and charts read the file as before.
 - **Memory:** the kept columns stop at 768 MB for 3 tables together; the ones used longest ago go first and are read again when needed. A file under 32 MB is kept whole, with no copy.
 - **Old numbers are never shown.** A copy or a finished pivot is used only while the file (its size and time), the steps, the model, the measures, the reporting date and the rule files are the same.
-- **The copy holds the table's rows.** It lies in the same temp folder as the app's other working copies. At start-up copies older than 7 days go, and at most 4 stay.
+- **The copy holds the table's rows, so it goes when the app closes** (owner decision, 30 Dec 2026). The first pivot after opening the app is then the slow one again. Each run of the app keeps its copies (at most 4) in a folder of its own with a locked file in it (`src/fast_copies.rs`). After a crash the lock is gone, and the next start deletes the folder. A folder that another open window or the other app is using stays. If the app closes while a copy is being written, Windows may keep that file until the next start.
 - **No room for the copy:** the pivot is built from the file, as before.
 - **Long sums carry their rounding error along,** so a total can differ from the old one in its 15th or 16th digit.
 - The file format did not change.

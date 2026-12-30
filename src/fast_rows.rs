@@ -1,6 +1,6 @@
 //! The rows behind the pivots on screen, kept so that only the first pivot of a table reads its file.
 //!
-//! The first pivot writes one Parquet copy of the table (after its steps) in the temp folder. Every later change reads from that
+//! The first pivot writes one Parquet copy of the table (after its steps) in the temp folder (`fast_copies`). Every later change reads from that
 //! copy only the columns it has not used yet, and keeps them in memory in a compact form: a label column as numbers with a list of
 //! its different values, a number column as numbers. `fast_group` adds them up. The labels and their order come from the same
 //! expressions as before (`pivot_table::key_text_expr`), run on the different values instead of on every row.
@@ -15,7 +15,6 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
 
 /// Tables whose files are smaller than this are kept whole in memory; no copy is written.
 pub const SMALL_FILES: u64 = 32 << 20;
@@ -24,16 +23,11 @@ pub const SMALL_FILES: u64 = 32 << 20;
 pub static SMALL_FILES_NOW: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(SMALL_FILES);
 /// The most memory the kept columns take, over all tables. The pivot being worked out may need more; the rest then goes.
 const MEMORY_MAX: usize = 768 << 20;
-/// The most tables kept in memory, and copies kept on disk.
+/// The most tables kept in memory.
 const TABLES_MAX: usize = 3;
-const COPIES_MAX: usize = 4;
 /// The most finished pivots kept (the same pivot is asked for by the table, its notes, its totals and Undo).
 const PIVOTS_MAX: usize = 8;
 const PIVOTS_BYTES: usize = 128 << 20;
-const COPY: &str = "pivotrows_";
-/// Raise it when the same settings start to give other rows: copies written before are then not read again.
-const COPY_VERSION: u32 = 1;
-const KEEP_FOR: Duration = Duration::from_secs(7 * 24 * 3600);
 
 // ------------------------------------------------------------------------------------------------------- the kept columns
 
@@ -686,7 +680,7 @@ fn stamp_rules(dir: &Path, depth: u8, h: &mut impl Hasher) {
 /// Names a table: the source with its settings, the steps, the files' sizes and times, and whatever else they read.
 fn key_of(source: &TabSource, steps: &[TransformStep]) -> Result<String> {
     let mut h = blake3::Hasher::new();
-    h.update(format!("{COPY_VERSION}|{source:?}|{steps:?}|{}", crate::steps_edit::pipeline_hash(source, steps)).as_bytes());
+    h.update(format!("{source:?}|{steps:?}|{}", crate::steps_edit::pipeline_hash(source, steps)).as_bytes());
     for f in source.files() {
         let m = std::fs::metadata(&f).with_context(|| format!("The file {} could not be read", f.display()))?;
         h.update(format!("|{}|{}|{:?}", f.display(), m.len(), m.modified().ok()).as_bytes());
@@ -728,7 +722,7 @@ fn with_store<R>(f: impl FnOnce(&mut Store) -> R) -> R {
     f(lock(&STORE).get_or_insert_with(Store::default))
 }
 
-/// Forgets every kept table and pivot. The copies in the temp folder stay until they are old.
+/// Forgets every kept table and pivot. The copies stay until the app closes.
 pub fn forget_all() {
     *lock(&STORE) = None;
 }
@@ -740,6 +734,12 @@ fn find(key: &str) -> Option<Arc<KeptTable>> {
         s.tables.push(t.clone());
         Some(t)
     })
+}
+
+/// When the app closes: forgets everything and deletes the copies.
+pub fn close(temp_dir: &Path) {
+    forget_all();
+    crate::fast_copies::close(temp_dir);
 }
 
 /// The rows a pivot after `steps` reads: kept when the screen asks, else a plain query.
@@ -813,7 +813,8 @@ fn kept(source: &TabSource, steps: &[TransformStep], temp_dir: &Path) -> Result<
 /// Reads or writes what the columns come from. `None` when the copy could not be written (a full disk): the pivot is then built from
 /// the files as before, only slower.
 fn base_of(source: &TabSource, steps: &[TransformStep], temp_dir: &Path, key: &str) -> Result<Option<Base>> {
-    let copy = temp_dir.join(format!("{COPY}{key}.parquet"));
+    let Ok(folder) = crate::fast_copies::folder(temp_dir) else { return Ok(None) };
+    let copy = folder.join(format!("{key}.parquet"));
     if copy.is_file() {
         // the time says when it was last read
         let _ = std::fs::File::options().append(true).open(&copy).and_then(|f| f.set_modified(std::time::SystemTime::now()));
@@ -837,7 +838,7 @@ fn base_of(source: &TabSource, steps: &[TransformStep], temp_dir: &Path, key: &s
     if copy.is_file() {
         return Ok(Some(Base::Copy(copy)));
     }
-    clean_copies(temp_dir, COPIES_MAX - 1);
+    crate::fast_copies::make_room(&folder);
     let part = copy.with_extension(format!("part{}", std::process::id()));
     let written = crate::engine::export_to_parquet(lf, &part, ParquetDialect::PowerBiSnappy, crate::engine::ExportMode::Auto).and_then(|_| std::fs::rename(&part, &copy).context("The copy could not be named"));
     if written.is_err() {
@@ -845,29 +846,6 @@ fn base_of(source: &TabSource, steps: &[TransformStep], temp_dir: &Path, key: &s
         return Ok(None);
     }
     Ok(Some(Base::Copy(copy)))
-}
-
-/// At start-up: deletes the copies no pivot has read for a week.
-pub fn clean_old_copies(temp_dir: &Path) {
-    clean_copies(temp_dir, COPIES_MAX);
-}
-
-/// Keeps the `most` copies read last, none older than a week. A copy in use cannot be deleted on Windows; it stays.
-fn clean_copies(temp_dir: &Path, most: usize) {
-    let Ok(rd) = std::fs::read_dir(temp_dir) else { return };
-    let mut copies: Vec<(Duration, PathBuf)> = rd
-        .flatten()
-        .filter(|e| e.file_name().to_string_lossy().starts_with(COPY))
-        .map(|e| (e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).unwrap_or_default(), e.path()))
-        .collect();
-    copies.sort();
-    for (i, (age, p)) in copies.iter().enumerate() {
-        // a part file is a copy being written now, or one a closed app left behind
-        let part = p.extension().is_some_and(|e| e != "parquet");
-        if *age > KEEP_FOR || (!part && i >= most) || (part && *age > Duration::from_secs(3600)) {
-            let _ = std::fs::remove_file(p);
-        }
-    }
 }
 
 /// Lets the columns go that were used longest ago, until the rest fits. What this pivot has just used goes last.

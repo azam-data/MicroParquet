@@ -225,6 +225,27 @@ fn random_spec(r: &mut Dice, own_dates: bool) -> PivotSpec {
     if r.one_in(4) {
         s.filters.push(PivotFilter { field: branch_field("Zone").name, values: vec![Some("Zone 1".into()), Some("(no match)".into())] });
     }
+    // a filter on a month or on the date itself, in Rows and Columns or not
+    if r.one_in(3) {
+        let (field, values) = match (r.below(3), own_dates) {
+            (0, _) => ("Date".to_string(), ["2026-03-31", "2026-05-31"]),
+            (_, true) => {
+                let f = date_part(DatePart::MonthYear);
+                if !s.date_fields.iter().any(|o| o.name == f.name) {
+                    s.date_fields.push(f.clone());
+                }
+                (f.name, ["Mar 2026", "May 2026"])
+            }
+            (_, false) => {
+                let f = cal_field("Month-Year");
+                if !s.model_fields.iter().any(|o| o.name == f.name) {
+                    s.model_fields.push(f.clone());
+                }
+                (f.name, ["Mar 2026", "May 2026"])
+            }
+        };
+        s.filters.push(PivotFilter { field, values: values.iter().map(|v| Some(v.to_string())).collect() });
+    }
     if r.one_in(3) {
         s.sort_by_value = Some(PivotSortByValue { value_index: 0, descending: r.one_in(2) });
     }
@@ -345,6 +366,11 @@ fn a_closing_balance_is_that_of_the_last_date_only() {
     let read = |c: usize| -> Vec<Option<f64>> { b.df.get_columns()[c].f64().expect("numbers").into_iter().collect() };
     assert_eq!(read(1), vec![Some(150.0), Some(250.0), Some(0.0), Some(400.0)]);
     assert_eq!(read(2)[3], Some(6.25));
+    // a month filter that is not in Rows or Columns chooses the closing date: 31 May, 100 + 200 + 900
+    let f = cal_field("Month-Year");
+    let of_may = PivotSpec { filters: vec![PivotFilter { field: f.name.clone(), values: vec![Some("May 2026".into())] }], model_fields: vec![f], ..s.clone() };
+    let b = with_scope(scope(&d, false), || fast_rows::pivot_of(&src, &[], &of_may, &d)).expect("the pivot");
+    assert_eq!(total(&b), 1200.0);
     // the reporting date set to 31 May: the finished pivot of June is not shown again
     let mut may = (*scope(&d, false).expect("scope")).clone();
     may.calendar.as_mut().expect("calendar").as_of = NaiveDate::from_ymd_opt(2026, 5, 31);
@@ -366,13 +392,13 @@ fn total(b: &PivotBuild) -> f64 {
 fn the_copy_follows_the_file_and_the_steps() {
     let d = dir("copy");
     let src = source(&d, "balances", &balances(), true);
-    let copies = || std::fs::read_dir(&d).expect("dir").flatten().filter(|e| e.file_name().to_string_lossy().starts_with("pivotrows_")).count();
+    let copies = || std::fs::read_dir(&d).expect("dir").flatten().filter(|e| e.file_name().to_string_lossy().starts_with("pivotrows_")).flat_map(|e| std::fs::read_dir(e.path()).expect("the folder of this run").flatten()).filter(|e| e.path().extension().is_some_and(|x| x == "parquet")).count();
     fast_rows::SMALL_FILES_NOW.store(0, std::sync::atomic::Ordering::Relaxed);
     let _screen = on_screen();
     let s = spec_of(&["Branch"], "Balance", PivotAgg::Sum);
     assert_eq!(total(&fast_rows::pivot_of(&src, &[], &s, &d).expect("pivot")), 1600.0);
     assert_eq!(copies(), 1);
-    // another pivot, and the app closed and opened again: the same copy
+    // another pivot, and the table let go from memory in between: the same copy
     fast_rows::forget_all();
     assert_eq!(total(&fast_rows::pivot_of(&src, &[], &spec_of(&["Date"], "Balance", PivotAgg::Max), &d).expect("pivot")), 900.0);
     assert_eq!(copies(), 1);
@@ -390,9 +416,13 @@ fn the_copy_follows_the_file_and_the_steps() {
     let steps = vec![TransformStep::RemoveBlankRows {}];
     assert!(matches!(rows_for(&src, &steps, &nowhere).expect("rows"), InputRows::Lazy(_)));
     assert_eq!(total(&fast_rows::pivot_of(&src, &steps, &s, &nowhere).expect("pivot")), 3200.0);
-    // the start-up cleaning keeps the copies in use this week
-    fast_rows::clean_old_copies(&d);
-    assert!(copies() >= 1);
+    // another window that starts leaves these copies alone; closing the app deletes them
+    let before = copies();
+    micro_parquet::fast_copies::clean_left(&d);
+    assert_eq!((before, copies()), (3, 3));
+    fast_rows::close(&d);
+    assert_eq!(std::fs::read_dir(&d).expect("dir").flatten().filter(|e| e.file_name().to_string_lossy().starts_with("pivotrows_")).count(), 0);
+    assert_eq!(total(&fast_rows::pivot_of(&src, &[], &s, &d).expect("pivot")), 3200.0);
     fast_rows::SMALL_FILES_NOW.store(fast_rows::SMALL_FILES, std::sync::atomic::Ordering::Relaxed);
 }
 

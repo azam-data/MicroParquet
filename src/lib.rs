@@ -41,6 +41,7 @@ pub mod change_type;
 pub mod engine;
 pub mod fast_group;
 pub mod fast_pivot;
+pub mod fast_copies;
 pub mod fast_rows;
 pub mod file_format;
 pub mod forecast;
