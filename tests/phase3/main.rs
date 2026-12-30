@@ -212,6 +212,8 @@ mod p9_m1;
 mod p9_m2;
 #[path = "../phase9/m3.rs"]
 mod p9_m3;
+#[path = "../phase9/closing.rs"]
+mod p9_closing;
 #[path = "../phase9/m4.rs"]
 mod p9_m4;
 #[path = "../phase9/m5.rs"]

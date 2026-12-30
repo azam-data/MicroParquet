@@ -1307,11 +1307,42 @@ pub fn pivot_input(lf: LazyFrame, spec: &PivotSpec) -> Result<LazyFrame> {
     crate::model::with_lookup_columns(lf, &wants.collect::<Vec<_>>(), "Pivot")
 }
 
+/// The last date of each date column of the table before the pivot's filters: a closing balance is read on it, whatever rows the filters
+/// leave. A filter on the date itself (or a part of it, or the Calendar) is the reader's own choice of date, so it is kept. Empty
+/// when there is no filter.
+pub(crate) fn last_dates(lf: &LazyFrame, spec: &PivotSpec, schema: &Schema) -> Result<crate::formula_measures::LastDates> {
+    let mut out = crate::formula_measures::LastDates::new();
+    if spec.filters.iter().all(|f| f.values.is_empty()) {
+        return Ok(out);
+    }
+    let calendar = crate::model::scope().and_then(|c| c.calendar.as_ref().map(|k| k.tab.clone())).filter(|t| !t.is_empty());
+    let on_calendar = |field: &str| spec.model_fields.iter().any(|f| f.name == field && Some(&f.lookup_tab) == calendar.as_ref());
+    let columns: Vec<String> = schema.iter().filter(|(_, t)| dtype_is_date(t)).map(|(n, _)| n.to_string()).collect();
+    let mut exprs = Vec::new();
+    for (i, c) in columns.iter().enumerate() {
+        let picks = |f: &&crate::models::PivotFilter| f.field == *c || on_calendar(&f.field) || spec.date_fields.iter().any(|d| d.name == f.field && d.column == *c);
+        let dates = PivotSpec { filters: spec.filters.iter().filter(picks).cloned().collect(), ..Default::default() };
+        let day = col(c.as_str()).cast(DataType::Date).cast(DataType::Int32);
+        exprs.push(match filter_predicate(&dates, schema) { Some(p) => day.filter(p), None => day }.max().alias(format!("__d{i}")));
+    }
+    if exprs.is_empty() {
+        return Ok(out);
+    }
+    let df = lf.clone().select(exprs).collect().context("The last date of the table could not be read")?;
+    for (i, c) in columns.into_iter().enumerate() {
+        if let Some(d) = df.column(&format!("__d{i}"))?.i32()?.get(0).and_then(crate::dates::date_from_days) {
+            out.insert(c, d);
+        }
+    }
+    Ok(out)
+}
+
 /// R11: the cells of the formula measures in Values. The measure reads the pivot's rows (its filters applied, its lookup and date
 /// fields added) with each Rows and Columns field as the text the pivot shows (a blank as "(blank)"), so a cell's labels are its
 /// filter context: the cell of Dhaka is the measure with Region = Dhaka, a subtotal or total has fewer labels. The formula engine
 /// groups the table once per aggregation and reads each cell from that.
 fn fill_formula_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, cells: &mut Cells) -> Result<()> {
+    let last = last_dates(&lf, spec, schema)?;
     let lf = match filter_predicate(spec, schema) {
         Some(p) => lf.filter(p),
         None => lf,
@@ -1323,7 +1354,7 @@ fn fill_formula_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, cells: &
         if v.agg != PivotAgg::Formula || v.time.is_some() {
             continue;
         }
-        let mut run = crate::formula_measures::MeasureRun::new(&v.field, df.clone(), &spec.data_tab).map_err(|e| anyhow::anyhow!("Pivot: {:#}", e))?;
+        let mut run = crate::formula_measures::MeasureRun::new_on(&v.field, df.clone(), &spec.data_tab, &last).map_err(|e| anyhow::anyhow!("Pivot: {:#}", e))?;
         for ((rk, ck), vals) in cells.iter_mut() {
             let mut ctx = crate::formula_measures::FilterContext::new();
             for (i, k) in rk.iter().enumerate() {
