@@ -405,6 +405,7 @@ fn nested_request(source: &TabSource, s: &PivotSpec, expected_rows: usize, d: &s
             row: 0,
             column: "Sum of Balance".into(),
             expected_rows,
+            picks: vec![],
             temp_dir: d.to_path_buf(),
         },
         row_key,

@@ -77,7 +77,7 @@ fn d1_a_filter_on_a_lookup_field_filters_a_linked_item_and_an_unlinked_item_is_t
     let src = parquet(&dd, "accounts", &df);
     let sc = crate::p9_m5::scope5(&dd, "2026-02-28", Some(("GL map", "GL", crate::p9_m5::gl_map())), vec![]);
     let spec = ChartSpec { category: "GL".into(), value: Some("Balance".into()), agg: ChartAgg::Sum, kind: ChartKind::Bar, top_n: 500, ..Default::default() };
-    let f = PageFilter { id: "f1".into(), label: "Head".into(), tab: "t1".into(), field: gl_field().name, model: Some(gl_field()), multi: false };
+    let f = PageFilter { id: "f1".into(), label: "Head".into(), tab: "t1".into(), field: gl_field().name, model: Some(gl_field()), multi: false, ..Default::default() };
     let run = |picks: Vec<(PageFilter, Vec<String>)>| match with_scope(sc.clone(), || compute_item(&request(ItemSource::Chart { base: src.clone(), steps: vec![], spec: spec.clone() }, picks, &dd))).expect("the item") {
         ItemData::Chart(c) => c,
         other => panic!("a chart: {other:?}"),
@@ -99,21 +99,21 @@ fn d1_a_filter_on_a_lookup_field_filters_a_linked_item_and_an_unlinked_item_is_t
 }
 
 #[test]
-fn d1_the_fifth_filter_is_refused_and_removing_a_filter_moves_the_picks_up() {
+fn d1_the_ninth_filter_is_refused_and_removing_a_filter_moves_the_picks_up() {
     let mut p = DashPage::default();
-    for i in 0..4 {
-        p.add_filter(PageFilter { id: format!("f{i}"), label: format!("F{i}"), ..Default::default() }).expect("the first four");
+    for i in 0..8 {
+        p.add_filter(PageFilter { id: format!("f{i}"), label: format!("F{i}"), ..Default::default() }).expect("the first eight");
         p.state.filter_picks[i] = Some(vec![format!("v{i}")]);
     }
-    let e = p.add_filter(PageFilter { id: "f4".into(), ..Default::default() }).expect_err("the fifth").to_string();
-    assert_eq!(e, "A page can have 4 filters. Remove one first.");
-    assert_eq!(p.filters.len(), 4);
+    let e = p.add_filter(PageFilter { id: "f8".into(), ..Default::default() }).expect_err("the ninth").to_string();
+    assert_eq!(e, "A page can have 8 slicers. Remove one first.");
+    assert_eq!(p.filters.len(), 8);
     p.remove_filter(1);
-    assert_eq!(p.filters.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["f0", "f2", "f3"]);
-    assert_eq!(p.state.filter_picks.iter().map(|x| x.as_ref().map(|v| v[0].clone())).collect::<Vec<_>>(), [Some("v0".to_string()), Some("v2".to_string()), Some("v3".to_string()), None]);
+    assert_eq!(p.filters.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["f0", "f2", "f3", "f4", "f5", "f6", "f7"]);
+    assert_eq!(p.state.filter_picks.iter().map(|x| x.as_ref().map(|v| v[0].clone())).collect::<Vec<_>>(), ["v0", "v2", "v3", "v4", "v5", "v6", "v7"].iter().map(|v| Some(v.to_string())).chain([None]).collect::<Vec<_>>());
     // "All" (no pick) and an empty pick are not active picks
     p.state.filter_picks[0] = Some(vec![]);
-    assert_eq!(p.active_picks().iter().map(|(i, _, _)| *i).collect::<Vec<_>>(), vec![1, 2]);
+    assert_eq!(p.active_picks().iter().map(|(i, _, _)| *i).collect::<Vec<_>>(), vec![1, 2, 3, 4, 5, 6]);
 }
 
 #[test]

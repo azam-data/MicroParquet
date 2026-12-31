@@ -3310,7 +3310,7 @@ fn no_match_expr(e: Expr, c: &FilterCondition, unmatched: &str, blank_key: &str)
 
 /// One condition of a filter group, with the same type-aware comparison as a single filter.
 /// Blank means null, or text that is empty after trimming.
-fn build_condition_expr(cond: &FilterCondition, schema: &Schema) -> Result<Expr> {
+pub(crate) fn build_condition_expr(cond: &FilterCondition, schema: &Schema) -> Result<Expr> {
     let name = cond.column.as_str();
     let dtype = schema.get(name).ok_or_else(|| {
         anyhow::anyhow!("Column '{}' was not found. Check the column chosen in this filter.", name)

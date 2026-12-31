@@ -163,5 +163,6 @@ pub fn dash_item_allowed_in_studio(kind: &DashItemKind) -> bool {
             | DashItemKind::Kpi(_)
             | DashItemKind::Text(_)
             | DashItemKind::Image(_)
+            | DashItemKind::Slicer(_)
     )
 }

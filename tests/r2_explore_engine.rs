@@ -185,7 +185,7 @@ fn r2_a_filter_step_and_a_page_filter_change_the_cards() {
     assert!(close(card(total, &src, std::slice::from_ref(&step), Vec::new(), &d).current.unwrap(), sum_of(&last_date(&dhaka), "Balance")));
 
     // a page filter (what the Explore page's Branch and Product filters send)
-    let f = PageFilter { id: "f".into(), tab: "deposits".into(), field: "Product".into(), label: "Product".into(), multi: true, model: None };
+    let f = PageFilter { id: "f".into(), tab: "deposits".into(), field: "Product".into(), label: "Product".into(), multi: true, model: None, ..Default::default() };
     let all = polars_df(&src, &[], &d);
     let fdr = all.clone().lazy().filter(col("Product").eq(lit("FDR"))).collect().unwrap();
     let picks = vec![(f, vec!["FDR".to_string()])];

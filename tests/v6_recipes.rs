@@ -226,7 +226,7 @@ fn a_recipe_goes_into_the_pdf_the_powerpoint_file_the_page_and_a_workbook() {
     used.picks = vec![RecipePick { field: "Branch".into(), column: "Branch".into(), total: false }, RecipePick { field: "Outstanding".into(), column: "Outstanding".into(), total: true }];
     let chart = SavedExtendedChart { id: "r".into(), kind: KIND.into(), title: "My bars".into(), tab: "small".into(), recipe: Some(used), ..Default::default() };
     let item = ExportItemSrc { id: "x".into(), title: "My bars".into(), source: ItemSource::Extended { base, steps: Vec::new(), chart }, data_tab: None, scale: (1.0, 2, String::new()), kpi: None, rect: DashRect { x: 20.0, y: 20.0, w: 460.0, h: 300.0 }, picks: Vec::new(), drill: Vec::new() };
-    let page = ExportPageSrc { id: "p".into(), title: "Charts".into(), page_h: 400.0, items: vec![item], filters: Vec::new(), values: Vec::new(), filter_text: Vec::new(), background: None };
+    let page = ExportPageSrc { id: "p".into(), title: "Charts".into(), page_h: 400.0, items: vec![item], filters: Vec::new(), values: Vec::new(), filter_text: Vec::new(), fixed: Vec::new(), background: None };
     let export = ExportSrc { title: "R".into(), pages: vec![page], kpi_unit: micro_parquet::kpi::KpiUnit::Absolute, temp_dir: d.clone() };
     let (_, rep) = export_pdf(&export, &d.join("a.pdf")).unwrap();
     assert!(rep.placed.len() == 1 && rep.cut.is_empty());

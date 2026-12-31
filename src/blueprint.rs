@@ -213,7 +213,7 @@ fn visit_item(item: &mut DashItem, f: &mut dyn FnMut(Slot, &mut String)) {
                 field(&t, c, f);
             }
         }
-        DashItemKind::Text(_) | DashItemKind::Image(_) => {}
+        DashItemKind::Text(_) | DashItemKind::Image(_) | DashItemKind::Slicer(_) => {}
     }
 }
 
@@ -352,6 +352,13 @@ pub fn apply(bp: &Blueprint, mapping: &Mapping, fresh: &mut dyn FnMut(&str) -> S
                 Some(v) => *place = v.clone(),
                 None => ok = false,
             });
+            // a slicer's card goes with its filter
+            if let DashItemKind::Slicer(s) = &mut i.kind {
+                match filter_ids.get(&s.filter) {
+                    Some(n) => s.filter = n.clone(),
+                    None => ok = false,
+                }
+            }
             if ok {
                 i.id = fresh("i");
                 out.cards += 1;

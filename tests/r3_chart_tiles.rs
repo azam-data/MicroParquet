@@ -192,7 +192,7 @@ fn r3_a_page_filter_changes_a_chart_tile() {
         DashItemKind::TableChart(t) if t.chart.kind == ChartKind::Line => Some((**t).clone()),
         _ => None,
     }).unwrap();
-    let f = PageFilter { id: "f".into(), tab: "deposits".into(), field: "Product".into(), label: "Product".into(), multi: true, model: None };
+    let f = PageFilter { id: "f".into(), tab: "deposits".into(), field: "Product".into(), label: "Product".into(), multi: true, model: None, ..Default::default() };
     let fdr = df.clone().lazy().filter(col("Product").eq(lit("FDR"))).collect().unwrap();
     let fdr_total = balance(&on_last_date(&fdr));
     let ItemData::Chart(c) = run(ItemSource::Chart { base: src.clone(), steps: Vec::new(), spec: micro_parquet::dashboard::chart_spec_with(&line.chart, &[(f.clone(), vec!["FDR".into()])]) }, Vec::new(), &d) else { panic!() };
@@ -238,7 +238,7 @@ fn r3_an_extended_chart_on_the_dashboard_is_the_chart_from_every_row() {
     assert!(!layout.prims.is_empty(), "the chart is drawn");
 
     // a page filter on the tab reaches it
-    let f = PageFilter { id: "f".into(), tab: "deposits".into(), field: "Product".into(), label: "Product".into(), multi: true, model: None };
+    let f = PageFilter { id: "f".into(), tab: "deposits".into(), field: "Product".into(), label: "Product".into(), multi: true, model: None, ..Default::default() };
     let ItemData::Extended(e) = run(ItemSource::Extended { base: src.clone(), steps: Vec::new(), chart }, vec![(f, vec!["DPS".into()])], &d) else { panic!() };
     let dps = df.clone().lazy().filter(col("Product").eq(lit("DPS"))).collect().unwrap();
     assert_eq!(e.rows, dps.height());

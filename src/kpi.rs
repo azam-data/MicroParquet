@@ -326,6 +326,10 @@ pub fn compute_kpi(req: &KpiRequest) -> Result<KpiValue> {
     let Some(link) = cal.date_links.iter().find(|l| l.data_tab == req.tab_key) else {
         bail!("The tab '{}' is not linked to the calendar. Link its date column in Data Model \u{25b8} Calendar set-up.", cal.title_of(&req.tab_key));
     };
+    let lf = crate::engine::compile_tab_lazy(&req.base, &req.steps, &req.temp_dir)?;
+    // a slicer on the date is the reader's own choice of date: the card shows the period of the last date it leaves
+    let on_date = |f: &PageFilter| f.model.as_ref().map_or(f.field == link.column, |m| m.lookup_tab == cal.tab);
+    let as_of = crate::slicers::as_of_left(&lf, &req.picks, &on_date, &link.column, as_of)?;
     let field = crate::model::ModelFieldRef::new(&crate::model_calendar::date_link(&req.tab_key, &link.column, &cal.tab), &format!("{} \u{2192} Calendar", cal.title_of(&req.tab_key)), "Calendar", "Month-Year");
     let this = month_start(as_of);
     let labels: Vec<String> = (0..SPARK_PERIODS as i32).rev().map(|k| months_back(this, k).format("%b %Y").to_string()).collect();
@@ -369,8 +373,8 @@ pub fn compute_kpi(req: &KpiRequest) -> Result<KpiValue> {
         data_tab: req.tab_key.clone(),
         ..Default::default()
     };
-    let spec = pivot_spec_with(&spec, &req.picks);
-    let lf = crate::engine::compile_tab_lazy(&req.base, &req.steps, &req.temp_dir)?;
+    let (lf, picks, _) = crate::slicers::for_pivot(lf, &req.picks)?;
+    let spec = pivot_spec_with(&spec, &picks);
     let build = crate::pivot_table::build_pivot(lf, &spec)?;
     let names: Vec<String> = build.df.get_column_names().iter().map(|n| n.to_string()).collect();
     let label_col = build.df.column(names.first().map(String::as_str).unwrap_or(""))?.cast(&polars::prelude::DataType::String)?;
@@ -393,7 +397,6 @@ pub fn compute_kpi(req: &KpiRequest) -> Result<KpiValue> {
         KpiSource::Measure(n) => matches!(crate::measures::find_measure(n), Some(crate::measures::NamedMeasure::Base { aggregation: crate::models::TimeAgg::ClosingBalance, .. })),
         KpiSource::Value { value, .. } => value.time.is_some_and(|t| t.agg == crate::models::TimeAgg::ClosingBalance),
     };
-    let on_date = |f: &crate::dashboard::PageFilter| f.model.as_ref().map_or(f.field == link.column, |m| m.lookup_tab == cal.tab);
     let empty_months: Vec<String> = if closes && !smoothed && !req.picks.is_empty() && !req.picks.iter().any(|(f, _)| on_date(f)) && shown.iter().any(|l| missing(l)) {
         let lf = crate::engine::compile_tab_lazy(&req.base, &req.steps, &req.temp_dir)?;
         let dates = crate::model_calendar::snapshot_counts(lf, &link.column)?;
@@ -433,16 +436,16 @@ pub fn compute_kpi(req: &KpiRequest) -> Result<KpiValue> {
 }
 
 /// The pivot spec of a whole-table card: no Rows, the page's picks as its filters.
-fn table_spec(req: &KpiRequest, values: Vec<PivotValue>) -> PivotSpec {
-    pivot_spec_with(&PivotSpec { values, data_tab: req.tab_key.clone(), ..Default::default() }, &req.picks)
+fn table_spec(req: &KpiRequest, picks: &[(PageFilter, Vec<String>)]) -> PivotSpec {
+    pivot_spec_with(&PivotSpec { data_tab: req.tab_key.clone(), ..Default::default() }, picks)
 }
 
 /// The table a whole-table card reads: the tab after its steps, total rows left out, the page's filters applied. With it, the last date of
 /// each date column before those filters: the date a balance is read on.
 fn table_frame(req: &KpiRequest) -> Result<(polars::prelude::LazyFrame, crate::formula_measures::LastDates)> {
     let lf = crate::engine::compile_tab_lazy(&req.base, &req.steps, &req.temp_dir)?;
-    let lf = crate::pivot_table::without_total_rows(lf, &req.steps);
-    let spec = table_spec(req, Vec::new());
+    let (lf, picks, _) = crate::slicers::for_pivot(crate::pivot_table::without_total_rows(lf, &req.steps), &req.picks)?;
+    let spec = table_spec(req, &picks);
     let mut lf = crate::pivot_table::pivot_input(lf, &spec)?;
     let schema = lf.collect_schema().context("Could not read the column types of the card's table")?;
     let last = crate::pivot_table::last_dates(&lf, &spec, &schema)?;
@@ -608,9 +611,11 @@ fn compute_table_kpi(req: &KpiRequest, stat: &TableStat) -> Result<KpiValue> {
 pub fn kpi_rows(req: &KpiRequest) -> Result<crate::pivot_table::CellRows> {
     if req.spec.table_stat.is_some() {
         // a whole-table card stands for every row the page's filters keep
-        let spec = table_spec(req, Vec::new());
+        // as in `pivot_spec_with`, a later pick of values on the same field takes the place of an earlier one
+        let replaced = |i: usize, f: &PageFilter| f.kind != crate::slicers::SlicerKind::NumberRange && req.picks.iter().skip(i + 1).any(|(g, _)| g.field == f.field && g.kind != crate::slicers::SlicerKind::NumberRange);
+        let conditions = req.picks.iter().enumerate().filter(|(i, (f, _))| !replaced(*i, f)).filter_map(|(_, (f, v))| crate::slicers::condition(f, v)).collect();
         let what = if req.spec.title.is_empty() { "KPI".to_string() } else { req.spec.title.clone() };
-        return Ok(crate::pivot_table::CellRows { conditions: crate::pivot_table::filter_conditions(&spec), title: format!("Rows behind {}", what), extra_steps: Vec::new(), note: None });
+        return Ok(crate::pivot_table::CellRows { conditions, title: format!("Rows behind {}", what), extra_steps: Vec::new(), note: None });
     }
     let Some(ctx) = crate::model::scope() else {
         bail!("{}", crate::model::outside_project_message("a KPI card"));
@@ -624,6 +629,10 @@ pub fn kpi_rows(req: &KpiRequest) -> Result<crate::pivot_table::CellRows> {
     let Some(link) = cal.date_links.iter().find(|l| l.data_tab == req.tab_key) else {
         bail!("The tab '{}' is not linked to the calendar. Link its date column in Data Model \u{25b8} Calendar set-up.", cal.title_of(&req.tab_key));
     };
+    let lf = crate::engine::compile_tab_lazy(&req.base, &req.steps, &req.temp_dir)?;
+    // a slicer on the date is the reader's own choice of date: the card shows the period of the last date it leaves
+    let on_date = |f: &PageFilter| f.model.as_ref().map_or(f.field == link.column, |m| m.lookup_tab == cal.tab);
+    let as_of = crate::slicers::as_of_left(&lf, &req.picks, &on_date, &link.column, as_of)?;
     let field = crate::model::ModelFieldRef::new(&crate::model_calendar::date_link(&req.tab_key, &link.column, &cal.tab), &format!("{} \u{2192} Calendar", cal.title_of(&req.tab_key)), "Calendar", "Month-Year");
     let period = month_start(as_of).format("%b %Y").to_string();
     if let KpiSource::Measure(name) = &req.spec.source {
@@ -639,8 +648,8 @@ pub fn kpi_rows(req: &KpiRequest) -> Result<crate::pivot_table::CellRows> {
         data_tab: req.tab_key.clone(),
         ..Default::default()
     };
-    let spec = pivot_spec_with(&spec, &req.picks);
-    let lf = crate::engine::compile_tab_lazy(&req.base, &req.steps, &req.temp_dir)?;
+    let (lf, picks, swapped) = crate::slicers::for_pivot(lf, &req.picks)?;
+    let spec = pivot_spec_with(&spec, &picks);
     let build = crate::pivot_table::build_pivot(lf, &spec)?;
     let names: Vec<String> = build.df.get_column_names().iter().map(|n| n.to_string()).collect();
     let Some(col) = build.col_values.iter().position(|v| *v == 0).and_then(|k| names.get(build.label_columns + k).cloned()) else {
@@ -650,6 +659,7 @@ pub fn kpi_rows(req: &KpiRequest) -> Result<crate::pivot_table::CellRows> {
         bail!("{}", reason);
     }
     let mut rows = crate::pivot_table::cell_rows_at(&spec, &build, &[Some(period.clone())], &col)?;
+    crate::slicers::put_back(&mut rows.conditions, &swapped);
     let what = if req.spec.title.is_empty() { "KPI".to_string() } else { req.spec.title.clone() };
     rows.title = format!("Rows behind {} \u{b7} {}", what, period);
     Ok(rows)

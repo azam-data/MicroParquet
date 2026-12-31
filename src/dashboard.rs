@@ -24,7 +24,7 @@ pub const GRID_GAP: f64 = 10.0;
 /// Free layout snaps to this many page units.
 pub const SNAP: f64 = 10.0;
 /// A page has at most this many filters.
-pub const MAX_PAGE_FILTERS: usize = 4;
+pub const MAX_PAGE_FILTERS: usize = 8;
 /// A grid has 1 to this many items per row.
 pub const MAX_PER_ROW: usize = 4;
 /// What an item shows when the tab it points at is gone.
@@ -166,6 +166,8 @@ pub enum DashItemKind {
     TableChart(Box<TableChartSpec>),
     /// An extended chart form (Combo, Funnel, Pareto, …) from the Visuals panel, over the data tab it names (R3).
     Extended(crate::project::SavedExtendedChart),
+    /// The card of a slicer: one of the page's filters, on the page itself. The filter and what the reader picked stay with the page.
+    Slicer(crate::slicers::SlicerSpec),
 }
 
 /// A chart bound to a data tab (R3).
@@ -469,7 +471,7 @@ impl DashItem {
             DashItemKind::Chart(k) | DashItemKind::Pivot(k) => Some(k),
             DashItemKind::TableChart(t) => Some(&t.tab),
             DashItemKind::Extended(c) => Some(&c.tab),
-            DashItemKind::Kpi(_) | DashItemKind::Text(_) | DashItemKind::Image(_) => None,
+            DashItemKind::Kpi(_) | DashItemKind::Text(_) | DashItemKind::Image(_) | DashItemKind::Slicer(_) => None,
         }
     }
 
@@ -479,7 +481,7 @@ impl DashItem {
     }
 }
 
-/// A lookup field, Calendar field or data column of one data tab, offered to the reader as a dropdown with "All".
+/// A lookup field, Calendar field or data column of one data tab, offered to the reader as a slicer (see `slicers`).
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct PageFilter {
@@ -493,6 +495,8 @@ pub struct PageFilter {
     pub model: Option<crate::model::ModelFieldRef>,
     /// The reader may pick several values (off by default: one value or "All").
     pub multi: bool,
+    /// What the reader picks: values, or the two ends of a range of numbers or dates (format 32).
+    pub kind: crate::slicers::SlicerKind,
 }
 
 /// A bar, slice or pivot row the reader clicked.
@@ -512,7 +516,7 @@ pub struct CrossPick {
 impl CrossPick {
     /// The click as a page filter with one value, so it reaches an item the way a page filter does.
     pub fn as_filter(&self) -> PageFilter {
-        PageFilter { id: "cross".into(), label: self.dimension.clone(), tab: self.tab.clone(), field: self.dimension.clone(), model: self.model.clone(), multi: false }
+        PageFilter { id: "cross".into(), label: self.dimension.clone(), tab: self.tab.clone(), field: self.dimension.clone(), model: self.model.clone(), multi: false, ..Default::default() }
     }
 
     /// "Region = Dhaka": the chip's text.
@@ -562,7 +566,7 @@ impl CrossPick {
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct PageState {
-    /// One entry per page filter: `None` is "All". A value that no longer exists is kept and shown as "(not in data)".
+    /// One entry per page filter (`slicers` says what it holds): `None` is "All". A value that no longer exists is kept and shown as "(not in data)".
     pub filter_picks: [Option<Vec<String>>; MAX_PAGE_FILTERS],
     pub cross: Option<CrossPick>,
     /// Each item's drill path, by item id.
@@ -720,7 +724,7 @@ impl PageState {
 }
 
 impl Dashboard {
-    /// Checks what the file format cannot: at most 4 filters per page, 1 to 4 items per row, ids that are unique on their page.
+    /// Checks what the file format cannot: at most 8 filters per page, 1 to 4 items per row, ids that are unique on their page.
     pub fn validate(&self) -> Result<()> {
         for p in &self.pages {
             if p.filters.len() > MAX_PAGE_FILTERS {
@@ -1025,6 +1029,8 @@ pub enum ItemSource {
     Text(TextSpec),
     /// A picture: nothing to calculate.
     Image(ImageSpec),
+    /// A slicer's card: the page filter it shows, by id, and what is picked, in words, for a file that can't be clicked.
+    Slicer { filter: String, words: TextSpec },
     /// An extended chart form over a data tab (R3).
     Extended { base: TabSource, steps: Vec<TransformStep>, chart: crate::project::SavedExtendedChart },
 }
@@ -1136,14 +1142,10 @@ pub struct DashValuesResult {
 /// How many values a page filter's dropdown lists at most.
 pub const MAX_FILTER_VALUES: usize = 2000;
 
-fn pick_condition(f: &PageFilter, picks: &[String]) -> FilterCondition {
-    FilterCondition { column: f.field.clone(), op: CondOp::InList, values: picks.to_vec(), lookup: f.model.clone(), ..Default::default() }
-}
-
 /// The chart spec with the page's picks added to its own filters (the chart's own filters stay).
 pub fn chart_spec_with(spec: &ChartSpec, picks: &[(PageFilter, Vec<String>)]) -> ChartSpec {
     let mut s = spec.clone();
-    s.filters.extend(picks.iter().map(|(f, v)| pick_condition(f, v)));
+    s.filters.extend(picks.iter().filter_map(|(f, v)| crate::slicers::condition(f, v)));
     s
 }
 
@@ -1159,7 +1161,7 @@ pub fn chart_spec_drilled(spec: &ChartSpec, path: &[String]) -> ChartSpec {
 }
 
 /// The pivot spec with the page's picks: a pick on a field the pivot already filters replaces that filter (the page is the reader's
-/// latest word); a lookup or Calendar field is added to the pivot's model fields.
+/// latest word); a lookup or Calendar field is added to the pivot's model fields. A range is turned into values first (`slicers::for_pivot`).
 pub fn pivot_spec_with(spec: &PivotSpec, picks: &[(PageFilter, Vec<String>)]) -> PivotSpec {
     let mut s = spec.clone();
     for (f, v) in picks {
@@ -1200,16 +1202,16 @@ pub fn compute_item(req: &ItemRequest) -> Result<ItemData> {
             let r = crate::kpi::KpiRequest { spec: spec.clone(), tab_key: tab_key.clone(), base: base.clone(), steps: steps.clone(), picks: req.picks.clone(), temp_dir: req.temp_dir.clone() };
             Ok(ItemData::Kpi(Box::new(crate::kpi::compute_kpi(&r)?)))
         }
-        ItemSource::Text(t) => Ok(ItemData::Text(Box::new(t.clone()))),
+        ItemSource::Text(t) | ItemSource::Slicer { words: t, .. } => Ok(ItemData::Text(Box::new(t.clone()))),
         ItemSource::Image(i) => Ok(ItemData::Image(Box::new(i.clone()))),
         ItemSource::Extended { base, steps, chart } => {
             let lf = crate::pivot_table::without_total_rows(crate::engine::compile_tab_lazy(base, steps, &req.temp_dir)?, steps);
-            let conditions: Vec<FilterCondition> = req.picks.iter().map(|(f, v)| pick_condition(f, v)).collect();
+            let conditions: Vec<FilterCondition> = req.picks.iter().filter_map(|(f, v)| crate::slicers::condition(f, v)).collect();
             Ok(ItemData::Extended(Box::new(crate::charts::extended::compute_filtered(lf, &conditions, chart, &crate::treat_as::Roles::of_source(base))?)))
         }
         ItemSource::Pivot { base, steps, spec } => {
-            let lf = crate::engine::compile_tab_lazy(base, steps, &req.temp_dir)?;
-            let spec = pivot_spec_with(spec, &req.picks);
+            let (lf, picks, _) = crate::slicers::for_pivot(crate::engine::compile_tab_lazy(base, steps, &req.temp_dir)?, &req.picks)?;
+            let spec = pivot_spec_with(spec, &picks);
             let build = crate::pivot_table::build_pivot(lf.clone(), &spec)?;
             let nested = if spec.layout.is_grouped() && !spec.rows.is_empty() { Some(crate::pivot_view::build_nested(lf, &spec)?) } else { None };
             // an average of a rate is a percent, as on the Pivots page: the owner's mark, else the column's name
@@ -1226,25 +1228,10 @@ pub fn compute_item(req: &ItemRequest) -> Result<ItemData> {
     }
 }
 
-/// The values a page filter's dropdown lists: the distinct values of the field over its data tab's table, as text, in order.
+/// What a page filter offers: the distinct values of its field over its data tab's table, as text, in order, or a range's smallest and
+/// largest value.
 pub fn field_values(base: &TabSource, steps: &[TransformStep], f: &PageFilter, temp_dir: &std::path::Path) -> Result<(Vec<String>, bool)> {
-    let lf = crate::engine::compile_tab_lazy(base, steps, temp_dir)?;
-    let lf = match &f.model {
-        Some(m) => crate::model::with_lookup_columns(lf, &[crate::model::LookupWant { out: f.field.clone(), field: m.clone(), as_: crate::model::LookupAs::Text, unmatched_out: None, blank_key_out: None }], "Page filter")?,
-        None => lf,
-    };
-    let df = lf
-        .select([col(f.field.as_str()).cast(DataType::String).alias("__v")])
-        .filter(col("__v").is_not_null())
-        .unique(None, UniqueKeepStrategy::First)
-        .sort(["__v"], Default::default())
-        .limit(MAX_FILTER_VALUES as u32 + 1)
-        .collect()
-        .with_context(|| format!("The values of '{}' could not be read", f.field))?;
-    let mut values: Vec<String> = df.column("__v")?.str()?.into_iter().flatten().map(|s| s.to_string()).collect();
-    let truncated = values.len() > MAX_FILTER_VALUES;
-    values.truncate(MAX_FILTER_VALUES);
-    Ok((values, truncated))
+    crate::slicers::offered(base, steps, f, MAX_FILTER_VALUES, temp_dir)
 }
 
 /// Whether a page filter reaches an item: the item's data tab is the filter's.
@@ -1252,23 +1239,24 @@ pub fn filter_applies(f: &PageFilter, item_data_tab: Option<&str>) -> bool {
     item_data_tab.is_some_and(|t| !t.is_empty() && t == f.tab)
 }
 
-/// "A page can have 4 filters. Remove one first." for a 5th.
-pub const FIFTH_FILTER: &str = "A page can have 4 filters. Remove one first.";
+/// For a ninth slicer.
+pub const TOO_MANY_FILTERS: &str = "A page can have 8 slicers. Remove one first.";
 
 impl DashPage {
-    /// Adds a filter, or refuses the fifth with a plain message.
+    /// Adds a filter, or refuses the ninth with a plain message.
     pub fn add_filter(&mut self, f: PageFilter) -> Result<()> {
         if self.filters.len() >= MAX_PAGE_FILTERS {
-            bail!("{}", FIFTH_FILTER);
+            bail!("{}", TOO_MANY_FILTERS);
         }
         self.filters.push(f);
         Ok(())
     }
 
-    /// Removes a filter and its pick; the picks of the filters after it move up with them.
+    /// Removes a filter with its pick and its card; the picks of the filters after it move up with them.
     pub fn remove_filter(&mut self, i: usize) {
         if i < self.filters.len() {
-            self.filters.remove(i);
+            let gone = self.filters.remove(i);
+            self.items.retain(|x| !matches!(&x.kind, DashItemKind::Slicer(s) if s.filter == gone.id));
             for j in i..MAX_PAGE_FILTERS - 1 {
                 self.state.filter_picks[j] = self.state.filter_picks[j + 1].take();
             }
@@ -1285,8 +1273,40 @@ impl DashPage {
         self.state.cross.as_ref().filter(|c| c.item != item_id).map(|c| (c.as_filter(), vec![c.value.clone()]))
     }
 
-    /// The picks that count: one entry per filter that has a value picked ("All" has none).
+    /// Gives every filter a new id (a copied page), with what names a filter by its id: the slicer cards and the saved views.
+    pub fn rename_filters(&mut self, next: &mut dyn FnMut() -> String) {
+        for f in &mut self.filters {
+            let old = std::mem::replace(&mut f.id, next());
+            for x in &mut self.items {
+                if let DashItemKind::Slicer(s) = &mut x.kind {
+                    if s.filter == old {
+                        s.filter = f.id.clone();
+                    }
+                }
+            }
+            for v in &mut self.views {
+                for id in v.picks.iter_mut().map(|(id, _)| id).chain(v.latest.iter_mut()) {
+                    if *id == old {
+                        *id = f.id.clone();
+                    }
+                }
+            }
+        }
+    }
+
+    /// The place of the filter that a slicer card shows, when the item is one.
+    pub fn slicer_of(&self, item: &str) -> Option<usize> {
+        let DashItemKind::Slicer(s) = &self.items.iter().find(|x| x.id == item)?.kind else { return None };
+        self.filters.iter().position(|f| f.id == s.filter)
+    }
+
+    /// Whether a filter has a card of its own on the page (the top bar then leaves it out).
+    pub fn has_slicer_card(&self, filter: &str) -> bool {
+        self.items.iter().any(|x| matches!(&x.kind, DashItemKind::Slicer(s) if s.filter == filter))
+    }
+
+    /// The picks that count: one entry per filter that has something picked ("All" has none).
     pub fn active_picks(&self) -> Vec<(usize, &PageFilter, &Vec<String>)> {
-        self.filters.iter().enumerate().filter_map(|(i, f)| self.state.filter_picks.get(i).and_then(|p| p.as_ref()).filter(|v| !v.is_empty()).map(|v| (i, f, v))).collect()
+        self.filters.iter().enumerate().filter_map(|(i, f)| self.state.filter_picks.get(i).and_then(|p| p.as_ref()).filter(|v| crate::slicers::is_active(f, v)).map(|v| (i, f, v))).collect()
     }
 }

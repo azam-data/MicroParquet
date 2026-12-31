@@ -7,6 +7,7 @@
 //! (undo, the step log; Viewer mode keeps only what a reader picks: slicers, the cross-filter, the drill).
 
 use super::dashboard_menus::Menu;
+use super::dashboard_slicer::ShowAs;
 use super::model::{button, button_size, colours, galley, Look, Mc};
 use crate::ui::dashboard::{PageAct, NO_PROJECT};
 use crate::ui::prelude::*;
@@ -47,6 +48,11 @@ pub mod words {
     pub const NEW_KPI: &str = "New KPI";
     pub const NEW_NOTE: &str = "Type the note here.";
     pub const NEED_TABLE: &str = "Open a table first: Auto-Explore builds the page from it.";
+
+    /// The slicers the top bar has no room for: "+2 more".
+    pub fn more(n: usize) -> String {
+        format!("+{n} more")
+    }
 
     /// "Grid: 2 per row".
     /// The name a new bookmark starts with (the prototype's prompt default).
@@ -140,7 +146,12 @@ pub enum Act {
     /// The gallery on one of its tabs.
     Gallery(super::gallery::GalleryTab),
     Add(DashItemKind),
-    AddFilter(PageFilter),
+    /// A new slicer: a pill in the top bar, or a card of its own.
+    AddFilter(PageFilter, ShowAs),
+    /// A slicer card's look.
+    SlicerLook(String, micro_parquet::slicers::SlicerLook),
+    /// Whether a slicer takes several values.
+    SlicerSeveral(usize, bool),
     RemoveFilter(usize),
     Present(bool),
     OpenMenu(Menu, egui::Rect),
@@ -363,16 +374,33 @@ impl MicroParquetApp {
         let mut x = bar.left() + theme::DASH_BAR_PAD_X;
         let limit = right_start - theme::DASH_BAR_GAP;
         let ph = theme::DASH_PILL_TEXT * theme::SHELL_LINE + 2.0 * theme::DASH_PILL_PAD.y + 2.0;
-        for (i, f) in page.filters.iter().enumerate() {
-            let pick = page.state.filter_picks.get(i).cloned().flatten().filter(|v| !v.is_empty());
-            let value = pick.as_ref().map(|v| v.join(", ")).unwrap_or_else(|| words::ALL.to_string());
-            let vals = self.dashboard_ui.values.get(&f.id).map(|v| v.values.clone()).unwrap_or_default();
+        // (a slicer with a card of its own is on the page, not up here)
+        let pills: Vec<(usize, &PageFilter)> = page.filters.iter().enumerate().filter(|(_, f)| !page.has_slicer_card(&f.id)).collect();
+        for (n, &(i, f)) in pills.iter().enumerate() {
+            let pick = page.state.filter_picks.get(i).cloned().flatten().filter(|v| micro_parquet::slicers::is_active(f, v));
+            let value = pick.as_ref().map(|v| micro_parquet::slicers::pick_words(f.kind, v)).unwrap_or_else(|| words::ALL.to_string());
+            let vals = self.dashboard_ui.values.get(&f.id).filter(|_| !f.kind.is_range()).map(|v| v.values.clone()).unwrap_or_default();
             let widest = vals.iter().chain(std::iter::once(&value)).map(|v| galley(ui, v, theme::DASH_PILL_TEXT, theme::family_semibold(), c.text, None).size().x).fold(0.0, f32::max).min(theme::DASH_PILL_MAX_VALUE_W);
             let lg = galley(ui, &format!("{}:", f.label), theme::DASH_PILL_TEXT, egui::FontFamily::Proportional, c.muted, None);
             let clear = pick.is_some();
             let cg = galley(ui, "\u{d7}", theme::DASH_PILL_CLEAR_TEXT, theme::family_bold(), c.accent, None);
             let w = 2.0 + 2.0 * theme::DASH_PILL_PAD.x + lg.size().x + theme::DASH_PILL_GAP + widest + theme::DASH_PILL_VALUE_PAD_R + theme::DASH_CHEVRON_W + if clear { theme::DASH_PILL_GAP + cg.size().x } else { 0.0 };
-            if x + w > limit {
+            // the pills that don't fit are one more pill, so no slicer in force is ever out of reach
+            let left = pills.len() - n;
+            let more = words::more(left);
+            let mw = 2.0 + 2.0 * theme::DASH_PILL_PAD.x + galley(ui, &more, theme::DASH_PILL_TEXT, theme::family_semibold(), c.text, None).size().x;
+            if x + w + if left > 1 { theme::DASH_BAR_GAP + mw } else { 0.0 } > limit {
+                let r = egui::Rect::from_min_size(egui::pos2(x, cy - ph * theme::HALF), egui::vec2(mw, ph));
+                if r.right() <= limit {
+                    x = r.right() + theme::DASH_BAR_GAP;
+                    let g = galley(ui, &more, theme::DASH_PILL_TEXT, theme::family_semibold(), c.text, None);
+                    ui.painter().rect(r, r.height() * theme::HALF, c.surface, theme::line(c.border), egui::StrokeKind::Middle);
+                    ui.painter().galley(r.center() - g.size() * theme::HALF, g, c.text);
+                    self.dashboard_ui.rects.push(("More filters".into(), r));
+                    if ui.interact(r, egui::Id::unique("dash6_slicer_more"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        acts.push(Act::OpenMenu(Menu::MoreSlicers(pills[n..].iter().map(|(i, _)| *i).collect()), r));
+                    }
+                }
                 break;
             }
             let r = egui::Rect::from_min_size(egui::pos2(x, cy - ph * theme::HALF), egui::vec2(w, ph));
@@ -394,7 +422,7 @@ impl MicroParquetApp {
                 let xr = egui::Rect::from_min_size(egui::pos2(sel.right() + theme::DASH_PILL_GAP, r.center().y - cg.size().y * theme::HALF), cg.size());
                 ui.painter().galley(xr.min, cg, c.accent);
                 self.dashboard_ui.rects.push((format!("Clear filter {}", f.label), xr));
-                if ui.interact(xr.expand(2.0), egui::Id::unique(("dash6_slicer_x", &f.id)), egui::Sense::click()).on_hover_text("Clear slicer").clicked() {
+                if ui.interact(xr.expand(2.0), egui::Id::unique(("dash6_slicer_x", &f.id)), egui::Sense::click()).on_hover_text(super::dashboard_slicer::words::CLEAR_TIP).clicked() {
                     acts.push(Act::SetPick(i, None));
                 }
             }
@@ -422,7 +450,7 @@ impl MicroParquetApp {
             if x + sz.x <= limit {
                 let r = egui::Rect::from_min_size(egui::pos2(x, cy - sz.y * theme::HALF), sz);
                 self.dashboard_ui.rects.push(("Add filter".into(), r));
-                let off = (page.filters.len() >= MAX_PAGE_FILTERS).then_some(FIFTH_FILTER);
+                let off = (page.filters.len() >= MAX_PAGE_FILTERS).then_some(TOO_MANY_FILTERS);
                 if button(ui, r, words::ADD_FILTER, Look::Plain, true, off, m).clicked() {
                     acts.push(Act::OpenMenu(Menu::AddFilter(Default::default()), r));
                 }
@@ -538,10 +566,8 @@ impl MicroParquetApp {
                         it.id = new;
                     }
                     copy.state.cross = None;
-                    for f in &mut copy.filters {
-                        let fid = self.dashboard_ui.fresh_id("f", &[]);
-                        f.id = fid;
-                    }
+                    let taken: Vec<String> = dash.pages.iter().flat_map(|p| p.filters.iter().map(|f| f.id.clone())).collect();
+                    copy.rename_filters(&mut || self.dashboard_ui.fresh_id("f", &taken));
                     dash.pages.insert(i + 1, copy);
                     self.dashboard_ui.page = i + 1;
                     self.dashboard_ui.selected = None;
@@ -633,6 +659,16 @@ impl MicroParquetApp {
             }
             Act::ClearCross => dash.pages[pi].state.cross = None,
             Act::Focus(id) => self.dashboard_ui.v6.focus = id,
+            // a slicer goes with its card: a filter nobody can see would still change the page's numbers
+            Act::Delete(id) if dash.pages[pi].slicer_of(&id).is_some() => {
+                if let Some(i) = dash.pages[pi].slicer_of(&id) {
+                    self.dash_apply(ctx, dash, Act::RemoveFilter(i));
+                    self.dashboard_ui.selected = None;
+                    if self.dashboard_ui.v6.focus.as_deref() == Some(id.as_str()) {
+                        self.dashboard_ui.v6.focus = None;
+                    }
+                }
+            }
             Act::Delete(id) => {
                 if let Some(ii) = dash.pages[pi].items.iter().position(|i| i.id == id) {
                     let gone = dash.pages[pi].items.remove(ii);
@@ -696,10 +732,42 @@ impl MicroParquetApp {
             }
             Act::Gallery(tab) => self.open_gallery(tab),
             Act::Add(kind) => self.dash_add_item(dash, pi, kind),
-            Act::AddFilter(f) => match dash.pages[pi].add_filter(f) {
-                Ok(()) => self.dashboard_ui.notice.clear(),
-                Err(e) => self.dashboard_ui.notice = format!("{}", e),
-            },
+            Act::AddFilter(f, show) => {
+                let id = f.id.clone();
+                match dash.pages[pi].add_filter(f) {
+                    Ok(()) => {
+                        self.dashboard_ui.notice.clear();
+                        if let Some(look) = show.look() {
+                            let n = dash.pages[pi].items.len();
+                            self.dash_add_item(dash, pi, DashItemKind::Slicer(micro_parquet::slicers::SlicerSpec { filter: id, look }));
+                            match dash.pages[pi].items.get_mut(n) {
+                                Some(card) => card.span = Some(show.span()),
+                                // a full Free page has no room for the card (the notice says so): no slicer either
+                                None => {
+                                    let last = dash.pages[pi].filters.len().saturating_sub(1);
+                                    dash.pages[pi].remove_filter(last);
+                                }
+                            }
+                        }
+                    }
+                    Err(e) => self.dashboard_ui.notice = format!("{}", e),
+                }
+            }
+            Act::SlicerLook(id, look) => {
+                if let Some(DashItemKind::Slicer(s)) = dash.pages[pi].items.iter_mut().find(|i| i.id == id).map(|i| &mut i.kind) {
+                    s.look = look;
+                }
+            }
+            Act::SlicerSeveral(i, multi) => {
+                let page = &mut dash.pages[pi];
+                if let Some(f) = page.filters.get_mut(i) {
+                    f.multi = multi;
+                }
+                // one value at a time: the first of those picked stays
+                if let Some(Some(p)) = page.state.filter_picks.get_mut(i).filter(|_| !multi) {
+                    p.truncate(1);
+                }
+            }
             Act::RemoveFilter(i) => dash.pages[pi].remove_filter(i),
             Act::Present(on) => {
                 self.dashboard_ui.presentation_mode = on;
@@ -786,6 +854,8 @@ impl MicroParquetApp {
                         i.rect = Some(r);
                     }
                 }
+                PageAct::SetPick(i, pick) => self.dash_apply(ctx, dash, Act::SetPick(i, pick)),
+                PageAct::OpenSlicer(i, at) => self.dash_apply(ctx, dash, Act::OpenMenu(Menu::Slicer(i), at)),
                 PageAct::OpenSource(key) => self.dashboard_ui.open_source = Some(key),
                 PageAct::ShowRowsMark(item, mark) => self.dash_show_rows(&dash.pages[pi], &item, crate::ui::dashboard::DashRows::Mark(mark)),
                 PageAct::ShowRowsKpi(item) => self.dash_show_rows(&dash.pages[pi], &item, crate::ui::dashboard::DashRows::Kpi),

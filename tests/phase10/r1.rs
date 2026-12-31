@@ -59,7 +59,7 @@ fn r1_two_filters_of_12_and_4_values_make_65_states_and_a_6_bar_chart_390_number
     assert_eq!(predict_numbers(&[12, 4], 6) * BYTES_PER_NUMBER, 3120);
     let dd = dir("p10r1_count");
     let src = grid_book(&dd);
-    let page = ReportPage { id: "p1".into(), title: "Overview".into(), filters: vec![filter("f1", "A", "A"), filter("f2", "B", "B")], values: vec![names("a", 12), (1..=4).map(|j| format!("b{j}")).collect()], items: vec![chart_item("i1", "By category", &src, bar("Cat"))] };
+    let page = ReportPage { fixed: vec![], id: "p1".into(), title: "Overview".into(), filters: vec![filter("f1", "A", "A"), filter("f2", "B", "B")], values: vec![names("a", 12), (1..=4).map(|j| format!("b{j}")).collect()], items: vec![chart_item("i1", "By category", &src, bar("Cat"))] };
     let plan = plan_of(page, &dd);
     let answers = compute_answers(&plan).expect("answers");
     let ia = &answers[0].items[0];
@@ -124,7 +124,7 @@ fn r1_the_answers_equal_compute_item_for_20_random_states_of_a_chart_a_drilled_c
     drilled.set_drill(vec![DrillLevel::column("Wing"), DrillLevel::column("Product code")]);
     let nested = crate::p10_p9_baseline::nested_pivot();
     let pivot = ReportItem { id: "i3".into(), title: "Nested".into(), source: ItemSource::Pivot { base: src.clone(), steps: vec![], spec: nested }, data_tab: Some("t1".into()), scale: scale() };
-    let page = ReportPage { id: "p1".into(), title: "P".into(), filters: vec![f_wing.clone(), f_prod.clone()], values: values.clone(), items: vec![chart_item("i1", "Plain", &src, bar("Branch")), chart_item("i2", "Drilled", &src, drilled), pivot] };
+    let page = ReportPage { fixed: vec![], id: "p1".into(), title: "P".into(), filters: vec![f_wing.clone(), f_prod.clone()], values: values.clone(), items: vec![chart_item("i1", "Plain", &src, bar("Branch")), chart_item("i2", "Drilled", &src, drilled), pivot] };
     let plan = plan_of(page, &dd);
     let answers = compute_answers(&plan).expect("answers");
     // states: (wings + 1) x (products + 1) for each item; the drilled chart has one more answer per top-level category
@@ -172,7 +172,7 @@ fn r1_the_items_that_do_not_react_to_clicks_are_listed_by_name_with_why() {
     pct_pivot.values.iter_mut().for_each(|v| v.look.show_as = PivotShowAs::PctOfGrandTotal);
     let item = |id: &str, title: &str, source: ItemSource| ReportItem { id: id.into(), title: title.into(), source, data_tab: Some("t1".into()), scale: scale() };
     let page = ReportPage {
-        id: "p1".into(),
+        fixed: vec![], id: "p1".into(),
         title: "Overview".into(),
         filters: vec![],
         values: vec![],
@@ -201,7 +201,7 @@ fn r1_no_account_row_goes_into_the_file_and_an_item_over_20000_numbers_is_refuse
     let df = DataFrame::new(vec![strs("Account", &["9988776655", "9988776656", "9988776657", "9988776658"]).into(), strs("Region", &["Dhaka", "Ctg", "Dhaka", "Ctg"]).into(), nums("Balance", &[10_000_000_000.0, 20_000_000_000.0, 30_000_000_000.0, 40_000_000_000.0])]).expect("data");
     let src = parquet(&dd, "r1_rows", &df);
     let f = filter("f1", "Region", "Region");
-    let page = ReportPage { id: "p1".into(), title: "P".into(), filters: vec![f], values: vec![vec!["Ctg".into(), "Dhaka".into()]], items: vec![chart_item("i1", "By region", &src, bar("Region"))] };
+    let page = ReportPage { fixed: vec![], id: "p1".into(), title: "P".into(), filters: vec![f], values: vec![vec!["Ctg".into(), "Dhaka".into()]], items: vec![chart_item("i1", "By region", &src, bar("Region"))] };
     let plan = plan_of(page, &dd);
     let answers = compute_answers(&plan).expect("answers");
     let json = answers_json(&plan, &answers);
@@ -213,11 +213,11 @@ fn r1_no_account_row_goes_into_the_file_and_an_item_over_20000_numbers_is_refuse
     // Dhaka is 1,000 + 3,000 = 4,000.00 Crore; Ctg 2,000 + 4,000 = 6,000.00
     assert!(json.contains("[[6000.00,4000.00]]"), "{json}");
     // a filter with 25,000 values makes 25,001 states: refused before any work, with what to cut
-    let big = ReportPage { id: "p2".into(), title: "Big".into(), filters: vec![filter("f1", "Account", "Account")], values: vec![(0..25_000).map(|i| format!("v{i}")).collect()], items: vec![chart_item("i1", "By region", &src, bar("Region"))] };
+    let big = ReportPage { fixed: vec![], id: "p2".into(), title: "Big".into(), filters: vec![filter("f1", "Account", "Account")], values: vec![(0..25_000).map(|i| format!("v{i}")).collect()], items: vec![chart_item("i1", "By region", &src, bar("Region"))] };
     let e = compute_answers(&plan_of(big, &dd)).expect_err("too many").to_string();
     assert_eq!(e, "The item 'By region' would hold 25001 numbers in the file; the limit is 20000. Cut the filter values, put Top N on the chart, or use fewer drill levels.");
     // nothing to export
-    let empty = ReportPlan { title: "x".into(), pages: vec![ReportPage { id: "p".into(), title: "P".into(), filters: vec![], values: vec![], items: vec![] }], template_bytes: 0, temp_dir: dd.clone() };
+    let empty = ReportPlan { title: "x".into(), pages: vec![ReportPage { fixed: vec![], id: "p".into(), title: "P".into(), filters: vec![], values: vec![], items: vec![] }], template_bytes: 0, temp_dir: dd.clone() };
     assert!(check_plan(&empty).expect_err("empty").to_string().contains("no items to put in a file"));
 }
 
@@ -236,7 +236,7 @@ fn r1_the_states_are_all_first_and_a_filter_that_does_not_reach_an_item_leaves_i
     let src = grid_book(&dd);
     let mut item = chart_item("i1", "Elsewhere", &src, bar("Cat"));
     item.data_tab = Some("t9".into());
-    let page = ReportPage { id: "p1".into(), title: "P".into(), filters: vec![filter("f1", "A", "A"), filter("f2", "B", "B")], values: vec![names("a", 12), vec!["b1".into()]], items: vec![item] };
+    let page = ReportPage { fixed: vec![], id: "p1".into(), title: "P".into(), filters: vec![filter("f1", "A", "A"), filter("f2", "B", "B")], values: vec![names("a", 12), vec!["b1".into()]], items: vec![item] };
     let answers = compute_answers(&plan_of(page, &dd)).expect("answers");
     assert_eq!(answers[0].items[0].answers.len(), 1);
     assert!(answers[0].items[0].filters.is_empty());

@@ -499,7 +499,7 @@ fn deposits_source(name: &str) -> (TabSource, std::path::PathBuf) {
 
 fn show(source: &TabSource, temp: &std::path::Path, steps: &[TransformStep], row: usize, column: &str, expected_rows: usize) -> anyhow::Result<ShowRowsResult> {
     let PivotRows::Readable { at, spec, later_made } = pivot_rows_of(steps, steps.len()) else { anyhow::bail!("not readable: {:?}", pivot_rows_of(steps, steps.len())) };
-    let req = ShowRowsRequest { base: source.clone(), steps: steps.to_vec(), pivot_at: at, spec, later_made, row, column: column.to_string(), expected_rows, temp_dir: temp.to_path_buf() };
+    let req = ShowRowsRequest { base: source.clone(), steps: steps.to_vec(), pivot_at: at, spec, later_made, row, column: column.to_string(), expected_rows, picks: Vec::new(), temp_dir: temp.to_path_buf() };
     match show_rows_job(req, &micro_parquet::jobs::JobCtx::inert())? {
         JobOutput::ShowRows(r) => Ok(*r),
         _ => anyhow::bail!("not the rows of a cell"),

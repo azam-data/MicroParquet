@@ -20,7 +20,7 @@ fn text_item(title: &str, text: &str) -> ExportItemSrc {
 }
 
 fn src(items: Vec<ExportItemSrc>) -> ExportSrc {
-    let page = ExportPageSrc { id: "p".into(), title: "Page 1".into(), page_h: 600.0, items, filters: vec![], values: vec![], filter_text: vec![], background: None };
+    let page = ExportPageSrc { id: "p".into(), title: "Page 1".into(), page_h: 600.0, items, filters: vec![], values: vec![], filter_text: vec![], fixed: Vec::new(), background: None };
     ExportSrc { title: "D".into(), pages: vec![page], kpi_unit: KpiUnit::default(), temp_dir: std::env::temp_dir() }
 }
 
