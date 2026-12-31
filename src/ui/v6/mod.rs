@@ -343,7 +343,6 @@ pub mod words {
         pub const COPY_NOTE: &str = "This is a copy to send. The project you have open stays as it is, small and without data.";
         pub const AGAIN_NOTE: &str = "This project has its data inside. The new file becomes the one you have open, with the password you type here.";
         pub const FILES: &str = "Data in the file";
-        pub const TOTAL: &str = "Together, before packing:";
         pub const ALL_ROWS: &str = "Every row and column of these files goes in, also what your steps and filters leave out.";
         pub const MASKED: &str = "Columns you masked are in the file unmasked, because the original data files go in. Whoever has the password can read them:";
         pub const GONE: &str = "not there now, so not saved";

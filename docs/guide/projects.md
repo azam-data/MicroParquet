@@ -28,7 +28,7 @@ Saves a working session: the tabs in their order, how each was built (file, step
    - **What the lock does not do:** anyone with the password sees every figure in the file and can photograph or retype it, even with exports off.
    - Report and Slides are not in the file. Export those to PDF or PowerPoint.
 10. **The whole project with its data, for a colleague.** Projects ▸ "Save project with its data…" makes one locked file with the project and every data file it reads. Your colleague opens it with the password, without your files, in Author mode, and can keep working. Your own project stays as it is, small and without data.
-   - The window lists the files that go in and their size. Type a password of at least 8 characters, twice, then "Save file…". The status bar shows how far it is.
+   - Type a password of at least 8 characters, twice, look at the files that go in and their size, then "Save file…". The ? at the top explains what the file holds. The status bar shows how far it is.
    - To open one: Projects ▸ "Open project…", pick the `.mpfull` or `.pvfull` file and type the password. "Save" puts the changes and the data back into the same file, under the same password. "Save project as…" makes a new one, with a password of its own.
    - Every row and column of the files goes in, also what your steps and filters leave out. **Columns you masked are inside unmasked**; the window warns.
    - While it is open, its data is unpacked in the app's temporary folder, so the disk needs room for it. It is deleted when the project closes.
