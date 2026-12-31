@@ -314,6 +314,7 @@ pub fn run_mode(exe: &Path, root: &Path, script: &str, table: &DataFrame, tables
                     Some(l) => format!("Python stopped at line {l} of the script: {kind}: {msg}"),
                     None => format!("Python stopped: {kind}: {msg}"),
                 };
+                let message = pack::with_addon_hint(message);
                 return Err(RunError { line, message, printed });
             }
         }

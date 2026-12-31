@@ -129,3 +129,17 @@ fn p1_python_is_not_looked_for_at_start_up() {
         assert!(!t.contains("python::check"), "{f} must not check Python at start-up");
     }
 }
+
+#[test]
+fn p1_a_pack_without_the_statistics_libraries_is_ready_and_their_import_error_says_how_to_get_them() {
+    use micro_parquet::python::pack::with_addon_hint;
+    for gone in ["scipy", "statsmodels", "scikit-learn"] {
+        assert!(!REQUIRED_LIBRARIES.contains(&gone), "{gone}");
+    }
+    for module in ["sklearn", "scipy.stats", "statsmodels"] {
+        let m = with_addon_hint(format!("Python stopped at line 1 of the script: ModuleNotFoundError: No module named '{module}'"));
+        assert!(m.contains("statistics add-on") && m.contains("Add from folder"), "{m}");
+    }
+    let other = "ModuleNotFoundError: No module named 'plotly'".to_string();
+    assert_eq!(with_addon_hint(other.clone()), other);
+}

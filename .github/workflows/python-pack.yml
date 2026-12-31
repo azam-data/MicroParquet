@@ -30,9 +30,20 @@ jobs:
         run: |
           Expand-Archive dist/python-pack/Pivotry-Python-Pack-win64.zip -DestinationPath unpacked
           $py = "unpacked/python/python.exe"
-          & $py -I -c "import numpy, pandas, polars, pyarrow, scipy, statsmodels, sklearn, matplotlib, seaborn, openpyxl, xlsxwriter; print('pack ok')"
+          & $py -I -B tools/python_pack/check_pack.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Add the statistics add-on to the unpacked pack (proves it fits)
+        shell: pwsh
+        run: |
+          Expand-Archive dist/python-pack/Pivotry-Python-Statistics-Addon-win64.zip -DestinationPath addon
+          Get-ChildItem addon/statistics-addon/*.whl | ForEach-Object { python -m zipfile -e $_.FullName unpacked/python/Lib/site-packages }
+          & "unpacked/python/python.exe" -I -B tools/python_pack/check_pack.py --addon
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: Pivotry-Python-Pack-win64
           path: dist/python-pack/Pivotry-Python-Pack-win64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pivotry-Python-Statistics-Addon-win64
+          path: dist/python-pack/Pivotry-Python-Statistics-Addon-win64.zip

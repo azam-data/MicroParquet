@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 pub const PACK_FORMAT: u32 = 1;
 /// The Python the app is built for. A pack with another one is refused.
 pub const PYTHON_MAJOR_MINOR: &str = "3.12";
-/// Libraries the pack must carry (the plan's list; plotly is added later with the packages dialog).
-pub const REQUIRED_LIBRARIES: [&str; 11] = [
-    "numpy", "pandas", "polars", "pyarrow", "scipy", "statsmodels", "scikit-learn", "matplotlib",
-    "seaborn", "openpyxl", "xlsxwriter",
+/// Libraries the pack must carry. scipy, statsmodels and scikit-learn are the statistics add-on, to keep the pack small;
+/// plotly is added with the packages dialog.
+pub const REQUIRED_LIBRARIES: [&str; 8] = [
+    "numpy", "pandas", "polars", "pyarrow", "matplotlib", "seaborn", "openpyxl", "xlsxwriter",
 ];
 
 /// `pack.json`, written by the build script next to `python.exe`.
@@ -91,6 +91,17 @@ pub fn check_in(folder: &Path) -> PackStatus {
         return broken(&format!("these libraries are not in the pack: {}", missing.join(", ")));
     }
     PackStatus::Ready { exe, manifest }
+}
+
+/// A script's error as shown: when it failed for a library of the statistics add-on, how to get it.
+pub fn with_addon_hint(message: String) -> String {
+    let wanted = ["scipy", "statsmodels", "sklearn"].iter().any(|m| {
+        message.contains(&format!("No module named '{m}'")) || message.contains(&format!("No module named '{m}."))
+    });
+    if !wanted {
+        return message;
+    }
+    format!("{message}\nThis library is in the statistics add-on (Pivotry-Python-Statistics-Addon-win64.zip, on the release page). Unzip it, then Settings (gear) > Python packages > Add from folder.")
 }
 
 /// The words for the Python editor when Python cannot be used; `None` when it is ready.

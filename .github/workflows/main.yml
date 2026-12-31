@@ -276,6 +276,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Pivotry-Python-Pack-win64
+      - uses: actions/download-artifact@v4
+        with:
+          name: Pivotry-Python-Statistics-Addon-win64
       - uses: softprops/action-gh-release@v2
         with:
-          files: Pivotry-Python-Pack-win64.zip
+          files: |
+            Pivotry-Python-Pack-win64.zip
+            Pivotry-Python-Statistics-Addon-win64.zip

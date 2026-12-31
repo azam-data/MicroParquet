@@ -325,7 +325,7 @@ fn event_of(line: &str) -> Option<Event> {
             let _ = std::fs::remove_file(path);
             Event::Output(run, p.map_or_else(lost, |picture| Output::Picture { picture, keep: keep() }))
         }
-        "error" => Event::Output(run, Output::Error { line: num("line").map(|l| l as usize), message: text("message"), trace: text("trace") }),
+        "error" => Event::Output(run, Output::Error { line: num("line").map(|l| l as usize), message: super::pack::with_addon_hint(text("message")), trace: text("trace") }),
         "done" => Event::Done { run, ok: v.get("ok")?.as_bool()?, millis: num("ms").unwrap_or_default() },
         "skipped" => Event::Skipped(run),
         _ => return None,
