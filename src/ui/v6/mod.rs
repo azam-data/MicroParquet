@@ -550,6 +550,12 @@ pub mod words {
         pub fn exported_jupyter(path: &str, table: &str) -> String {
             format!("Exported the notebook to {path}. To run it in Jupyter, export the table as {table}.parquet into the same folder.")
         }
+        pub fn not_tidied(line: usize, why: &str) -> String {
+            format!("Tidy left the script as it was. Line {line}: {why}.")
+        }
+        pub fn not_tidied_cell(cell: usize, line: usize, why: &str) -> String {
+            format!("Tidy left the notebook as it was. Cell {cell} from the top, its line {line}: {why}.")
+        }
         pub fn in_cell(cell: usize, line: usize) -> String {
             format!(" (cell {cell} from the top, its line {line})")
         }

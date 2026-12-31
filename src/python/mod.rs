@@ -16,6 +16,7 @@ pub mod pack;
 pub mod packages;
 pub mod runner;
 pub mod syntax;
+pub mod tidy;
 
 pub use pack::{
     check, check_in, message, pack_dir, probe_version, PackManifest, PackStatus, PACK_FORMAT,

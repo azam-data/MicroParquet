@@ -75,21 +75,5 @@ pub fn tokens(text: &str) -> Vec<(usize, usize, Tok)> {
     out
 }
 
-/// The prototype's Tidy: no spaces at line ends, at most one blank line in a row, one newline at the end. Tabs at a
-/// line start become four spaces (Python refuses a mix).
-pub fn tidy(text: &str) -> String {
-    let mut lines: Vec<String> = Vec::new();
-    for line in text.lines() {
-        let body = line.trim_start_matches('\t');
-        let tabs = line.len() - body.len();
-        let l = format!("{}{}", "    ".repeat(tabs), body).trim_end().to_string();
-        if l.is_empty() && lines.last().is_some_and(|p| p.is_empty()) {
-            continue;
-        }
-        lines.push(l);
-    }
-    format!("{}\n", lines.join("\n").trim())
-}
-
 /// The script a new Python editor starts with: the prototype's example made for any table.
 pub const STARTER: &str = "# Python step: df is the open table (a Polars DataFrame).\n# Change it, then hand it back with pivotry.output(df).\nimport polars as pl\n\ndf = pivotry.table()\nprint(df.shape)\npivotry.output(df)\n";

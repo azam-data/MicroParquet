@@ -6,7 +6,8 @@
 
 use micro_parquet::models::*;
 use micro_parquet::python::runner::{run_with, TIME_LIMIT};
-use micro_parquet::python::syntax::{tidy, tokens, Tok};
+use micro_parquet::python::syntax::{tokens, Tok};
+use micro_parquet::python::tidy::tidy;
 use polars::prelude::*;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -155,5 +156,5 @@ fn p2_the_editor_colours_python_and_tidy_cleans_spaces() {
     assert_eq!(kind_of("col"), Some(Tok::Function));
     assert_eq!(toks.first().map(|t| t.0), Some(0));
     assert_eq!(toks.last().map(|t| t.1), Some(text.len()), "the pieces cover the text");
-    assert_eq!(tidy("a = 1   \n\n\n\nif a:\n\tb = 2\n"), "a = 1\n\nif a:\n    b = 2\n");
+    assert_eq!(tidy("a = 1   \n\n\n\nif a:\n\tb = 2\n").as_deref(), Ok("a = 1\n\nif a:\n    b = 2\n"));
 }
