@@ -182,6 +182,14 @@ Do them in Pivotry. Do the first one and the last two in MicroParquet too. Start
 - [ ] A page with a list slicer and a date slicer: both work in the file. A slicer of amounts is greyed in the save window and stays as set.
 - [ ] Open the file on another PC that has none of the data.
 
+## Project with its data
+- [ ] Open a project with two or more data files: Projects ▾ ▸ Save project with its data… The files and sizes are listed. Save it.
+- [ ] Copy the file to another PC without the data (or rename your data folder). Open it: wrong password asks again; the right one opens every tab in Author mode with the same totals.
+- [ ] Change something there, press Save, close and open again: the change is there.
+- [ ] Try your largest file on the office laptop: note how long the save and the opening take.
+- [ ] After closing the project, `temp_scratch` in the app's data folder holds no `project_…` folder.
+- [ ] A table with a masked column: the save window warns.
+
 ## Slicers
 - [ ] Dashboard ▸ + Slicer Card: make a List of regions, a Range of balances and a Range of dates. Pick values; every card of the page follows.
 - [ ] Set the date slicer to end in an earlier month: a closing balance card shows that month's closing figure, the same as your pivot.

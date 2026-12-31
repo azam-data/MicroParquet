@@ -32,6 +32,12 @@ impl MicroParquetApp {
     /// The window was asked to close. With an export running (and not yet confirmed), the question
     /// opens and the close is held; otherwise every job is cancelled and `.part` files are deleted.
     pub(crate) fn close_requested(&mut self) -> CloseDecision {
+        // a project with its data is being written: the app closes when it is
+        if self.project_data_writing() {
+            self.project.after_save = Some(crate::ui::project::AfterPrompt::Quit);
+            self.status_message = crate::ui::v6::words::project_data::QUIT_AFTER.to_string();
+            return CloseDecision::Ask;
+        }
         // unsaved changes of a project: Save / Don't save / Cancel comes first (Phase 8 W4)
         if self.project_unsaved() && !self.project.close_confirmed {
             self.project.prompt = Some(crate::ui::project::AfterPrompt::Quit);
@@ -233,6 +239,12 @@ impl MicroParquetApp {
                     if kind == JobKind::TextCheck {
                         self.drop_pending_export();
                     }
+                    if kind == JobKind::ProjectSave {
+                        self.project_save_failed("it was stopped.");
+                    }
+                    if kind == JobKind::ViewerFile {
+                        self.viewer_file_failed("Stopped.".to_string());
+                    }
                     if kind == JobKind::FormulaLive {
                         self.shell6.formula_testing = false;
                     }
@@ -286,6 +298,8 @@ impl MicroParquetApp {
             JobOutput::ViewerBuilt(b) => self.apply_viewer_built(*b),
             JobOutput::ViewerSaved(path, bytes) => self.apply_viewer_saved(&path, bytes),
             JobOutput::ViewerOpened(p) => self.apply_viewer_opened(*p),
+            JobOutput::ProjectDataOpened(o) => self.apply_project_data_opened(*o),
+            JobOutput::ProjectDataSaved(path, s) => self.apply_project_data_saved(path, s),
             JobOutput::DashHtml(p) => self.apply_dash_prepared(*p),
             JobOutput::DashValues(r) => self.apply_dash_values(*r),
             JobOutput::Explore(r) => self.apply_explore(*r),

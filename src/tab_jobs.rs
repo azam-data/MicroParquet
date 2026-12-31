@@ -54,6 +54,9 @@ pub enum JobOutput {
     ViewerBuilt(Box<crate::viewer_file::build::Built>),
     ViewerSaved(PathBuf, u64),
     ViewerOpened(Box<crate::viewer_file::file::Pack>),
+    /// A project with its data that was unlocked, and one that was saved.
+    ProjectDataOpened(Box<crate::project_data::Opened>),
+    ProjectDataSaved(PathBuf, crate::project_data::Saved),
     Batch(Box<BatchReport>),
     /// A tab of a project that was opened (Phase 8 W4).
     ProjectTab(Box<ProjectLoaded>),

@@ -349,6 +349,8 @@ mod s3_tests;
 #[cfg(test)]
 mod v6_viewer_tests;
 #[cfg(test)]
+mod v6_project_data_tests;
+#[cfg(test)]
 mod r17_tests;
 #[cfg(test)]
 mod r20_tests;

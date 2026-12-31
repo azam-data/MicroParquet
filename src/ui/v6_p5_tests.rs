@@ -27,7 +27,7 @@ fn p5_a_project_with_unknown_python_waits_for_the_answer_and_an_allowed_one_open
     }
     let mut project = micro_parquet::project::load_project(&pfile).expect("the project reads");
     project.tabs[0].steps.push(TransformStep::PythonScript { script: "pivotry.output(df)".into(), tables: vec![] });
-    let draft = |project: micro_parquet::project::Project| crate::ui::project::SourcesDraft { project, path: pfile.clone(), relinks: Default::default(), rows: vec![], note: String::new() };
+    let draft = |project: micro_parquet::project::Project| crate::ui::project::SourcesDraft { project, path: pfile.clone(), relinks: Default::default(), rows: vec![], note: String::new(), data: None };
 
     // unknown scripts: asked, and the open tab stays
     app.project_open_or_ask(draft(project.clone()));

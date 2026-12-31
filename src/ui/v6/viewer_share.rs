@@ -93,6 +93,7 @@ impl MicroParquetApp {
         let saved = self.project.path.clone().filter(|_| self.project.active);
         let unsaved = self.project.dirty || saved.is_none();
         let problem = match (read_only, &saved) {
+            _ if self.project.data.is_some() => Some(super::words::project_data::NO_VIEWER_COPY),
             (true, None) => Some(w::NEED_PROJECT),
             (true, Some(_)) if self.project.dirty => Some(w::NEED_SAVED),
             _ => None,
@@ -206,7 +207,8 @@ impl MicroParquetApp {
             self.status_message = format!("{} {e}", w::FOLDER_FAILED);
             return;
         }
-        self.status_message = format!("{} {}", w::FOLDER_DONE, dir.display());
+        let done = if self.project.data.is_some() { super::words::project_data::FOLDER_DONE } else { w::FOLDER_DONE };
+        self.status_message = format!("{done} {}", dir.display());
     }
 }
 

@@ -7,10 +7,11 @@
 
 use crate::ui::chart::{scale_word, tab_key, ChartTabInfo};
 use crate::ui::prelude::*;
+use crate::ui::v6::viewer_file_page::PasswordBox;
 use crate::ui::window_kit as kit;
 use micro_parquet::commands::CommandId;
 use micro_parquet::project::{
-    build_project_progress, changed_since_saved, hashing_text, load_project, look_in_folder, opened_summary, project_dir_of, project_name, push_recent, with_project_ext, source_rows, short_date, write_project, Excluded, HashCache, Opener,
+    build_project_for, build_project_progress, changed_since_saved, hashing_text, load_project, look_in_folder, opened_summary, project_dir_of, project_name, push_recent, with_project_ext, source_rows, short_date, write_project, Excluded, HashCache, Opener,
     Prepared, Project, ProjectTab, SourceRow, SourceStatus, TabSnapshot,
 };
 use micro_parquet::tab_jobs::{ProjectBuilt, ProjectChecked, ProjectLoaded};
@@ -54,6 +55,35 @@ pub struct SourcesDraft {
     pub relinks: BTreeMap<String, PathBuf>,
     pub rows: Vec<SourceRow>,
     pub note: String,
+    /// A project with its data inside: where that is now.
+    pub data: Option<OpenData>,
+}
+
+/// An open project that has its data inside (`micro_parquet::project_data`).
+#[derive(Clone, Debug)]
+pub struct OpenData {
+    pub folder: std::sync::Arc<micro_parquet::project_data::DataFolder>,
+    /// Kept while the project is open, so Save can lock the file again.
+    pub password: PasswordBox,
+    /// The project as it was last opened or saved.
+    pub project: Project,
+}
+
+/// A save with the data inside: its password, and whether it is a copy to send (the open project stays the one it is).
+#[derive(Clone, Debug)]
+pub struct DataSave {
+    pub password: PasswordBox,
+    pub copy: bool,
+}
+
+/// Such a file being written.
+#[derive(Debug)]
+pub struct DataWriting {
+    pub how: DataSave,
+    pub project: Project,
+    /// What the project was like when the writing began.
+    pub fp: String,
+    pub left_out: usize,
 }
 
 /// The Save dialog that lists the tabs left out.
@@ -102,6 +132,10 @@ pub struct ProjectState {
     pub after_save: Option<AfterPrompt>,
     /// The project is being built and hashed on the worker.
     pub saving: bool,
+    /// The open project has its data inside; the save under way puts the data inside; that file is being written.
+    pub data: Option<OpenData>,
+    pub data_save: Option<DataSave>,
+    pub data_writing: Option<DataWriting>,
     pub close_confirmed: bool,
     pub quit_now: bool,
     /// The line "9 tabs opened, 1 failed: …" of the last open.
@@ -296,6 +330,7 @@ impl MicroParquetApp {
             CommandId::ProjectRecent => self.active_tool = ActiveToolModal::ProjectRecent,
             CommandId::ProjectSave => self.project_save(None),
             CommandId::ProjectSaveAs => self.project_save_as(None),
+            CommandId::ProjectSaveData => self.open_data_save(),
             CommandId::ProjectViewerCopy => self.open_viewer_copy(),
             CommandId::ProjectViewerFile => self.open_viewer_save(),
             CommandId::ProjectClose => self.project_request(AfterPrompt::CloseProject),
@@ -307,6 +342,10 @@ impl MicroParquetApp {
     /// Does `action`, after asking about unsaved changes when there are some.
     pub(crate) fn project_request(&mut self, action: AfterPrompt) {
         if action != AfterPrompt::Quit && self.editor_holds_project() {
+            return;
+        }
+        if self.project_data_writing() {
+            self.status_message = crate::ui::v6::words::project_data::BUSY.to_string();
             return;
         }
         // code being typed is part of the work
@@ -396,6 +435,7 @@ impl MicroParquetApp {
         self.shell6.notebook = None;
         micro_parquet::python::gate::set_off(false);
         self.project.viewer_only = false;
+        self.project.data = None;
         self.project.report_ids.clear();
         self.project.report_pending.clear();
         self.project.visual_only_ids.clear();
@@ -475,6 +515,9 @@ impl MicroParquetApp {
             self.status_message = "Viewer mode is read-only. Switch to Author mode to save the project.".to_string();
             return;
         }
+        if self.project.data.is_some() {
+            return self.open_data_save();
+        }
         let suggested = if self.project.name.is_empty() { "Project".to_string() } else { self.project.name.clone() };
         let Some(path) = self.project_pick_file(Some(&suggested)).map(with_project_ext) else {
             return;
@@ -485,6 +528,12 @@ impl MicroParquetApp {
     /// Builds the project from the open tabs. Tabs that cannot be rebuilt are listed first; the file is written
     /// when the list is empty or the owner accepts it.
     fn project_write(&mut self, path: PathBuf, after: Option<AfterPrompt>) {
+        // a project that has its data inside keeps it, under the same password
+        let data = self.project.data.as_ref().map(|d| DataSave { password: d.password.clone(), copy: false });
+        self.project_write_with(path, after, data);
+    }
+
+    pub(crate) fn project_write_with(&mut self, path: PathBuf, after: Option<AfterPrompt>, data: Option<DataSave>) {
         self.code_keep();
         self.slides_keep();
         if self.project.saving {
@@ -497,6 +546,8 @@ impl MicroParquetApp {
         let paths = self.paths.clone();
         let mut cache = self.project.hash_cache.clone();
         self.project.saving = true;
+        let with_data = data.is_some();
+        self.project.data_save = data;
         self.project.after_save = after;
         self.status_message = "Saving the project\u{2026}".to_string();
         // the recipes are built and the files hashed on the worker (reusing the cache): the window never waits
@@ -511,7 +562,7 @@ impl MicroParquetApp {
                 }
                 ctx.is_cancelled()
             };
-            let saved = build_project_progress(&snaps, active, &dir, &paths, &mut cache, &progress)?;
+            let saved = build_project_for(&snaps, active, &dir, &paths, &mut cache, &progress, with_data)?;
             Ok(JobOutput::ProjectSave(Box::new(ProjectBuilt { saved, cache, path })))
         });
     }
@@ -547,11 +598,16 @@ impl MicroParquetApp {
 
     pub(crate) fn project_save_failed(&mut self, msg: &str) {
         self.project.saving = false;
+        self.project.data_save = None;
+        self.project.data_writing = None;
         self.project.after_save = None;
         self.status_message = format!("The project was not saved: {}", msg);
     }
 
     fn project_commit(&mut self, draft: SaveDraft) {
+        if let Some(how) = self.project.data_save.take() {
+            return self.project_data_write(draft, how);
+        }
         match write_project(&draft.path, &draft.project) {
             Err(e) => {
                 self.project.after_save = None;
@@ -587,7 +643,7 @@ impl MicroParquetApp {
 
     /// Reads the project file and shows the Sources dialog; nothing runs before it is answered.
     pub(crate) fn project_open_path(&mut self, path: PathBuf) {
-        if micro_parquet::viewer_file::file::is_viewer_file(&path) {
+        if micro_parquet::viewer_file::file::is_viewer_file(&path) || micro_parquet::project_data::is_data_file(&path) {
             return self.ask_viewer_password(path);
         }
         match load_project(&path) {
@@ -596,7 +652,7 @@ impl MicroParquetApp {
                 let dir = project_dir_of(&path);
                 let relinks = BTreeMap::new();
                 let rows = source_rows(&project, &dir, &relinks);
-                self.project.sources = Some(SourcesDraft { project, path, relinks, rows, note: String::new() });
+                self.project.sources = Some(SourcesDraft { project, path, relinks, rows, note: String::new(), data: None });
                 self.active_tool = ActiveToolModal::ProjectSources;
             }
         }
@@ -640,6 +696,7 @@ impl MicroParquetApp {
         }
         self.project.active = true;
         self.project.path = Some(draft.path.clone());
+        self.project.data = draft.data;
         self.project.name = project_name(&draft.path);
         self.project.dirty = false;
         self.project.last_summary.clear();
@@ -997,6 +1054,7 @@ impl MicroParquetApp {
         } else if cancel {
             self.active_tool = ActiveToolModal::None;
             self.project.after_save = None;
+            self.project.data_save = None;
         } else {
             self.project.save = Some(draft);
         }

@@ -43,8 +43,9 @@ pub fn is_locked(bytes: &[u8]) -> bool {
     bytes.starts_with(START)
 }
 
-/// `plain`, locked with `password`.
-pub fn lock(plain: &[u8], password: &str) -> Result<Vec<u8>> {
+/// Locks what is written to it, on its way to `out`: a file of any size goes through without being held in memory. The caller must
+/// `finish` it; a file that was not finished counts as cut short.
+pub fn lock_into<W: Write>(out: W, password: &str) -> Result<age::stream::StreamWriter<W>> {
     if password.chars().count() < LEAST_PASSWORD {
         return Err(anyhow!("Use a password of at least {LEAST_PASSWORD} characters."));
     }
@@ -52,26 +53,35 @@ pub fn lock(plain: &[u8], password: &str) -> Result<Vec<u8>> {
     let mut to = age::scrypt::Recipient::new(SecretString::from(password.to_string()));
     to.set_work_factor(WORK);
     let locker = age::Encryptor::with_recipients(std::iter::once(&to as _)).map_err(|e| no(e.to_string()))?;
-    let mut out = Vec::with_capacity(plain.len() + 1024);
-    let mut w = locker.wrap_output(&mut out).map_err(|e| no(e.to_string()))?;
-    w.write_all(plain).and_then(|_| w.finish()).map_err(|e| no(e.to_string()))?;
-    Ok(out)
+    locker.wrap_output(out).map_err(|e| no(e.to_string()))
 }
 
-/// What `lock` was given. Every byte is checked: a file that was changed gives [`LockError::Damaged`], never other contents.
-pub fn unlock(locked: &[u8], password: &str) -> std::result::Result<Vec<u8>, LockError> {
-    let file = age::Decryptor::new(locked).map_err(|_| LockError::Damaged)?;
+/// Unlocks `from` as it is read. Reading fails at the first changed byte, and where the file was cut short.
+pub fn unlock_from<R: Read>(from: R, password: &str) -> std::result::Result<age::stream::StreamReader<R>, LockError> {
+    let file = age::Decryptor::new(from).map_err(|_| LockError::Damaged)?;
     if !file.is_scrypt() {
         return Err(LockError::Damaged);
     }
     let mut key = age::scrypt::Identity::new(SecretString::from(password.to_string()));
     key.set_max_work_factor(MOST_WORK);
-    let mut from = file.decrypt(std::iter::once(&key as _)).map_err(|e| match e {
+    file.decrypt(std::iter::once(&key as _)).map_err(|e| match e {
         age::DecryptError::DecryptionFailed | age::DecryptError::KeyDecryptionFailed | age::DecryptError::NoMatchingKeys => LockError::WrongPassword,
         _ => LockError::Damaged,
-    })?;
+    })
+}
+
+/// `plain`, locked with `password`.
+pub fn lock(plain: &[u8], password: &str) -> Result<Vec<u8>> {
+    let mut out = Vec::with_capacity(plain.len() + 1024);
+    let mut w = lock_into(&mut out, password)?;
+    w.write_all(plain).and_then(|_| w.finish()).map_err(|e| anyhow!("The file could not be locked with the password: {e}"))?;
+    Ok(out)
+}
+
+/// What `lock` was given. Every byte is checked: a file that was changed gives [`LockError::Damaged`], never other contents.
+pub fn unlock(locked: &[u8], password: &str) -> std::result::Result<Vec<u8>, LockError> {
     let mut out = Vec::new();
-    from.read_to_end(&mut out).map_err(|_| LockError::Damaged)?;
+    unlock_from(locked, password)?.read_to_end(&mut out).map_err(|_| LockError::Damaged)?;
     Ok(out)
 }
 

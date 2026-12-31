@@ -17,7 +17,7 @@ use micro_parquet::kpi::{KpiSource, KpiSpec, TableStat};
 use micro_parquet::models::{PivotAgg, PivotSpec, PivotValue, TransformStep};
 use micro_parquet::shell6::{AppMode, Panel6};
 
-const SECRET: &str = "long enough 1";
+pub(super) const SECRET: &str = "long enough 1";
 
 fn made_up() -> DataFrame {
     let (mut div, mut br, mut pr, mut cu, mut bal) = (vec![], vec![], vec![], vec![], vec![]);
@@ -37,7 +37,7 @@ fn item(id: &str, kind: DashItemKind, title: &str) -> DashItem {
 }
 
 /// An author's dashboard: balances by Division, Branch and Product, a pivot, a card, and two filters.
-fn author(name: &str, dark: bool) -> Rig {
+pub(super) fn author(name: &str, dark: bool) -> Rig {
     let mut app = test_app(name);
     app.dark_mode = dark;
     app.shell6.rail_collapsed = true;
@@ -77,7 +77,7 @@ fn author(name: &str, dark: bool) -> Rig {
 }
 
 /// Draws until every job has ended.
-fn wait(r: &mut Rig) {
+pub(super) fn wait(r: &mut Rig) {
     for _ in 0..600 {
         r.input.time = Some(r.input.time.unwrap_or(0.0) + 0.05);
         r.draw(1);
@@ -116,7 +116,7 @@ fn state(r: &mut Rig, change: impl FnOnce(&mut PageState)) {
     wait(r);
 }
 
-fn assert_same(a: &Rig, b: &Rig, what: &str) {
+pub(super) fn assert_same(a: &Rig, b: &Rig, what: &str) {
     for ((id, x), (_, y)) in shown(a).iter().zip(&shown(b)) {
         micro_parquet::viewer_file::compare::same(x, y).unwrap_or_else(|e| panic!("{what}: card {id}: {e}"));
     }
@@ -155,7 +155,7 @@ fn unlock(r: &mut Rig, path: &std::path::Path, password: &str) {
     wait(r);
 }
 
-fn reader(name: &str, dark: bool) -> Rig {
+pub(super) fn reader(name: &str, dark: bool) -> Rig {
     let mut app = test_app(name);
     app.dark_mode = dark;
     let (ctx, input) = screen(1.0, 1366.0, 768.0);
@@ -165,7 +165,7 @@ fn reader(name: &str, dark: bool) -> Rig {
     r
 }
 
-fn shot(r: &mut Rig, name: &str) {
+pub(super) fn shot(r: &mut Rig, name: &str) {
     if std::env::var_os("VIEWER_WRITE_SHOTS").is_none() {
         return;
     }

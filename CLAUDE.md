@@ -7,6 +7,7 @@ Desktop Parquet/CSV viewer, converter and editor (Rust, eframe/egui 0.29, Polars
 - `src/engine.rs`: CSV ingestion, schema inference, step compiler, group-by, filters
 - `src/banking.rs`: maturity buckets, ΔNII shock, FTP, hygiene audit, reconcile, duration/ΔEVE, provisioning, limit utilisation
 - `src/macros.rs`: saved recipes and Python code generation
+- `src/project_data.rs`: a project saved with its data files in one locked file (`.mpfull`, `.pvfull`)
 - `src/main.rs`: egui UI (large, so grep it; don't read it whole)
 - `src/source_copy.rs`, `src/fast_copies.rs`: the working copy of an opened CSV that screen jobs read (exports read the file)
 - `src/exporters.rs`, `src/batch.rs`: exports and batch conversion

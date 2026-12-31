@@ -31,15 +31,20 @@ pub struct SaveDlg {
 
 impl SaveDlg {
     fn password_problem(&self) -> Option<&'static str> {
-        if self.password.0.is_empty() {
-            Some(w::TYPE_PASSWORD)
-        } else if self.password.0.chars().count() < LEAST_PASSWORD {
-            Some(w::SHORT)
-        } else if self.password.0 != self.again.0 {
-            Some(w::NOT_SAME)
-        } else {
-            None
-        }
+        password_problem(&self.password, &self.again)
+    }
+}
+
+/// Why a new password, typed twice, can't be used yet.
+pub(super) fn password_problem(password: &PasswordBox, again: &PasswordBox) -> Option<&'static str> {
+    if password.0.is_empty() {
+        Some(w::TYPE_PASSWORD)
+    } else if password.0.chars().count() < LEAST_PASSWORD {
+        Some(w::SHORT)
+    } else if password.0 != again.0 {
+        Some(w::NOT_SAME)
+    } else {
+        None
     }
 }
 

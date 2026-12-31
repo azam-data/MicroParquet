@@ -92,7 +92,9 @@ impl MicroParquetApp {
             page.blocked = Some(words::NEED_SAVE.to_string());
             return;
         }
-        match micro_parquet::project::load_project(&path) {
+        // (a project with its data was unlocked when it was opened)
+        let saved = self.project.data.as_ref().map_or_else(|| micro_parquet::project::load_project(&path), |d| Ok(d.project.clone()));
+        match saved {
             Err(e) => page.blocked = Some(format!("{:#}", e)),
             Ok(project) => {
                 page.dir = micro_parquet::project::project_dir_of(&path);
@@ -136,7 +138,7 @@ impl MicroParquetApp {
                 let before = self.next_month_counts();
                 let worked = nm::worked_out_again(&plan.project);
                 self.shell6.next_month_done = Some(NextMonthDone { changes: plan.changes, before, worked, failures: Vec::new(), opening: true });
-                let draft = crate::ui::project::SourcesDraft { project: plan.project, path, relinks: plan.relinks, rows: Vec::new(), note: String::new() };
+                let draft = crate::ui::project::SourcesDraft { project: plan.project, path, relinks: plan.relinks, rows: Vec::new(), note: String::new(), data: self.project.data.clone() };
                 self.project_open_or_ask(draft);
             }
         }
