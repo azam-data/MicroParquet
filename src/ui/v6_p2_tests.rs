@@ -181,3 +181,23 @@ fn p2_write_shots() {
         assert!(res.status.success(), "{}", String::from_utf8_lossy(&res.stderr));
     }
 }
+
+#[test]
+fn p2_tidy_lays_the_script_out_and_names_a_wrongly_indented_line() {
+    let _pack = pack_lock();
+    let mut r = py_rig("p2_tidy", false);
+    script_style(&mut r);
+    set_text(&mut r, "x=1\nif x:\n  y=x\n");
+    press(&mut r, sw::TIDY);
+    assert_eq!(r.app.shell6.step_editor.as_ref().expect("open").text, "x = 1\nif x:\n    y = x\n");
+    set_text(&mut r, "x=1\n    y=2\n");
+    press(&mut r, sw::TIDY);
+    assert_eq!(r.app.shell6.step_editor.as_ref().expect("open").text, "x=1\n    y=2\n", "nothing is moved");
+    assert!(matches!(pane(&r), Pane::Message { ok: false, ref text } if text.contains("Line 2: it is indented more")), "{:?}", pane(&r));
+    // in a notebook the message names the cell and its own line
+    r.app.code_style(true);
+    r.draw(4);
+    set_text(&mut r, "# %%\na=1\n\n# %%\nb=2\n    c=3\n");
+    press(&mut r, sw::TIDY);
+    assert!(matches!(pane(&r), Pane::Message { ok: false, ref text } if text.contains("Cell 2 from the top, its line 2")), "{:?}", pane(&r));
+}

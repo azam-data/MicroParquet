@@ -248,11 +248,21 @@ impl MicroParquetApp {
             Act::ImportSql => self.python_import(),
             Act::ExportSql => self.python_export(text, false),
             Act::ExportJupyter => self.python_export(text, true),
-            Act::Tidy => {
-                if let Some(e) = self.shell6.step_editor.as_mut() {
-                    e.text = syntax::tidy(text);
+            Act::Tidy => match python::tidy::tidy(text) {
+                Ok(tidied) => {
+                    if let Some(e) = self.shell6.step_editor.as_mut() {
+                        e.text = tidied;
+                    }
                 }
-            }
+                Err(no) => {
+                    let notebook = self.shell6.step_editor.as_ref().is_some_and(|e| e.notebook);
+                    let why = match notebook.then(|| micro_parquet::saved_code::locate(text, no.line)).flatten() {
+                        Some((cell, line)) => w::not_tidied_cell(cell, line, &no.why),
+                        None => w::not_tidied(no.line, &no.why),
+                    };
+                    self.step_editor_say(false, why);
+                }
+            },
             Act::Copy => {
                 ctx.copy_text(text.to_string());
                 self.status_message = "Copied the script.".to_string();
