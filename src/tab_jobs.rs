@@ -50,6 +50,10 @@ pub enum JobOutput {
     WindowPreview(Box<crate::window_preview::PreviewResult>),
     Dq(Box<DqJobResult>),
     Exported(ExportOutcome),
+    /// The contents of a protected viewer file, ready to be saved; its saving; and one that was opened.
+    ViewerBuilt(Box<crate::viewer_file::build::Built>),
+    ViewerSaved(PathBuf, u64),
+    ViewerOpened(Box<crate::viewer_file::file::Pack>),
     Batch(Box<BatchReport>),
     /// A tab of a project that was opened (Phase 8 W4).
     ProjectTab(Box<ProjectLoaded>),

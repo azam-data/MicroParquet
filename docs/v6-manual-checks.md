@@ -173,6 +173,15 @@ Do them in Pivotry. Do the first one and the last two in MicroParquet too. Start
 - [ ] Export a smooth line, a pie and a half donut to Excel and PowerPoint. The numbers match, and the note says what the file can't draw.
 - [ ] Open a project saved with the released version. It looks as before.
 
+## Protected viewer file
+- [ ] Dashboard with a chart of several levels and a filter: Projects ▾ ▸ Save a protected viewer file… Press Check contents and size: the size shows. Save it.
+- [ ] Tick a page with customer names in a level: the window warns before saving.
+- [ ] Open the file (Projects ▾ ▸ Open project…) with a wrong password: it asks again and your project stays open. With the right one: only the pages, no Author button.
+- [ ] Go down two levels and back up, and change the filter. The numbers match the author's project.
+- [ ] Save one with exports ticked and one without: the Export menu shows only in the first.
+- [ ] A page with a list slicer and a date slicer: both work in the file. A slicer of amounts is greyed in the save window and stays as set.
+- [ ] Open the file on another PC that has none of the data.
+
 ## Slicers
 - [ ] Dashboard ▸ + Slicer Card: make a List of regions, a Range of balances and a Range of dates. Pick values; every card of the page follows.
 - [ ] Set the date slicer to end in an earlier month: a closing balance card shows that month's closing figure, the same as your pivot.

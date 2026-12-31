@@ -310,7 +310,9 @@ impl MicroParquetApp {
             items.push((words::TEMPLATES.to_string(), "Templates"));
             items.push((format!("{} {}", theme::ph::SPARKLE, words::AUTO_EXPLORE), "Auto-Explore"));
         }
-        items.push((words::EXPORT.to_string(), "Export"));
+        if self.exports_allowed() {
+            items.push((words::EXPORT.to_string(), "Export"));
+        }
         items.push((format!("{} {}", theme::ph::PLAY, words::PRESENT), "Present"));
         let view_label = self.dash_view_label(page);
         let layout_label = layout_word(page.layout);
@@ -500,6 +502,10 @@ impl MicroParquetApp {
                 acts.push(Act::SelectPage(i));
                 acts.push(Act::OpenMenu(Menu::Page(i), egui::Rect::from_min_size(at, egui::Vec2::ZERO)));
             }
+        }
+        // (a viewer file gets no new pages)
+        if self.shell6.viewer_file.is_some() {
+            return;
         }
         let sz = button_size(ui, words::ADD_PAGE, true);
         let br = egui::Rect::from_min_size(egui::pos2(inner.left(), y - theme::DASH_PAGES_GAP + theme::DASH_PAGES_GAP), egui::vec2(inner.width(), sz.y));

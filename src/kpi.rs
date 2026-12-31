@@ -249,7 +249,7 @@ pub const SPARK_PERIODS: usize = 12;
 // -------------------------------------------------------------------------------------- the number
 
 /// What the worker found for a card. The numbers are the stored ones (BDT, or percent for a ratio).
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct KpiValue {
     pub current: Option<f64>,
     pub earlier: Option<f64>,
@@ -492,7 +492,7 @@ fn compute_table_kpi(req: &KpiRequest, stat: &TableStat) -> Result<KpiValue> {
             None => format!("No dates in {}", d),
         });
     }
-    let rows = first_u64(&lf.clone().select([len().alias("__n")]).collect().context("Could not count the rows of the card's table")?, "__n")?;
+    let rows = first_u64(&lf.clone().select([crate::merged_rows::count(crate::merged_rows::of(&lf)).alias("__n")]).collect().context("Could not count the rows of the card's table")?, "__n")?;
     let rows_text = match closing_text {
         Some(t) => format!("{} \u{b7} {} rows", t, format_with_commas(rows as f64, 0)),
         None => format!("All {} rows", format_with_commas(rows as f64, 0)),
@@ -529,12 +529,13 @@ fn compute_table_kpi(req: &KpiRequest, stat: &TableStat) -> Result<KpiValue> {
             let numeric = dt.is_numeric();
             let c = || col(value.field.as_str());
             let x = || c().cast(DataType::Float64);
+            let merged = crate::merged_rows::is_merged(&schema);
             let agg = match value.agg {
-                PivotAgg::Count => c().count().cast(DataType::Float64),
+                PivotAgg::Count => crate::merged_rows::count_where(merged, c().is_not_null()).cast(DataType::Float64),
                 PivotAgg::CountDistinct => c().drop_nulls().n_unique().cast(DataType::Float64),
                 _ if !numeric => bail!("'{}' is not a number column, so its {} can't be worked out. Change its type to a number first.", value.field, value.agg.label()),
                 PivotAgg::Sum => x().sum(),
-                PivotAgg::Average => x().mean(),
+                PivotAgg::Average => crate::merged_rows::mean(merged, x()),
                 PivotAgg::Min => x().min(),
                 PivotAgg::Max => x().max(),
                 PivotAgg::WeightedAvg => {

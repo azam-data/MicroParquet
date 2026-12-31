@@ -78,6 +78,8 @@ pub mod step_editor_helper;
 pub mod step_editor_pages;
 pub mod step_editor_records;
 pub mod top_bar;
+pub mod viewer_file_page;
+pub mod viewer_file_save;
 pub mod viewer_share;
 pub mod visuals;
 pub mod visuals_fields;
@@ -285,6 +287,52 @@ pub mod words {
         pub const COPY_FAILED: &str = "The copy could not be saved:";
         pub const FOLDER_DONE: &str = "Folder opened. The project file holds no data, so send the data files too:";
         pub const FOLDER_FAILED: &str = "The folder could not be opened:";
+    }
+
+    /// The protected viewer file: the window that saves one, the password window and the page that shows one.
+    pub mod viewer_file {
+        pub const SAVE_WINDOW: &str = "Save a protected viewer file";
+        pub const LEAD: &str = "One locked file with the dashboard pages you tick and only the totals they need. The reader needs no data files, can go down and up your levels, and can't switch to Author mode.";
+        pub const PAGES: &str = "Pages";
+        pub const FILTERS: &str = "Filters the reader can use";
+        pub const FILTERS_NOTE: &str = "A filter you leave out stays as it is set now, and only those figures are in the file. The reader isn't told, so say it in a title or a note on the page.";
+        pub const AMOUNTS_NOTE: &str = "A range of amounts can't be the reader's: every single amount would be in the file. It stays as it is set now.";
+        pub const NO_FILTERS: &str = "The ticked pages have no filters.";
+        pub const ALL: &str = "All";
+        pub const EXPORTS: &str = "The reader may export to PDF, PowerPoint and Excel";
+        pub const PASSWORD: &str = "Password";
+        pub const PASSWORD_AGAIN: &str = "Password again";
+        pub const NO_RECOVERY: &str = "A forgotten password can't be recovered, by you or by us. Keep it safe and send it separately from the file.";
+        pub const NOT_COVERED: &str = "Anyone with the password sees every figure in the file and can photograph or retype it, even with exports off. A file already sent can't be taken back.";
+        pub const NOT_IN_FILE: &str = "Report and Slides are not in the file.";
+        pub const CHECK: &str = "Check contents and size";
+        pub const SAVE: &str = "Save file\u{2026}";
+        pub const WORKING: &str = "Working\u{2026}";
+        pub const SIZE: &str = "File size:";
+        pub const NOTHING_FOUND: &str = "No names of customers or accounts were found.";
+        pub const WARNINGS: &str = "Look at these before you save";
+        pub const LIMITS: &str = "What the reader can't do or see";
+        pub const PICK_PAGE: &str = "Tick at least one page.";
+        pub const TYPE_PASSWORD: &str = "Type a password first.";
+        pub const SHORT: &str = "Use at least 8 characters.";
+        pub const NOT_SAME: &str = "The two passwords are not the same.";
+        pub const NO_DASHBOARD: &str = "There is no dashboard to save. Add a page on the Dashboard page first.";
+        pub const AUTHOR_ONLY: &str = "Switch to Author mode to save a protected viewer file.";
+        pub const FILE_TYPE: &str = "Protected viewer file";
+        pub const SAVED: &str = "Protected viewer file saved:";
+        pub const OPEN_WINDOW: &str = "Open a protected viewer file";
+        pub const OPEN: &str = "Open";
+        pub const OPENING: &str = "Opening\u{2026}";
+        pub const OPENED: &str = "Viewer file opened.";
+        pub const CLOSED: &str = "Viewer file closed.";
+        pub const ASK_AUTHOR: &str = "Ask the person who sent you the file for its password.";
+        pub const BADGE: &str = "Viewer file, saved";
+        pub const BADGE_TIP: &str = "The figures are as they were when the file was saved.";
+        pub const CLOSE: &str = "Close file";
+        pub const NO_EDIT: &str = "A viewer file can't be changed.";
+        pub const NOTHING_OPEN: &str = "Nothing in this file can be shown.";
+        pub const THEME_TIP: &str = "Light or dark";
+        pub const FAILED: &str = "The viewer file was not made:";
     }
 
     /// The Settings dialog (v6 S3): wording as in the prototype's openSettingsModal.

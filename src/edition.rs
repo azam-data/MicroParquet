@@ -35,9 +35,9 @@ pub const PROJECT_SAVE_LABEL: &str = "Pivotry project (.pvbi)";
 
 /// The file type shown in the window that opens a project. Both apps read each other's projects.
 #[cfg(feature = "banking")]
-pub const PROJECT_FILTER_LABEL: &str = "Project (.mpbi, .mpproj, .pvbi, .pvproj)";
+pub const PROJECT_FILTER_LABEL: &str = "Project or viewer file (.mpbi, .mpproj, .pvbi, .pvproj, .mpview, .pvview)";
 #[cfg(not(feature = "banking"))]
-pub const PROJECT_FILTER_LABEL: &str = "Project (.pvbi, .pvproj, .mpbi, .mpproj)";
+pub const PROJECT_FILTER_LABEL: &str = "Project or viewer file (.pvbi, .pvproj, .mpbi, .mpproj, .pvview, .mpview)";
 
 #[cfg(feature = "banking")]
 pub const ACCEPTED_PROJECT_EXTS: &[&str] = &["mpbi", "mpproj", "pvbi", "pvproj"];
@@ -90,6 +90,11 @@ pub fn default_item_unit() -> crate::dashboard::ItemUnit {
 pub const EDITION_ID: &str = "microparquet";
 #[cfg(not(feature = "banking"))]
 pub const EDITION_ID: &str = "pivotry";
+
+/// What the window that opens a project lists: projects, and protected viewer files.
+pub fn openable_exts() -> Vec<&'static str> {
+    ACCEPTED_PROJECT_EXTS.iter().chain(&crate::viewer_file::file::ENDINGS).copied().collect()
+}
 
 /// Returns true if `ext` (with or without a leading `.`) matches an accepted project file extension
 /// for the current edition (case-insensitive).

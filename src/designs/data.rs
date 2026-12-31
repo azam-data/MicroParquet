@@ -314,7 +314,9 @@ fn grouped(lf: LazyFrame, keys: &[&(&Role, String, DataType)], values: &[&(&Role
     if let Some(w) = weight {
         select.push(as_number(w).alias("__w"));
     }
-    let mut aggs = vec![len().alias("__rows"), col("__i").min().alias("__first")];
+    let merged = crate::merged_rows::of(&lf);
+    select.extend(crate::merged_rows::carried(merged));
+    let mut aggs = vec![crate::merged_rows::count(merged).alias("__rows"), col("__i").min().alias("__first")];
     for (i, v) in values.iter().enumerate() {
         let x = || col(format!("__v{i}"));
         if v.0.kind == Part::Rate && weight.is_some() {
@@ -323,7 +325,7 @@ fn grouped(lf: LazyFrame, keys: &[&(&Role, String, DataType)], values: &[&(&Role
             aggs.push(col("__w").filter(both()).sum().alias(format!("__d{i}")));
         } else {
             aggs.push(x().sum().alias(format!("__n{i}")));
-            aggs.push(x().count().cast(DataType::Float64).alias(format!("__d{i}")));
+            aggs.push(crate::merged_rows::count_where(merged, x().is_not_null()).cast(DataType::Float64).alias(format!("__d{i}")));
         }
         aggs.push(x().count().gt(lit(0)).cast(DataType::Float64).alias(format!("__a{i}")));
     }

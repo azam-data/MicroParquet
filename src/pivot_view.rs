@@ -52,7 +52,7 @@ pub const SUBTOTAL_WORD: &str = "Subtotal";
 pub const ROW_LABELS: &str = "Row Labels";
 
 /// What a line of the Nested view is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NestedKind {
     /// A group of a Rows field other than the last: its subtotal is on the line (bold).
     Parent,
@@ -65,7 +65,7 @@ pub enum NestedKind {
 }
 
 /// One line of the Nested view.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct NestedRow {
     /// 0 for the first Rows field (and the Grand total), one more for each field below it. The indent is this many levels.
     pub level: usize,
@@ -98,7 +98,7 @@ impl NestedRow {
 }
 
 /// A pivot as the Nested layout draws it (the screen, the Excel export and the PDF export).
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct NestedView {
     /// "Row Labels".
     pub label_header: String,
@@ -107,6 +107,7 @@ pub struct NestedView {
     pub rows: Vec<NestedRow>,
     /// The value columns of the flat table (same names, same types, in the same order), one line per entry of `rows`; a blank
     /// line is all blank.
+    #[serde(with = "crate::viewer_file::frame_json")]
     pub values: DataFrame,
     /// For each value column: the values of the Columns fields it stands for (a Total column has none).
     pub col_keys: Vec<Vec<Option<String>>>,

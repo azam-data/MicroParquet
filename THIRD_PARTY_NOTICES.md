@@ -20,6 +20,7 @@ Both **Pivotry** and **MicroParquet** bundle the following third-party assets an
 | QuickJS via `rquickjs-core` 0.15 | Runs Vega inside the app, with no access to files or the network | MIT, © 2017 Fabrice Bellard and Charlie Gordon (QuickJS); MIT (rquickjs) | Compiled into the program |
 | Six chart recipes from [Deneb-Vega-Templates](https://github.com/avatorl/Deneb-Vega-Templates) (`assets/chart_recipes/README.md`) | Ready-made chart recipes | MIT, © 2024 Andrzej Leszkiewicz (text below) | Compiled into the program |
 | `printpdf` 0.7, `rust_xlsxwriter` 0.79, `zip` 2.6.1 | Vector PDF export, Excel `.xlsx` export, and pure-Rust `.xlsx`/`.pptx` ZIP handling | MIT / Apache-2.0 | Compiled into the program |
+| `age` 0.13 (rage), with `scrypt` and `chacha20poly1305` of RustCrypto | Locks a protected viewer file with its password | MIT or Apache-2.0 | Compiled into the program |
 
 Other Rust crates are listed in `Cargo.lock`; each is licensed under its own terms.
 

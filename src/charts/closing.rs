@@ -117,7 +117,7 @@ pub fn last_days(whole: &LazyFrame, shown: Option<&LazyFrame>, closing: &[Closin
     let days: Vec<i32> = seen.column("__last")?.i32()?.into_iter().flatten().collect();
     let last = days.iter().max().and_then(|d| crate::dates::date_from_days(*d)).map(|d| d.format("%-d %b %Y").to_string()).unwrap_or_else(|| "the last date".to_string());
     let mut out = LastDays { date: date.clone(), days, notes: Vec::new() };
-    let left = shown.unwrap_or(whole).clone().select([day().null_count().cast(DataType::UInt64).alias("blank"), out.on_last().cast(DataType::UInt64).sum().alias("on")]).collect().with_context(unread)?;
+    let left = shown.unwrap_or(whole).clone().select([crate::merged_rows::count_where(crate::merged_rows::of(shown.unwrap_or(whole)), day().is_null()).cast(DataType::UInt64).alias("blank"), out.on_last().cast(DataType::UInt64).sum().alias("on")]).collect().with_context(unread)?;
     let count = |name: &str| -> Result<u64> { Ok(left.column(name)?.cast(&DataType::UInt64)?.u64()?.get(0).unwrap_or(0)) };
     let names: Vec<&str> = closing.iter().map(|c| c.column.as_str()).collect();
     let when = match periods.first() {

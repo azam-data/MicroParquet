@@ -42,6 +42,7 @@ orders), so the projects saved with the last test builds open in it too. Format 
 | Recipe / macro (`.pivlog`, `.mplog`) | Opens, the same way | Refused |
 | Dashboard blueprint (`.json`) | Opens, the same way | Refused |
 | Saved chart, saved run, report pack, a design under Mine | Opens, the same way; one with no number is read as the oldest format | Refused |
+| Protected viewer file (`.mpview`, `.pvview`) | Opens with its password. It has its own number (`viewer_file::file::FORMAT`, now 1), because it is a finished copy, never edited; after it is released, a change must keep reading number 1 | Refused: update the app |
 | Settings | Kept. A setting the app no longer has is dropped | Opens; what it doesn't know is dropped. A damaged file is kept as `settings.json.bad` |
 | PDF recipe, schema, sort list, data-quality rules | Kept: no number, so the code must keep reading the old shape (tested) | Opens |
 | Themes, house colours, rates and rule files | Kept: plain files the user edits | Opens |

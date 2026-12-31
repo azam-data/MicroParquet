@@ -290,6 +290,9 @@ impl MicroParquetApp {
 
     /// What the item reads, or why it can't be drawn.
     pub(crate) fn dash_resolve(&self, item: &DashItem) -> Result<Resolved, String> {
+        if let Some(r) = self.viewer_file_item(item) {
+            return r;
+        }
         match &item.kind {
             DashItemKind::Text(t) => Ok(Resolved { source: ItemSource::Text(t.clone()), data_tab: None, scale: None, title: String::new() }),
             DashItemKind::Image(i) => Ok(Resolved { source: ItemSource::Image(i.clone()), data_tab: None, scale: None, title: String::new() }),
@@ -406,6 +409,7 @@ impl MicroParquetApp {
             ItemSource::Image(i) => format!("{:?}", i),
             ItemSource::Slicer { filter, .. } => filter.clone(),
             ItemSource::Extended { base, steps, chart } => format!("{}|{:?}|{:?}", source_signature(base, steps), chart, picks),
+            ItemSource::Protected(h) => format!("{}|{:?}", h.mark, picks),
             // a card also depends on the as-of date and the measures (the model)
             ItemSource::Kpi { spec, base, steps, .. } => format!("{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}", source_signature(base, steps), spec.source, spec.compare, spec.sparkline, picks, self.project.model.measures, self.project.model.as_of, (&spec.window, &spec.smooth, &spec.target), self.project.model.what_if.scope(), (&spec.table_stat, &spec.closing_on)),
         }
@@ -637,7 +641,7 @@ impl MicroParquetApp {
                 }
             }
             self.project.dashboard = Some(kept);
-            self.dashboard_ui.notice = "Viewer mode is read-only. Switch to Author mode to change the dashboard.".to_string();
+            self.dashboard_ui.notice = if self.shell6.viewer_file.is_some() { crate::ui::v6::words::viewer_file::NO_EDIT } else { "Viewer mode is read-only. Switch to Author mode to change the dashboard." }.to_string();
             return false;
         }
         let label = if after.pages.len() > before.pages.len() {
@@ -801,6 +805,10 @@ impl MicroParquetApp {
 
     /// The right-click menu of an item: go to the tab it shows, or remove it.
     pub(crate) fn render_item_menu(&mut self, ctx: &egui::Context, dash: &Dashboard, pi: usize, rects: &mut Vec<(String, egui::Rect)>) -> Option<(&'static str, String)> {
+        // (a protected viewer file has no source to open, and nothing is removed from it)
+        if self.shell6.viewer_file.is_some() {
+            self.dashboard_ui.ctx_menu = None;
+        }
         let (id, pos) = self.dashboard_ui.ctx_menu.clone()?;
         let Some(item) = dash.pages[pi].items.iter().find(|i| i.id == id) else {
             self.dashboard_ui.ctx_menu = None;

@@ -793,6 +793,12 @@ impl MicroParquetApp {
                 ui::jobs::CloseDecision::Exit => {}
             }
         }
+        // a protected viewer file has the window to itself: its pages, and nothing that opens, edits or saves
+        if self.shell6.viewer_file.is_some() {
+            self.handle_zoom_keys(ctx);
+            self.render_viewer_file(ui);
+            return;
+        }
         self.handle_palette_shortcut(ctx);
         self.handle_project_shortcuts(ctx);
         self.handle_assistant_shortcut(ctx);
@@ -895,6 +901,8 @@ impl MicroParquetApp {
             self.editor_dialogs(ctx);
         }
         self.render_viewer_copy(ctx);
+        self.render_viewer_save(ctx);
+        self.render_viewer_ask(ctx);
         self.render_row_details(ctx);
         self.render_messages(ctx);
         self.render_command_palette(ctx);

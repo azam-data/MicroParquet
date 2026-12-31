@@ -104,6 +104,8 @@ pub enum JobKind {
     WindowPreview,
     /// Auto-Explore's profile of the whole table, after its steps (R2).
     Explore,
+    /// The totals of a protected viewer file, its writing and its opening.
+    ViewerFile,
 }
 
 impl JobKind {
@@ -115,7 +117,7 @@ impl JobKind {
             K::Refresh | K::Stats | K::Quick | K::Summary | K::StepCounts | K::Profile | K::PivotPreview | K::PivotValues | K::PickerValues | K::Chart | K::SqlCheck | K::Dq | K::AutoOrder => true,
             K::ChartTab | K::ShowRows | K::ChartPickerValues | K::NestedView | K::PivotReport | K::ModelCheck | K::ModelRows | K::DateInfo | K::DashItem | K::DashValues => true,
             K::FormulaLive | K::ReportMeasures | K::MeasureValues | K::ReportTable | K::ChartsAbc | K::WindowPreview | K::Explore => true,
-            K::Load | K::TextCheck | K::Export | K::Batch | K::Schema | K::ProjectTab | K::ProjectCheck | K::ProjectSave | K::DashPrepare | K::ReportBurst | K::StepLog => false,
+            K::Load | K::TextCheck | K::Export | K::Batch | K::Schema | K::ProjectTab | K::ProjectCheck | K::ProjectSave | K::DashPrepare | K::ReportBurst | K::StepLog | K::ViewerFile => false,
         }
     }
 }
