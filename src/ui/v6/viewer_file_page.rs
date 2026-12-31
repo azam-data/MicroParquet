@@ -70,7 +70,7 @@ impl MicroParquetApp {
         theme::modal(title).small().open(&mut open).show(ctx, |m| {
             m.body(|ui| {
                 let name = a.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-                ui.add(egui::Label::new(theme::mono(name)).truncate()).on_hover_text(a.path.display().to_string());
+                ui.add(egui::Label::new(name).truncate()).on_hover_text(a.path.display().to_string());
                 kit::gap(ui);
                 let r = ui.add_enabled_ui(!a.busy, |ui| a.password.show(ui, w::PASSWORD)).inner;
                 rects.push(("Password".to_string(), r.rect));

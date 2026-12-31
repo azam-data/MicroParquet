@@ -58,6 +58,17 @@ fn data_a_colleague_opens_it_without_the_files_and_works_on() {
     assert_dialog_fits(&a.ctx, w::SAVE_WINDOW, "save window");
     assert_eq!(a.app.shell6.data_save.as_ref().map(|d| d.files.len()), Some(1), "the file both tables read is listed once");
     shot(&mut a, "data-save");
+    // the explanations are behind the "?", and a click shows them
+    let texts = |r: &mut Rig| {
+        let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
+        crate::ui::layout_tests::collect_painted(&out.shapes).texts.into_iter().map(|t| t.0).collect::<Vec<_>>().join(" ").replace('\n', " ")
+    };
+    assert!(!texts(&mut a).contains("One locked file"));
+    press(&mut a, "Help");
+    a.draw(3);
+    assert!(texts(&mut a).contains("One locked file"));
+    shot(&mut a, "data-help");
+    press(&mut a, "Help");
     press(&mut a, "Cancel");
     save_as(&mut a, &path, SECRET);
     assert!(a.app.project.path.is_none() && a.app.project.data.is_none(), "the author's own project stays what it was");

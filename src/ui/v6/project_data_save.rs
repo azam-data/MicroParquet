@@ -66,21 +66,25 @@ impl MicroParquetApp {
         let (mut open, mut save, mut cancel) = (true, false, super::small_window::esc_closes(ctx));
         let mut rects: Vec<(String, egui::Rect)> = Vec::new();
         let size = crate::ui::status::format_bytes;
+        let copy = if self.project.data.is_some() { w::AGAIN_NOTE } else { w::COPY_NOTE };
         theme::modal(w::SAVE_WINDOW).medium().open(&mut open).show(ctx, |m| {
+            // the explanations wait behind a "?" (owner, 31 Dec 2026): on hover, and on a click for as long as it is wanted
+            let help = m.header_buttons(|ui| {
+                let about = |ui: &mut egui::Ui| {
+                    ui.set_max_width(theme::SMALL_DIALOG_W);
+                    for (i, t) in [w::LEAD, copy, w::ALL_ROWS, w::WHILE_OPEN].into_iter().enumerate() {
+                        if i > 0 {
+                            kit::gap(ui);
+                        }
+                        ui.add(egui::Label::new(t).wrap());
+                    }
+                };
+                let r = ui.add(egui::Button::new(theme::ph::QUESTION).frame(false));
+                egui::Popup::from_toggle_button_response(&r).show(about);
+                r.on_hover_ui(about).rect
+            });
+            rects.push(("Help".into(), help));
             m.body(|ui| {
-                ui.add(egui::Label::new(w::LEAD).wrap());
-                kit::note(ui, if self.project.data.is_some() { w::AGAIN_NOTE } else { w::COPY_NOTE });
-                kit::gap(ui);
-                kit::label(ui, w::FILES);
-                let rows: Vec<Vec<kit::Cell>> = d.files.iter().map(|(name, n)| vec![kit::Cell::mono(name), kit::Cell::text(n.map_or_else(|| w::GONE.to_string(), size))]).collect();
-                kit::grid(ui, &["File", "Size"], &rows, None);
-                kit::gap(ui);
-                kit::note(ui, format!("{} {}. {}", w::TOTAL, size(d.files.iter().filter_map(|f| f.1).sum()), w::ALL_ROWS));
-                if !d.masked.is_empty() {
-                    kit::gap(ui);
-                    kit::strip(ui, kit::Tone::Look, &format!("{} {}.", w::MASKED, d.masked.join(", ")));
-                }
-                kit::gap(ui);
                 kit::side_by_side(ui, 2, |cols| {
                     if let [a, b] = cols {
                         rects.push(("Password".into(), d.password.show(a, lock_words::PASSWORD).rect));
@@ -90,7 +94,13 @@ impl MicroParquetApp {
                 kit::gap(ui);
                 kit::strip(ui, kit::Tone::Look, lock_words::NO_RECOVERY);
                 kit::gap(ui);
-                kit::note(ui, w::WHILE_OPEN);
+                kit::label(ui, &format!("{} ({})", w::FILES, size(d.files.iter().filter_map(|f| f.1).sum())));
+                let rows: Vec<Vec<kit::Cell>> = d.files.iter().map(|(name, n)| vec![kit::Cell::text(name), kit::Cell::text(n.map_or_else(|| w::GONE.to_string(), size))]).collect();
+                kit::grid(ui, &["File", "Size"], &rows, None);
+                if !d.masked.is_empty() {
+                    kit::gap(ui);
+                    kit::strip(ui, kit::Tone::Look, &format!("{} {}.", w::MASKED, d.masked.join(", ")));
+                }
             });
             m.footer(|ui| {
                 ui.horizontal_wrapped(|ui| {

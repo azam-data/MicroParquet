@@ -23,7 +23,10 @@ The owner asked for the full data inside a project file, for Author mode: a coll
   the app closes, or at the next start after a crash. The window says so. The disk needs room for the unpacked files.
 - Closing the project is refused while the file is written; closing the app waits for it.
 
-## Said in the window
+## The window
+- Owner, 31 Dec 2026: the password first, then the warning about a forgotten one and the files; every other explanation is behind the ? at the top; one font. The warning about masked columns stays in sight, only when there are any.
+
+## What it says
 - Every row and column goes in, also what the steps and filters leave out.
 - Masked columns are inside unmasked, because the original files go in; the tables are named.
 - A file that isn't there is listed, and named again after the save. Its tab opens with the reason.
