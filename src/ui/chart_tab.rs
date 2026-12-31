@@ -112,7 +112,7 @@ impl MicroParquetApp {
 
     /// The closed source of a chart tab can be opened again: it is a file tab of the open project.
     pub(crate) fn chart_tab_can_reopen(&self, c: &ClosedSource) -> bool {
-        self.project.active && c.key.is_some() && matches!(&c.source, TabSource::SingleFile { path, .. } if !path.starts_with(&self.paths.temp_dir))
+        self.project.active && c.key.is_some() && matches!(&c.source, TabSource::SingleFile { path, .. } if !path.starts_with(&self.paths.temp_dir) || self.project.data.as_ref().is_some_and(|d| path.starts_with(d.folder.path())))
     }
 
     /// "Reopen": the source tab comes back and the chart tab follows it again.

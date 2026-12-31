@@ -234,6 +234,9 @@ impl Project {
 
 /// Reads a project file.
 pub fn load_project(path: &Path) -> Result<Project> {
+    if crate::project_data::is_data_file(path) {
+        bail!("{} holds a project with its data, locked with a password. Open it in the app with \"Open project\u{2026}\".", path.display());
+    }
     let text = std::fs::read_to_string(path).with_context(|| format!("Could not read the project file {}", path.display()))?;
     Project::from_json(&text, &path.display().to_string())
 }
@@ -518,6 +521,12 @@ pub fn build_project(tabs: &[TabSnapshot], active: Option<u64>, project_dir: &Pa
 
 /// `build_project` that tells `progress` how far each file's hash is (the save runs it on the worker).
 pub fn build_project_progress(tabs: &[TabSnapshot], active: Option<u64>, project_dir: &Path, paths: &PortablePaths, cache: &mut HashCache, progress: HashProgress) -> Result<SavedProject> {
+    build_project_for(tabs, active, project_dir, paths, cache, progress, false)
+}
+
+/// `with_data`: the files go into the project's own file (`project_data`), so a tab may also read a table the app keeps in its
+/// temporary folder.
+pub fn build_project_for(tabs: &[TabSnapshot], active: Option<u64>, project_dir: &Path, paths: &PortablePaths, cache: &mut HashCache, progress: HashProgress, with_data: bool) -> Result<SavedProject> {
     // keys: those the tabs have, then the next numbers
     let mut used: HashSet<String> = tabs.iter().filter_map(|t| t.key.clone()).collect();
     let mut next = used.iter().filter_map(|k| k.strip_prefix('t').and_then(|n| n.parse::<u32>().ok())).max().unwrap_or(0);
@@ -549,7 +558,7 @@ pub fn build_project_progress(tabs: &[TabSnapshot], active: Option<u64>, project
 
     let mut recipes: Vec<std::result::Result<Recipe, String>> = Vec::new();
     for (t, _) in tabs.iter().zip(&keys) {
-        recipes.push(recipe_of(t, &key_of_id, &env, project_dir, paths, cache, progress));
+        recipes.push(recipe_of(t, &key_of_id, &env, project_dir, paths, cache, progress, with_data));
     }
 
     // a tab built on a tab that is left out is left out
@@ -602,7 +611,9 @@ pub fn build_project_progress(tabs: &[TabSnapshot], active: Option<u64>, project
     Ok(SavedProject { project, excluded, keys: tabs.iter().zip(keys).map(|(t, k)| (t.id, k)).collect() })
 }
 
-fn recipe_of(t: &TabSnapshot, key_of_id: &dyn Fn(u64) -> Option<String>, env: &ProjectEnv, project_dir: &Path, paths: &PortablePaths, cache: &mut HashCache, progress: HashProgress) -> std::result::Result<Recipe, String> {
+#[allow(clippy::too_many_arguments)]
+fn recipe_of(t: &TabSnapshot, key_of_id: &dyn Fn(u64) -> Option<String>, env: &ProjectEnv, project_dir: &Path, paths: &PortablePaths, cache: &mut HashCache, progress: HashProgress, with_data: bool) -> std::result::Result<Recipe, String> {
+    let temp_file = |p: &Path| if with_data { None } else { temp_file_reason(p, &paths.temp_dir) };
     if let Some(k) = &t.kept {
         return Ok(k.recipe.clone());
     }
@@ -616,7 +627,7 @@ fn recipe_of(t: &TabSnapshot, key_of_id: &dyn Fn(u64) -> Option<String>, env: &P
     match &t.source {
         TabSource::Unavailable { reason } => Err(format!("it did not open and has no recipe to keep: {}", reason)),
         TabSource::SingleFile { path, is_parquet, config } => {
-            if let Some(why) = temp_file_reason(path, &paths.temp_dir) {
+            if let Some(why) = temp_file(path) {
                 return Err(why);
             }
             let source = describe_file(path, *is_parquet, config, project_dir, cache, progress).map_err(|e| format!("{:#}", e))?;
@@ -627,7 +638,7 @@ fn recipe_of(t: &TabSnapshot, key_of_id: &dyn Fn(u64) -> Option<String>, env: &P
             let run = ToolRun::from_source(source, &[], env).map_err(|e| format!("{:#}", e))?;
             let mut stack_files = Vec::new();
             for f in run.files() {
-                if let Some(why) = temp_file_reason(&f.path, &paths.temp_dir) {
+                if let Some(why) = temp_file(&f.path) {
                     return Err(why);
                 }
                 stack_files.push(describe_file(&f.path, f.is_parquet, &f.config, project_dir, cache, progress).map_err(|e| format!("{:#}", e))?);

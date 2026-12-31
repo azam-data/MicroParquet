@@ -81,6 +81,8 @@ pub struct Shell6Ui {
     pub viewer_copy_open: bool,
     /// The window that saves a protected viewer file.
     pub viewer_save: Option<crate::ui::v6::viewer_file_save::SaveDlg>,
+    /// The window that saves the project with its data.
+    pub data_save: Option<crate::ui::v6::project_data_save::DataSaveDlg>,
     pub viewer_job: Option<micro_parquet::jobs::JobId>,
     /// The password window of one that is being opened, and the one that is open.
     pub viewer_ask: Option<crate::ui::v6::viewer_file_page::AskDlg>,
@@ -179,6 +181,7 @@ impl Default for Shell6Ui {
             python_packages: None,
             viewer_copy_open: false,
             viewer_save: None,
+            data_save: None,
             viewer_job: None,
             viewer_ask: None,
             viewer_file: None,

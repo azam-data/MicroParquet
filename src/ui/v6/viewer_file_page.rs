@@ -66,7 +66,8 @@ impl MicroParquetApp {
         let Some(mut a) = self.shell6.viewer_ask.take() else { return };
         let (mut open, mut go, mut cancel) = (true, false, super::small_window::esc_closes(ctx));
         let mut rects = Vec::new();
-        theme::modal(w::OPEN_WINDOW).small().open(&mut open).show(ctx, |m| {
+        let title = if micro_parquet::project_data::is_data_file(&a.path) { super::words::project_data::OPEN_WINDOW } else { w::OPEN_WINDOW };
+        theme::modal(title).small().open(&mut open).show(ctx, |m| {
             m.body(|ui| {
                 let name = a.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                 ui.add(egui::Label::new(theme::mono(name)).truncate()).on_hover_text(a.path.display().to_string());
@@ -113,6 +114,11 @@ impl MicroParquetApp {
         a.busy = true;
         a.message.clear();
         let (path, password) = (a.path.clone(), a.password.0.clone());
+        if micro_parquet::project_data::is_data_file(&path) {
+            let temp = self.paths.temp_dir.clone();
+            a.job = Some(self.jobs.submit(JobKey::unique(JobKind::ViewerFile), "Opening the project", true, move |ctx| Ok(JobOutput::ProjectDataOpened(Box::new(micro_parquet::project_data::open(&path, &password, &temp, ctx)?)))));
+            return;
+        }
         a.job = Some(self.jobs.submit(JobKey::unique(JobKind::ViewerFile), "Opening the viewer file", false, move |_| Ok(JobOutput::ViewerOpened(Box::new(file::open(&path, &password)?)))));
     }
 

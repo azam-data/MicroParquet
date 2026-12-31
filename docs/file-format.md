@@ -43,6 +43,7 @@ orders), so the projects saved with the last test builds open in it too. Format 
 | Dashboard blueprint (`.json`) | Opens, the same way | Refused |
 | Saved chart, saved run, report pack, a design under Mine | Opens, the same way; one with no number is read as the oldest format | Refused |
 | Protected viewer file (`.mpview`, `.pvview`) | Opens with its password. It has its own number (`viewer_file::file::FORMAT`, now 1), because it is a finished copy, never edited; after it is released, a change must keep reading number 1 | Refused: update the app |
+| Project with its data (`.mpfull`, `.pvfull`) | Opens with its password. The project inside is brought up to date like any project. The box around it has its own number (`project_data::FORMAT`, now 1); after it is released, a change must keep reading number 1 (`tests/fixtures/project_data/`). Saving an older one keeps no copy of the old file, because it holds all the data | Refused: update the app |
 | Settings | Kept. A setting the app no longer has is dropped | Opens; what it doesn't know is dropped. A damaged file is kept as `settings.json.bad` |
 | PDF recipe, schema, sort list, data-quality rules | Kept: no number, so the code must keep reading the old shape (tested) | Opens |
 | Themes, house colours, rates and rule files | Kept: plain files the user edits | Opens |

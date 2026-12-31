@@ -16,6 +16,8 @@ pub enum CommandId {
     ProjectRecent,
     ProjectSave,
     ProjectSaveAs,
+    /// One locked file with the project and its data files (`project_data`).
+    ProjectSaveData,
     /// A copy of the project file that opens in Viewer mode.
     ProjectViewerCopy,
     ProjectViewerFile,
@@ -281,6 +283,7 @@ pub const COMMANDS: &[Command] = &[
     c(I::ProjectRecent, "Open recent project\u{2026}", G::File, "workspace session last mpbi pvbi mpproj pvproj history", N::Nothing),
     c(I::ProjectSave, "Save project", G::File, "workspace session tabs steps pivots charts mpbi pvbi mpproj pvproj", N::Nothing),
     c(I::ProjectSaveAs, "Save project as\u{2026}", G::File, "workspace session copy rename mpbi pvbi mpproj pvproj", N::Nothing),
+    c(I::ProjectSaveData, "Save project with its data\u{2026}", G::File, "password encrypted locked full data colleague share send one file author mpfull pvfull", N::Tab),
     c(I::ProjectViewerFile, "Save a protected viewer file\u{2026}", G::File, "password encrypted locked manager reader share send totals only mpview pvview", N::Nothing),
     c(I::ProjectViewerCopy, "Save a viewer copy of the project\u{2026}", G::File, "read-only reader manager share send mpbi pvbi mpproj pvproj", N::Nothing),
     c(I::ProjectClose, "Close project", G::File, "workspace session end tabs mpbi pvbi mpproj pvproj", N::Project),

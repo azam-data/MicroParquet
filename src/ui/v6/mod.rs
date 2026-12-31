@@ -78,6 +78,7 @@ pub mod step_editor_helper;
 pub mod step_editor_pages;
 pub mod step_editor_records;
 pub mod top_bar;
+pub mod project_data_save;
 pub mod viewer_file_page;
 pub mod viewer_file_save;
 pub mod viewer_share;
@@ -333,6 +334,31 @@ pub mod words {
         pub const NOTHING_OPEN: &str = "Nothing in this file can be shown.";
         pub const THEME_TIP: &str = "Light or dark";
         pub const FAILED: &str = "The viewer file was not made:";
+    }
+
+    /// The project saved with its data: the window that saves one, and the password window.
+    pub mod project_data {
+        pub const SAVE_WINDOW: &str = "Save project with its data";
+        pub const LEAD: &str = "One locked file with the whole project and its data files. A colleague opens it with the password, without your files, and can keep working on it.";
+        pub const COPY_NOTE: &str = "This is a copy to send. The project you have open stays as it is, small and without data.";
+        pub const AGAIN_NOTE: &str = "This project has its data inside. The new file becomes the one you have open, with the password you type here.";
+        pub const FILES: &str = "Data in the file";
+        pub const TOTAL: &str = "Together, before packing:";
+        pub const ALL_ROWS: &str = "Every row and column of these files goes in, also what your steps and filters leave out.";
+        pub const MASKED: &str = "Columns you masked are in the file unmasked, because the original data files go in. Whoever has the password can read them:";
+        pub const GONE: &str = "not there now, so not saved";
+        pub const WHILE_OPEN: &str = "While the project is open, its data is unpacked in the app's temporary folder, and it is deleted when the project closes. Whoever has the password can see and copy everything.";
+        pub const SAVE: &str = "Save file\u{2026}";
+        pub const AUTHOR_ONLY: &str = "Switch to Author mode to save the project with its data.";
+        pub const NOTHING: &str = "There is no table to save. Open a data file on Home first.";
+        pub const BUSY: &str = "The project is being saved. Wait for it to finish.";
+        pub const QUIT_AFTER: &str = "The project is being saved with its data. The app closes when that is done.";
+        pub const FILE_TYPE: &str = "Project with its data";
+        pub const SAVED: &str = "Project saved with its data:";
+        pub const NOT_THERE: &str = "Not in it, because the file is not there:";
+        pub const OPEN_WINDOW: &str = "Open a project with its data";
+        pub const NO_VIEWER_COPY: &str = "This project has its data inside, and a viewer copy holds none. For a reader, use \u{201C}Save a protected viewer file\u{2026}\u{201D}.";
+        pub const FOLDER_DONE: &str = "Folder opened. The file has its data inside; send the password separately:";
     }
 
     /// The Settings dialog (v6 S3): wording as in the prototype's openSettingsModal.
