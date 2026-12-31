@@ -65,6 +65,10 @@ pub enum PageAct {
     ShowRowsCell(String, usize, String, Option<Vec<Option<String>>>),
     /// v6 B1: a card's source opened in its own page (a double-click on a chart or a table card).
     OpenSource(String),
+    /// A click on a slicer card: the page's pick for the filter at this place.
+    SetPick(usize, Option<Vec<String>>),
+    /// A dropdown slicer card's list opens under its box.
+    OpenSlicer(usize, egui::Rect),
 }
 
 /// Writes debug text straight into a hash, with no string in between.
@@ -239,13 +243,12 @@ impl MicroParquetApp {
                 self.jobs.submit(JobKey::tab(JobKind::ShowRows, tab_scope), "Finding the rows behind the card", false, move |ctx| micro_parquet::tab_jobs::kpi_rows_job(req, ctx));
             }
             (DashRows::Cell { row, column, nested_key }, ItemSource::Pivot { base, steps, spec }) => {
-                let spec = pivot_spec_with(&spec, &picks);
                 let expected_rows = match self.dashboard_ui.items.get(item_id).and_then(|v| v.data.as_ref()) {
                     Some(ItemData::Table(t)) => t.df.height(),
                     _ => 0,
                 };
                 let pivot_at = steps.len();
-                let request = micro_parquet::tab_jobs::ShowRowsRequest { base, steps, pivot_at, spec, later_made: Vec::new(), row, column, expected_rows, temp_dir };
+                let request = micro_parquet::tab_jobs::ShowRowsRequest { base, steps, pivot_at, spec, later_made: Vec::new(), row, column, expected_rows, picks, temp_dir };
                 match nested_key {
                     Some(row_key) => {
                         let req = micro_parquet::tab_jobs::NestedShowRowsRequest { request, row_key };
@@ -290,6 +293,10 @@ impl MicroParquetApp {
         match &item.kind {
             DashItemKind::Text(t) => Ok(Resolved { source: ItemSource::Text(t.clone()), data_tab: None, scale: None, title: String::new() }),
             DashItemKind::Image(i) => Ok(Resolved { source: ItemSource::Image(i.clone()), data_tab: None, scale: None, title: String::new() }),
+            DashItemKind::Slicer(s) => {
+                let (_, _, f) = self.slicer_filter(&s.filter).ok_or_else(|| crate::ui::v6::dashboard_slicer::words::GONE.to_string())?;
+                Ok(Resolved { source: ItemSource::Slicer { filter: s.filter.clone(), words: TextSpec::default() }, data_tab: None, scale: None, title: f.label.clone() })
+            }
             DashItemKind::Kpi(k) => {
                 // Q3b: a card of a formula measure (made on the Measures page) reads it on the measure's table
                 let formula = self.kpi_formula_spec(k)?;
@@ -397,6 +404,7 @@ impl MicroParquetApp {
             ItemSource::Pivot { base, steps, spec } => format!("{}|{:?}|{:?}", source_signature(base, steps), spec, picks),
             ItemSource::Text(t) => format!("{:?}", t),
             ItemSource::Image(i) => format!("{:?}", i),
+            ItemSource::Slicer { filter, .. } => filter.clone(),
             ItemSource::Extended { base, steps, chart } => format!("{}|{:?}|{:?}", source_signature(base, steps), chart, picks),
             // a card also depends on the as-of date and the measures (the model)
             ItemSource::Kpi { spec, base, steps, .. } => format!("{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}", source_signature(base, steps), spec.source, spec.compare, spec.sparkline, picks, self.project.model.measures, self.project.model.as_of, (&spec.window, &spec.smooth, &spec.target), self.project.model.what_if.scope(), (&spec.table_stat, &spec.closing_on)),
@@ -475,8 +483,8 @@ impl MicroParquetApp {
     /// current page, or the pages of the Auto-Explore preview).
     pub(crate) fn dash_tick_items(&mut self, page: &DashPage) {
         for item in &page.items {
-            // a text box and a picture read no data: they are drawn from what they hold
-            if matches!(item.kind, DashItemKind::Text(_) | DashItemKind::Image(_)) {
+            // a text box and a picture read no data: they are drawn from what they hold (a slicer, from its filter's values below)
+            if matches!(item.kind, DashItemKind::Text(_) | DashItemKind::Image(_) | DashItemKind::Slicer(_)) {
                 continue;
             }
             let Ok(res) = self.dash_resolve(item) else { continue };

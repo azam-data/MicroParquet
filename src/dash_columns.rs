@@ -39,6 +39,7 @@ pub fn default_span(kind: &DashItemKind) -> CardSpan {
         DashItemKind::Kpi(_) => (3, 108),
         DashItemKind::Pivot(_) => (7, 215),
         DashItemKind::Text(_) => (6, 180),
+        DashItemKind::Slicer(_) => (3, 180),
         DashItemKind::Image(_) => (4, 180),
         // a ready-made design has a drawing with more in it
         DashItemKind::Extended(c) if crate::charts::extended::is_design(&c.kind) => (7, 380),

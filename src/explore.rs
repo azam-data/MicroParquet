@@ -816,7 +816,7 @@ pub fn explore_plan_to_dashboard_pages(plan: &ExplorePlan, tab_key: &str) -> Vec
         plan.page_filters
             .iter()
             .enumerate()
-            .map(|(i, field)| PageFilter { id: format!("{page}_f{}", i + 1), tab: tab_key.to_string(), field: field.clone(), label: field.clone(), multi: true, model: None })
+            .map(|(i, field)| PageFilter { id: format!("{page}_f{}", i + 1), tab: tab_key.to_string(), field: field.clone(), label: field.clone(), multi: true, ..Default::default() })
             .collect()
     };
     // the cards are a card's height, not a share of the page (a grid made each card half the page tall, mostly empty)

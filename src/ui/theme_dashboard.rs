@@ -177,3 +177,18 @@ pub const DASH_TABLE_HEAD_H: f32 = 25.6;
 pub const DASH_TABLE_TEXT: f32 = 11.5;
 pub const DASH_TABLE_ROW_H: f32 = 27.6;
 pub const DASH_TABLE_PAD: f32 = 5.625;
+
+// Slicer cards (not in the prototype, which has slicers as pills only): rows and boxes take the inspector's sizes.
+/// Above and below the words of a value, and the small gaps of a range.
+pub const DASH_SLICER_ROW_PAD: f32 = 3.125;
+/// Between the two ends of a range, and above its slider.
+pub const DASH_SLICER_GAP: f32 = 9.375;
+/// Between two buttons.
+pub const DASH_SLICER_CHIP_GAP: f32 = 4.6875;
+/// A list longer than this has a search box.
+pub const DASH_SLICER_SEARCH_OVER: usize = 12;
+/// The height a slicer card starts with, by its look.
+pub const DASH_SLICER_H_LIST: u16 = 180;
+pub const DASH_SLICER_H_DROPDOWN: u16 = 96;
+pub const DASH_SLICER_H_BUTTONS: u16 = 110;
+pub const DASH_SLICER_H_RANGE: u16 = 140;

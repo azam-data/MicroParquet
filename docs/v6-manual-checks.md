@@ -173,6 +173,14 @@ Do them in Pivotry. Do the first one and the last two in MicroParquet too. Start
 - [ ] Export a smooth line, a pie and a half donut to Excel and PowerPoint. The numbers match, and the note says what the file can't draw.
 - [ ] Open a project saved with the released version. It looks as before.
 
+## Slicers
+- [ ] Dashboard ▸ + Slicer Card: make a List of regions, a Range of balances and a Range of dates. Pick values; every card of the page follows.
+- [ ] Set the date slicer to end in an earlier month: a closing balance card shows that month's closing figure, the same as your pivot.
+- [ ] Switch to Viewer mode, then Present: the slicers still work and the page can't be changed.
+- [ ] Save a bookmark with picks, clear them, apply the bookmark.
+- [ ] Export to HTML and open it: the list works, the range is written at the top.
+- [ ] Open a project saved with the released version. Its filters are as before.
+
 ## 9. MicroParquet
 - [ ] Parts 1, 2 and 5 again. Money shows in Crore.
 - [ ] Data ▸ Analyse: run the maturity ladder and one report you know. Compare with last month's own figures.

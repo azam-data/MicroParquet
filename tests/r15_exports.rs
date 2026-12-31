@@ -138,7 +138,7 @@ fn r15_every_extended_form_goes_into_the_pdf_the_powerpoint_file_the_html_page_a
             drill: Vec::new(),
         });
     }
-    let export = ExportSrc { title: "R15".into(), pages: vec![ExportPageSrc { id: "p1".into(), title: "Charts".into(), page_h: 1000.0, items, filters: Vec::new(), values: Vec::new(), filter_text: Vec::new(), background: None }], kpi_unit: KpiUnit::Absolute, temp_dir: d.clone() };
+    let export = ExportSrc { title: "R15".into(), pages: vec![ExportPageSrc { id: "p1".into(), title: "Charts".into(), page_h: 1000.0, items, filters: Vec::new(), values: Vec::new(), filter_text: Vec::new(), fixed: Vec::new(), background: None }], kpi_unit: KpiUnit::Absolute, temp_dir: d.clone() };
 
     // PDF: every chart is drawn, none is cut
     let pdf = d.join("r15.pdf");

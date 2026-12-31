@@ -40,6 +40,8 @@ pub struct ReportPage {
     pub filters: Vec<PageFilter>,
     /// The values of each filter, in the order the dropdown lists them.
     pub values: Vec<Vec<String>>,
+    /// Filters every answer has, whatever the reader picks (the ranges of the slicers).
+    pub fixed: Vec<(PageFilter, Vec<String>)>,
     pub items: Vec<ReportItem>,
 }
 
@@ -163,7 +165,7 @@ pub fn additive(source: &ItemSource) -> std::result::Result<(), String> {
         }
         ItemSource::Kpi { .. } => Err("a card is one number".to_string()),
         ItemSource::Extended { .. } => Err("an extended chart form is not rebuilt in the file".to_string()),
-        ItemSource::Text(_) | ItemSource::Image(_) => Err("a text box or a picture shows no data".to_string()),
+        ItemSource::Text(_) | ItemSource::Image(_) | ItemSource::Slicer { .. } => Err("a text box or a picture shows no data".to_string()),
     }
 }
 
@@ -184,8 +186,9 @@ pub fn predict_numbers(filter_sizes: &[usize], numbers_per_answer: usize) -> usi
 }
 
 /// The picks of a state, as `compute_item` takes them: the filters that have a value.
-fn picks_of(page: &ReportPage, applicable: &[usize], state: &[Option<String>]) -> Vec<(PageFilter, Vec<String>)> {
-    applicable.iter().zip(state).filter_map(|(i, v)| v.clone().map(|v| (page.filters[*i].clone(), vec![v]))).collect()
+fn picks_of(page: &ReportPage, item: &ReportItem, applicable: &[usize], state: &[Option<String>]) -> Vec<(PageFilter, Vec<String>)> {
+    let fixed = page.fixed.iter().filter(|(f, _)| filter_applies(f, item.data_tab.as_deref())).cloned();
+    applicable.iter().zip(state).filter_map(|(i, v)| v.clone().map(|v| (page.filters[*i].clone(), vec![v]))).chain(fixed).collect()
 }
 
 /// Computes every answer of every item of every page. Runs inside the model scope, as `compute_item` does. An item over the limit stops
@@ -206,7 +209,7 @@ pub fn compute_answers(plan: &ReportPlan) -> Result<Vec<PageAnswers>> {
             let mut answers = Vec::new();
             let mut numbers = 0usize;
             for state in states(&vals) {
-                let picks = picks_of(page, &applicable, &state);
+                let picks = picks_of(page, item, &applicable, &state);
                 // the item at the top, then each category one level down, as deep as the item's levels go
                 let mut queue: Vec<Vec<String>> = vec![Vec::new()];
                 while let Some(path) = queue.pop() {
@@ -266,7 +269,7 @@ fn add_cross_answers(plan: &ReportPlan, page: &ReportPage, pa: &mut PageAnswers)
             let applicable = pa.items[ti].filters.clone();
             let vals: Vec<&Vec<String>> = applicable.iter().map(|i| &page.values[*i]).collect();
             for state in states(&vals) {
-                let mut picks = picks_of(page, &applicable, &state);
+                let mut picks = picks_of(page, item, &applicable, &state);
                 picks.push((pick.as_filter(), vec![pick.value.clone()]));
                 let req = ItemRequest { item_id: item.id.clone(), source: item.source.clone(), picks, drill: Vec::new(), temp_dir: plan.temp_dir.clone() };
                 let data = compute_item(&req)?;
@@ -584,12 +587,14 @@ pub fn answers_json_with(plan: &ReportPlan, answers: &[PageAnswers], kpi_unit: c
                 ItemSource::Kpi { .. } => "kpi",
                 ItemSource::Text(_) => "text",
                 ItemSource::Image(_) => "image",
+                ItemSource::Slicer { filter, .. } if page.filters.iter().any(|f| &f.id == filter) => "slicer",
+                ItemSource::Slicer { .. } => "text",
                 ItemSource::Extended { .. } => "chart",
             };
             let list: Vec<String> = ia.answers.iter().map(|a| answer_json(a, item, kpi_unit)).collect();
             let cross: Vec<String> = ia.cross.iter().map(|x| format!("{{\"k\":[{},{}],\"a\":{}}}", serde_json::to_string(&x.src).unwrap_or_default(), serde_json::to_string(&x.value).unwrap_or_default(), answer_json(&x.answer, item, kpi_unit))).collect();
             items.push(format!(
-                "{{\"id\":{},\"title\":{},\"kind\":\"{}\",\"filters\":{:?},\"linked\":{},\"unit\":{},\"look\":{},\"dim\":{},\"why\":{},\"cross\":[{}],\"answers\":[{}]}}",
+                "{{\"id\":{},\"title\":{},\"kind\":\"{}\",\"filters\":{:?},\"linked\":{},\"unit\":{},\"look\":{},\"dim\":{},\"why\":{},\"slicer\":{},\"cross\":[{}],\"answers\":[{}]}}",
                 serde_json::to_string(&item.id).unwrap_or_default(),
                 serde_json::to_string(&item.title).unwrap_or_default(),
                 kind,
@@ -599,12 +604,14 @@ pub fn answers_json_with(plan: &ReportPlan, answers: &[PageAnswers], kpi_unit: c
                 chart_look(&item.source, ia),
                 serde_json::to_string(&match &item.source { ItemSource::Chart { spec, .. } => spec.category.clone(), _ => String::new() }).unwrap_or_default(),
                 serde_json::to_string(&ia.linked.as_ref().err()).unwrap_or_default(),
+                match &item.source { ItemSource::Slicer { filter, .. } => page.filters.iter().position(|f| &f.id == filter).map_or("null".to_string(), |i| i.to_string()), _ => "null".to_string() },
                 cross.join(","),
                 list.join(",")
             ));
         }
         let filters: Vec<String> = page.filters.iter().zip(&page.values).map(|(f, v)| format!("{{\"label\":{},\"values\":{}}}", serde_json::to_string(&f.label).unwrap_or_default(), strings_json(v))).collect();
-        pages.push(format!("{{\"id\":{},\"title\":{},\"filters\":[{}],\"items\":[{}]}}", serde_json::to_string(&page.id).unwrap_or_default(), serde_json::to_string(&page.title).unwrap_or_default(), filters.join(","), items.join(",")));
+        let fixed: Vec<String> = page.fixed.iter().map(|(f, v)| crate::slicers::filter_line(f, v)).collect();
+        pages.push(format!("{{\"id\":{},\"title\":{},\"fixed\":{},\"filters\":[{}],\"items\":[{}]}}", serde_json::to_string(&page.id).unwrap_or_default(), serde_json::to_string(&page.title).unwrap_or_default(), strings_json(&fixed), filters.join(","), items.join(",")));
     }
     format!("{{\"title\":{},\"pages\":[{}]}}", serde_json::to_string(&plan.title).unwrap_or_default(), pages.join(","))
 }

@@ -20,6 +20,7 @@ use micro_parquet::saved_code::{CodeCell, CodeKind, SavedCode};
 use micro_parquet::charts::data::ChartData;
 use micro_parquet::slides::content::{KpiText, Line, SlideData, TableText};
 use micro_parquet::slides::*;
+use micro_parquet::slicers::{SlicerKind, SlicerLook, SlicerSpec};
 use micro_parquet::split_tables::{MasterSpec, SplitPart, SplitSpec};
 use micro_parquet::steps_lang;
 use micro_parquet::tool_runs::*;
@@ -200,6 +201,10 @@ pub fn dashboard(plain: bool) -> Dashboard {
         DashItemKind::Image(picture()),
         DashItemKind::TableChart(Box::new(TableChartSpec { tab: "loans".into(), chart: charts().remove(0) })),
         DashItemKind::Extended(extended()),
+        DashItemKind::Slicer(SlicerSpec { filter: "f1".into(), look: SlicerLook::List }),
+        DashItemKind::Slicer(SlicerSpec { filter: "f1".into(), look: SlicerLook::Buttons }),
+        DashItemKind::Slicer(SlicerSpec { filter: "f2".into(), look: SlicerLook::Dropdown }),
+        DashItemKind::Slicer(SlicerSpec { filter: "f3".into(), look: SlicerLook::List }),
     ];
     let items = kinds
         .into_iter()
@@ -214,16 +219,22 @@ pub fn dashboard(plain: bool) -> Dashboard {
         title: "Overview".into(),
         layout: PageLayout::Columns,
         items,
-        filters: vec![PageFilter { id: "f1".into(), label: "Region".into(), tab: "loans".into(), field: region().name, model: Some(region()), multi: true }],
+        filters: vec![
+            PageFilter { id: "f1".into(), label: "Region".into(), tab: "loans".into(), field: region().name, model: Some(region()), multi: true, kind: SlicerKind::Values },
+            PageFilter { id: "f2".into(), label: "Balance".into(), tab: "loans".into(), field: "Balance".into(), model: None, multi: false, kind: SlicerKind::NumberRange },
+            PageFilter { id: "f3".into(), label: "Date".into(), tab: "loans".into(), field: "Open Date".into(), model: None, multi: false, kind: SlicerKind::DateRange },
+        ],
         page_h: Some(700.0),
         allow_overlap: true,
         grid_per_row: Some(3),
         grid_rows: Some(2),
-        views: vec![SavedView { name: "Dhaka".into(), picks: vec![("f1".into(), vec!["North".into()])], cross: Some(cross.clone()), latest: vec!["f1".into()] }],
+        views: vec![SavedView { name: "Dhaka".into(), picks: vec![("f1".into(), vec!["North".into()]), ("f2".into(), vec!["10".into(), String::new()])], cross: Some(cross.clone()), latest: vec!["f1".into()] }],
         ..Default::default()
     };
     page.state.cross = Some(cross);
     page.state.filter_picks[0] = Some(vec!["North".into()]);
+    page.state.filter_picks[1] = Some(vec!["10".into(), String::new()]);
+    page.state.filter_picks[2] = Some(vec!["2026-01-01".into(), "2026-10-31".into()]);
     page.state.drill = [("i0".to_string(), vec!["Dhaka".to_string()])].into();
     if !plain {
         page.background = Some(design.clone());
@@ -245,8 +256,8 @@ fn slides() -> SlideBook {
     let mut b = SlideBook::default();
     b.add_deck("ALCO");
     let mut list: Vec<Slide> = LayoutKind::ALL.into_iter().map(|l| b.new_slide(l, l.label())).collect();
-    let only = ShowOnly { field: PageFilter { id: "only.s".into(), label: "Region".into(), tab: "loans".into(), field: region().name, model: Some(region()), multi: false }, values: vec!["North".into()] };
-    let kinds: Vec<What> = dashboard(true).pages.remove(0).items.into_iter().filter(|i| !matches!(i.kind, DashItemKind::Text(_))).map(|i| What::Item(i.kind)).chain(WordSize::ALL.map(|size| What::Words { text: "- Total {{Total}}\n**bold**".into(), size })).collect();
+    let only = ShowOnly { field: PageFilter { id: "only.s".into(), label: "Region".into(), tab: "loans".into(), field: region().name, model: Some(region()), ..Default::default() }, values: vec!["North".into()] };
+    let kinds: Vec<What> = dashboard(true).pages.remove(0).items.into_iter().filter(|i| !matches!(i.kind, DashItemKind::Text(_) | DashItemKind::Slicer(_))).map(|i| What::Item(i.kind)).chain(WordSize::ALL.map(|size| What::Words { text: "- Total {{Total}}\n**bold**".into(), size })).collect();
     for (n, what) in kinds.into_iter().enumerate() {
         let mut i = b.new_item(what);
         (i.head, i.name, i.long, i.unit) = (n % 2 == 0, (n % 3 == 0).then(|| format!("Item {n}")), if n % 2 == 0 { LongTable::Next } else { LongTable::Top }, (n % 2 == 0).then_some(ItemUnit::Lakh));

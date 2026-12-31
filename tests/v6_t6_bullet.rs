@@ -132,7 +132,7 @@ fn t6_the_web_pages_and_the_python_script_draw_the_target_as_a_tick() {
     // the dashboard's page
     let dd = dir("t6_page");
     let item = ReportItem { id: "k".into(), title: "Balance".into(), source: ItemSource::Chart { spec: d.spec.clone(), base: TabSource::SingleFile { path: PathBuf::new(), is_parquet: true, config: Default::default() }, steps: vec![] }, data_tab: Some("t1".into()), scale: (1.0, 2, String::new()) };
-    let plan = ReportPlan { title: "P".into(), pages: vec![ReportPage { id: "p1".into(), title: "P".into(), filters: vec![], values: vec![], items: vec![item] }], template_bytes: 0, temp_dir: dd };
+    let plan = ReportPlan { title: "P".into(), pages: vec![ReportPage { fixed: vec![], id: "p1".into(), title: "P".into(), filters: vec![], values: vec![], items: vec![item] }], template_bytes: 0, temp_dir: dd };
     let answers = vec![PageAnswers { page_id: "p1".into(), items: vec![ItemAnswers { item_id: "k".into(), filters: vec![], answers: vec![Answer { picks: vec![], path: vec![], data: ItemData::Chart(Box::new(d.clone())) }], numbers: 8, linked: Err("alone".into()), cross: vec![] }] }];
     let json = answers_json(&plan, &answers);
     let all: serde_json::Value = serde_json::from_str(&json).unwrap();

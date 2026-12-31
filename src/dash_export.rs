@@ -38,6 +38,8 @@ pub struct ExportPageSrc {
     pub values: Vec<Vec<String>>,
     /// "Wing = Islami", "Region = Dhaka": the filters in force on the screen.
     pub filter_text: Vec<String>,
+    /// The ranges in force: the HTML file keeps them as they are.
+    pub fixed: Vec<(PageFilter, Vec<String>)>,
     /// The design picture (PNG bytes).
     pub background: Option<Vec<u8>>,
 }
@@ -89,8 +91,10 @@ pub fn prepare_html(src: &ExportSrc) -> Result<HtmlPrepared> {
         .map(|p| ReportPage {
             id: p.id.clone(),
             title: p.title.clone(),
-            filters: p.filters.clone(),
-            values: p.values.clone(),
+            // the file holds an answer for each value of a slicer; a range has no end of values, so it stays as it is on the screen
+            filters: p.filters.iter().filter(|f| !f.kind.is_range()).cloned().collect(),
+            values: p.filters.iter().zip(&p.values).filter(|(f, _)| !f.kind.is_range()).map(|(_, v)| v.clone()).collect(),
+            fixed: p.fixed.clone(),
             items: p.items.iter().map(|i| ReportItem { id: i.id.clone(), title: i.title.clone(), source: i.source.clone(), data_tab: i.data_tab.clone(), scale: i.scale.clone() }).collect(),
         })
         .collect();
@@ -169,14 +173,15 @@ pub fn slide_footnote(as_of: &str, filters: &[String], data: &ItemData) -> Strin
 
 /// One slide per item (a long pivot continues on more); every slide's footnote has the as-of date and the filters in force.
 pub fn export_pptx(src: &ExportSrc, use_design: bool, path: &Path) -> Result<String> {
-    if src.pages.iter().all(|p| p.items.is_empty()) {
+    if src.pages.iter().all(|p| p.items.iter().all(|i| matches!(i.source, ItemSource::Slicer { .. }))) {
         bail!("The dashboard has no items to put on slides. Add a chart, a pivot or a card first.");
     }
     let data = calculated(src)?;
     let as_of = as_of_text();
     let mut slides = Vec::new();
     for (p, d) in src.pages.iter().zip(data) {
-        for (i, data) in p.items.iter().zip(d) {
+        // a slicer is no slide: every footnote says what it keeps
+        for (i, data) in p.items.iter().zip(d).filter(|(i, _)| !matches!(i.source, ItemSource::Slicer { .. })) {
             let footnote = foot_with(p, &as_of, &data);
             slides.push(PptxSlide { title: named(&i.title, &data), data, scale: i.scale.clone(), kpi: i.kpi.clone(), footnote });
         }
@@ -232,7 +237,7 @@ mod tests {
             picks: Vec::new(),
             drill: Vec::new(),
         };
-        ExportPageSrc { id: "p".into(), title: "P".into(), page_h: 560.0, items: vec![item(0.0, 300.0), item(900.0, 340.0)], filters: Vec::new(), values: Vec::new(), filter_text: Vec::new(), background }
+        ExportPageSrc { id: "p".into(), title: "P".into(), page_h: 560.0, items: vec![item(0.0, 300.0), item(900.0, 340.0)], filters: Vec::new(), values: Vec::new(), filter_text: Vec::new(), fixed: Vec::new(), background }
     }
 
     #[test]

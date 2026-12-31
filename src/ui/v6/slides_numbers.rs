@@ -358,7 +358,7 @@ impl MicroParquetApp {
     pub(crate) fn slide_filter_fields(&self, s: &Slide) -> Vec<PageFilter> {
         let Some(tab) = wanted(s).iter().find_map(|(_, item)| self.dash_resolve(item).ok()?.data_tab) else { return Vec::new() };
         let Some(id) = self.dash_index_of_key(&tab).and_then(|i| self.tabs.get(i)).map(|t| t.id) else { return Vec::new() };
-        self.dash_field_choices(id).into_iter().map(|(field, model)| PageFilter { id: format!("only.{}", s.id), label: field.clone(), tab: tab.clone(), field, model, multi: false }).collect()
+        self.dash_field_choices(id).into_iter().map(|(field, model)| PageFilter { id: format!("only.{}", s.id), label: field.clone(), tab: tab.clone(), field, model, ..Default::default() }).collect()
     }
 
     /// The values of a field, once they are read.

@@ -6,6 +6,7 @@ pub mod dashboard;
 pub mod dashboard_canvas;
 pub mod dashboard_inspector;
 pub mod dashboard_menus;
+pub mod dashboard_slicer;
 pub mod data_grid;
 pub mod data_page;
 pub mod data_steps;

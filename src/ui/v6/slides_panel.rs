@@ -326,6 +326,8 @@ impl MicroParquetApp {
         match &item.kind {
             DashItemKind::Text(_) => Some(own.unwrap_or_else(|| words::TEXT_BOX.to_string())),
             DashItemKind::Image(i) => Some(own.unwrap_or_else(|| i.name.clone())),
+            // a slide can't be clicked: a slicer has no place on one
+            DashItemKind::Slicer(_) => None,
             _ => self.dash_resolve(item).ok().map(|r| own.unwrap_or(r.title)),
         }
     }

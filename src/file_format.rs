@@ -14,7 +14,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 /// The format this build writes.
-pub const CURRENT: u32 = 31;
+pub const CURRENT: u32 = 32;
 
 /// RELEASE STEP: the format of the first release. `None` while nothing is released: only `CURRENT` opens. At the first release
 /// it becomes `Some(CURRENT's number)` and never changes again (a release tag is refused while it is `None`).
@@ -28,9 +28,29 @@ pub const UPGRADES: &[Upgrade] = &[
     // a chart's `palette` and `marks`, a "More charts" chart's `palette`, and the "colourful" look of a design. Each is written only
     // when it is not the look every format 30 file has, so there is nothing to change in one.
     Upgrade { to: 31, project: same_project, recipe_line: same_line },
+    // slicers: a page has room for 8 picks where it had 4, and each page filter says what it picks (values, until now). A recipe
+    // holds no picks, and a page filter written in one without its kind is a list of values, as before.
+    Upgrade { to: 32, project: slicers_of_pages, recipe_line: same_line },
 ];
 
 fn same_project(_: &mut Value) -> Result<()> {
+    Ok(())
+}
+
+fn slicers_of_pages(v: &mut Value) -> Result<()> {
+    for page in v.pointer_mut("/dashboard/pages").and_then(Value::as_array_mut).into_iter().flatten() {
+        if let Some(picks) = page.pointer_mut("/state/filter_picks").and_then(Value::as_array_mut) {
+            picks.resize(8, Value::Null);
+        }
+        for f in page.get_mut("filters").and_then(Value::as_array_mut).into_iter().flatten().filter_map(Value::as_object_mut) {
+            f.insert("kind".to_string(), json!("Values"));
+        }
+    }
+    // a slide's "Show only" is a page filter too
+    let slides = v.pointer_mut("/slides/decks").and_then(Value::as_array_mut).into_iter().flatten().filter_map(|d| d.get_mut("slides").and_then(Value::as_array_mut)).flatten();
+    for f in slides.filter_map(|s| s.pointer_mut("/filter/field").and_then(Value::as_object_mut)) {
+        f.insert("kind".to_string(), json!("Values"));
+    }
     Ok(())
 }
 

@@ -86,7 +86,7 @@ pub static PAGE_KIND: Kind = Kind {
     noun: "a dashboard page",
     notes: &[
         ("layout", "\"Columns\", \"Free\" or {Grid = {per_row = 2}}", "How the cards are laid out: the 12-column grid, free places, or a grid of 1 to 4 per row."),
-        ("filters", "list of records {id, label, tab, field, model, multi}", "The page's filters (at most 4); tab is the table's tab name."),
+        ("filters", "list of records {id, label, tab, field, model, multi, kind}", "The page's slicers (at most 8); tab is the table's tab name; kind is \"Values\", \"NumberRange\" or \"DateRange\"."),
         ("background", "record {name, blake3} or none", "The design behind the page (one of the dashboard's library)."),
         ("slots", "list of records {name, kind, rect}", "The empty places of the page's design."),
         ("views", "list of records", "The page's saved views (named filter picks)."),
@@ -112,8 +112,8 @@ pub static CARD_KIND: Kind = Kind {
     upsert: false,
     noun: "a dashboard card (not a KPI card)",
     notes: &[
-        ("kind", "\"Chart\", \"Pivot\", \"Text\", \"TableChart\", \"Extended\" or \"Picture\"", "Chart: a chart tab; Pivot: a pivot tab; Text: a text box; TableChart: a chart drawn from a table; Extended: an extended chart form; Picture: a PNG or JPEG file."),
-        ("content", "tab name, file location, or a record", "Chart and Pivot: the tab's name. Picture: {file}, the file's location (a backslash written twice). Text: {text, size, bold, align}. TableChart: {tab, chart}. Extended: the saved chart, tab is a tab name."),
+        ("kind", "\"Chart\", \"Pivot\", \"Text\", \"TableChart\", \"Extended\", \"Slicer\" or \"Picture\"", "Chart: a chart tab; Pivot: a pivot tab; Text: a text box; TableChart: a chart drawn from a table; Extended: an extended chart form; Slicer: one of the page's filters as a card; Picture: a PNG or JPEG file."),
+        ("content", "tab name, file location, or a record", "Chart and Pivot: the tab's name. Picture: {file}, the file's location (a backslash written twice). Text: {text, size, bold, align}. TableChart: {tab, chart}. Extended: the saved chart, tab is a tab name. Slicer: {filter, look}, the id of one of the page's filters and \"List\", \"Dropdown\" or \"Buttons\"."),
         ("span", "record {cols, height} or none", "Columns (3 to 12) and height of the card on a 12-column page; none: the card kind's own size."),
         ("immune", "true or false", "A click on another card does not filter this one."),
         ("unit", "\"Crore\", \"Lakh\", \"Million\", \"Billion\", \"Thousand\", \"Absolute\" or none", "The unit a pivot card shows money in; none: the app's unit."),
@@ -183,7 +183,7 @@ pub fn guides() -> Vec<CommandGuide> {
 /// "Chart 2" and so on, counted over the whole dashboard.
 fn auto_names(d: &Dashboard, names: &Names, lenient: bool) -> anyhow::Result<Vec<Vec<Option<String>>>> {
     let tab = |k: &str| if lenient { Ok(names.name(k).unwrap_or_else(|_| k.to_string())) } else { names.name(k) };
-    let (mut texts, mut charts, mut extended, mut pictures) = (0, 0, 0, 0);
+    let (mut texts, mut charts, mut extended, mut pictures, mut slicers) = (0, 0, 0, 0, 0);
     let mut out = Vec::new();
     for p in &d.pages {
         let mut row = Vec::new();
@@ -206,6 +206,10 @@ fn auto_names(d: &Dashboard, names: &Names, lenient: bool) -> anyhow::Result<Vec
                     pictures += 1;
                     Some(format!("Picture {pictures}"))
                 }
+                DashItemKind::Slicer(_) => {
+                    slicers += 1;
+                    Some(format!("Slicer {slicers}"))
+                }
                 DashItemKind::Kpi(_) => None,
             });
         }
@@ -226,6 +230,7 @@ fn card_rec(it: &DashItem) -> anyhow::Result<Map<String, Value>> {
         DashItemKind::Text(t) => ("Text", serde_json::to_value(t)?),
         DashItemKind::TableChart(t) => ("TableChart", serde_json::to_value(t)?),
         DashItemKind::Extended(c) => ("Extended", serde_json::to_value(c)?),
+        DashItemKind::Slicer(s) => ("Slicer", serde_json::to_value(s)?),
         DashItemKind::Image(p) => ("Picture", json!({ "file": p.file })),
         DashItemKind::Kpi(_) => anyhow::bail!("A KPI card is not a Dashboard card."),
     };
@@ -285,12 +290,13 @@ pub fn card_item_kind(e: &Entry) -> anyhow::Result<DashItemKind> {
         "Text" => DashItemKind::Text(serde_json::from_value(content).map_err(bad)?),
         "TableChart" => DashItemKind::TableChart(serde_json::from_value(content).map_err(bad)?),
         "Extended" => DashItemKind::Extended(serde_json::from_value(content).map_err(bad)?),
+        "Slicer" => DashItemKind::Slicer(serde_json::from_value(content).map_err(bad)?),
         "Picture" => {
             let file = content.get("file").and_then(Value::as_str).filter(|f| !f.trim().is_empty()).map(str::to_string);
             let file = file.ok_or_else(|| anyhow::anyhow!("The card \"{}\": a Picture card's content is {{file = \"location\"}}, the location of a PNG or JPEG file.", e.name))?;
             DashItemKind::Image(crate::dashboard::ImageSpec { file, ..Default::default() })
         }
-        other => anyhow::bail!("The card \"{}\": kind \"{other}\" is not one the app knows. It takes \"Chart\", \"Pivot\", \"Text\", \"TableChart\", \"Extended\" or \"Picture\".", e.name),
+        other => anyhow::bail!("The card \"{}\": kind \"{other}\" is not one the app knows. It takes \"Chart\", \"Pivot\", \"Text\", \"TableChart\", \"Extended\", \"Slicer\" or \"Picture\".", e.name),
     })
 }
 

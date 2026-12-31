@@ -204,6 +204,21 @@ function drawStatic(it,f,body){
   if(a.tx){var d=el('div','mp-text mp-text-'+a.tx.z,a.tx.t);d.style.textAlign=a.tx.a;if(a.tx.b)d.style.fontWeight='600';body.appendChild(d)}
   else if(a.im){var g=el('img','mp-img');g.src=a.im.src;g.alt=a.im.alt;body.appendChild(g)}
 }
+// a slicer's own card: its values under one another, or a dropdown when they do not fit; the file holds one value at a time
+function drawSlicer(pi,it,h,body){
+  var i=it.slicer,f=D.pages[pi].filters[i],ps=PS[pi];
+  function pick(v){ps.picks[i]=v;ps.drill={};draw()}
+  if((f.values.length+1)*24>h-40){body.appendChild(filterSelect(f,i,ps,pick));return}
+  var l=el('div','mp-slicer');
+  [null].concat(f.values).forEach(function(v){var b=el('button',ps.picks[i]===v?'on':null,v===null?'All':v);b.setAttribute('aria-pressed',ps.picks[i]===v?'true':'false');b.onclick=function(){pick(v)};l.appendChild(b)});
+  body.appendChild(l);
+}
+function filterSelect(f,i,ps,pick){
+  var s=el('select');s.setAttribute('data-filter',i);s.setAttribute('aria-label',f.label);
+  var o=el('option',null,'All');o.value='';s.appendChild(o);
+  f.values.forEach(function(v){var o=el('option',null,v);o.value=v;if(ps.picks[i]===v)o.selected=true;s.appendChild(o)});
+  s.onchange=function(){pick(s.value===''?null:s.value)};return s;
+}
 function drawItem(pi,it,k,wrap){
   var ps=PS[pi],f=find(pi,it),box=el('div','mp-item'),r=L.pages[pi].rects[k],H=L.pages[pi].h;
   box.setAttribute('data-item',it.id);
@@ -212,6 +227,7 @@ function drawItem(pi,it,k,wrap){
   else box.appendChild(el('div','mp-ititle',it.title));
   var sub=el('div','mp-sub');box.appendChild(sub);
   var body=el('div','mp-body');box.appendChild(body);wrap.appendChild(box);
+  if(it.kind==='slicer'){drawSlicer(pi,it,box.clientHeight,body);return}
   if(!f){body.appendChild(el('div','mp-err','This combination is not in the file.'));return}
   viewed[it.id]={kind:it.kind,picks:f.a.p,path:f.path,crossed:f.crossed,a:f.a};
   var path=f.path;
@@ -242,10 +258,9 @@ function draw(){
   if(D.pages.length>1)wrap.appendChild(tabs);
   var pg=D.pages[cur],ps=PS[cur],fl=el('div','mp-filters');
   pg.filters.forEach(function(f,i){
-    var lab=el('label',null,f.label+' ');var s=el('select');s.setAttribute('data-filter',i);
-    var o=el('option',null,'All');o.value='';s.appendChild(o);
-    f.values.forEach(function(v){var o=el('option',null,v);o.value=v;if(ps.picks[i]===v)o.selected=true;s.appendChild(o)});
-    s.onchange=function(){ps.picks[i]=s.value===''?null:s.value;ps.drill={};draw()};lab.appendChild(s);fl.appendChild(lab)});
+    if(pg.items.some(function(x){return x.slicer===i}))return;
+    var lab=el('label',null,f.label+' ');lab.appendChild(filterSelect(f,i,ps,function(v){ps.picks[i]=v;ps.drill={};draw()}));fl.appendChild(lab)});
+  (pg.fixed||[]).forEach(function(t){var x=el('span','mp-fixed',t);x.title='Set when this file was made';fl.appendChild(x)});
   if(ps.cross){var ch=el('button','mp-chip',ps.cross.dimLabel||'');ch.textContent=ps.cross.label+' ×';ch.setAttribute('data-chip','cross');ch.onclick=function(){ps.cross=null;draw()};fl.appendChild(ch)}
   wrap.appendChild(fl);
   var page=el('div','mp-page');page.style.aspectRatio='1000 / '+L.pages[cur].h;
