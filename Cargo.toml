@@ -74,26 +74,13 @@ polars-sql = { path = "vendor/polars-sql" }
 # Polars expressions 0.43.1: the average of a group with only blanks is blank, not NaN (vendor/README.md).
 polars-expr = { path = "vendor/polars-expr" }
 
+# Speed over size (31 Dec 2026): 3 instead of "z" makes opening, sorting and charts about twice as fast and the program about
+# 40 MB bigger. See docs/v6-speed-decisions.md.
 [profile.release]
-opt-level = "z"
+opt-level = 3
 lto = "fat"
 codegen-units = 1
 strip = "symbols"
-
-# DS3.3: Optimize the immediate-mode paint path at opt-level = 3 while keeping Polars
-# and other dependencies at opt-level = "z" so binary size stays compact.
-[profile.release.package.epaint]
-opt-level = 3
-
-[profile.release.package.egui]
-opt-level = 3
-
-[profile.release.package.emath]
-opt-level = 3
-
-# Chart recipes: the script engine is a small part of the app, and a recipe is drawn while the user waits.
-[profile.release.package.rquickjs-sys]
-opt-level = 3
 
 [profile.dev.package.rquickjs-sys]
 opt-level = 2
