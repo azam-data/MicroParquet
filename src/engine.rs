@@ -2311,6 +2311,10 @@ pub fn compile_tab_lazy(
             return apply_steps_to(pivot.df.clone().lazy(), &steps[at + 1..]);
         }
     }
+    // the screen reads a big text file once and its working copy after that
+    if let Some(lf) = crate::source_copy::rows_of(source, temp_dir) {
+        return apply_steps_to(lf, steps);
+    }
     let mut lf = match source {
         TabSource::SingleFile {
             path,

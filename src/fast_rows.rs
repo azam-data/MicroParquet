@@ -103,6 +103,8 @@ enum Base {
     Memory(DataFrame),
     /// Parquet files as they are: reading a column of them is as fast as reading a copy.
     Files(LazyFrame),
+    /// The copy of the opened file (`source_copy`) with steps that make each row from that row alone.
+    Over(PathBuf, LazyFrame),
 }
 
 /// One table (a source and the steps before the pivot).
@@ -152,9 +154,17 @@ impl KeptTable {
 
     pub fn lazy(&self) -> Result<LazyFrame> {
         match &self.base {
-            Base::Copy(p) => LazyFrame::scan_parquet(p, ScanArgsParquet::default()).with_context(|| format!("The pivot's copy of the table ({}) could not be read. Press Refresh", p.display())),
+            Base::Copy(p) => LazyFrame::scan_parquet(p, ScanArgsParquet::default()).with_context(|| format!("The working copy of the table ({}) could not be read. Press Refresh", p.display())),
             Base::Memory(df) => Ok(df.clone().lazy()),
-            Base::Files(lf) => Ok(lf.clone()),
+            Base::Files(lf) | Base::Over(_, lf) => Ok(lf.clone()),
+        }
+    }
+
+    /// The copy the rows are read from.
+    fn copy(&self) -> Option<&Path> {
+        match &self.base {
+            Base::Copy(p) | Base::Over(p, _) => Some(p),
+            _ => None,
         }
     }
 
@@ -575,14 +585,23 @@ thread_local! {
     static ON_SCREEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Held by a job of the screen: until it is dropped, the pivots this thread builds use the kept rows.
+/// Held by a job of the screen: until it is dropped, the pivots this thread builds use the kept rows, and the other steps read
+/// the working copy of the opened file (`source_copy`).
 #[must_use]
 pub struct OnScreen(bool);
 
 impl Drop for OnScreen {
     fn drop(&mut self) {
-        ON_SCREEN.with(|c| c.set(self.0));
+        // the outermost one: the job has ended
+        if ON_SCREEN.with(|c| c.replace(self.0)) && !self.0 {
+            crate::source_copy::job_ended();
+        }
     }
+}
+
+/// Until it is dropped, this thread reads the files themselves (a copy is made from them).
+pub(crate) fn off_screen() -> OnScreen {
+    OnScreen(ON_SCREEN.with(|c| c.replace(false)))
 }
 
 pub fn on_screen() -> OnScreen {
@@ -678,7 +697,7 @@ fn stamp_rules(dir: &Path, depth: u8, h: &mut impl Hasher) {
 }
 
 /// Names a table: the source with its settings, the steps, the files' sizes and times, and whatever else they read.
-fn key_of(source: &TabSource, steps: &[TransformStep]) -> Result<String> {
+pub(crate) fn key_of(source: &TabSource, steps: &[TransformStep]) -> Result<String> {
     let mut h = blake3::Hasher::new();
     h.update(format!("{source:?}|{steps:?}|{}", crate::steps_edit::pipeline_hash(source, steps)).as_bytes());
     for f in source.files() {
@@ -715,8 +734,6 @@ struct Store {
 }
 
 static STORE: Mutex<Option<Store>> = Mutex::new(None);
-/// One table is prepared at a time: two jobs that need the same table must not both write its copy.
-static PREPARING: Mutex<()> = Mutex::new(());
 
 fn with_store<R>(f: impl FnOnce(&mut Store) -> R) -> R {
     f(lock(&STORE).get_or_insert_with(Store::default))
@@ -777,7 +794,10 @@ fn kept(source: &TabSource, steps: &[TransformStep], temp_dir: &Path) -> Result<
     let Ok(key) = key_of(source, steps) else { return Ok(None) };
     if let Some(t) = find(&key) {
         // the copy may have been cleaned away by hand
-        if !matches!(&t.base, Base::Copy(p) if !p.is_file()) {
+        if t.copy().is_none_or(|p| p.is_file()) {
+            if let Some(p) = t.copy() {
+                crate::source_copy::note_use(p);
+            }
             return Ok(Some(t));
         }
         with_store(|s| s.tables.retain(|t| t.key != key));
@@ -816,35 +836,33 @@ fn base_of(source: &TabSource, steps: &[TransformStep], temp_dir: &Path, key: &s
     let Ok(folder) = crate::fast_copies::folder(temp_dir) else { return Ok(None) };
     let copy = folder.join(format!("{key}.parquet"));
     if copy.is_file() {
-        // the time says when it was last read
-        let _ = std::fs::File::options().append(true).open(&copy).and_then(|f| f.set_modified(std::time::SystemTime::now()));
+        crate::source_copy::note_use(&copy);
         return Ok(Some(Base::Copy(copy)));
     }
+    let _new = crate::source_copy::new_copies();
     let lf = crate::engine::compile_tab_lazy(source, steps, temp_dir)?;
     let all_parquet = match source {
         TabSource::SingleFile { is_parquet, .. } => *is_parquet,
         TabSource::VerticalStack { files, .. } => files.iter().all(|f| f.1),
         _ => false,
     };
-    if all_parquet && steps.iter().all(row_by_row) {
-        return Ok(Some(Base::Files(lf)));
+    if steps.iter().all(row_by_row) {
+        if all_parquet {
+            return Ok(Some(Base::Files(lf)));
+        }
+        if let Some(p) = crate::source_copy::existing(source, temp_dir) {
+            return Ok(Some(Base::Over(p, lf)));
+        }
     }
     let size: u64 = source.files().iter().filter_map(|f| std::fs::metadata(f).ok()).map(|m| m.len()).sum();
     if size < SMALL_FILES_NOW.load(std::sync::atomic::Ordering::Relaxed) {
         // a table that cannot be read whole is read the usual way, column by column, and says what is wrong
         return Ok(lf.collect().ok().map(Base::Memory));
     }
-    let _one = lock(&PREPARING);
-    if copy.is_file() {
-        return Ok(Some(Base::Copy(copy)));
-    }
-    crate::fast_copies::make_room(&folder);
-    let part = copy.with_extension(format!("part{}", std::process::id()));
-    let written = crate::engine::export_to_parquet(lf, &part, ParquetDialect::PowerBiSnappy, crate::engine::ExportMode::Auto).and_then(|_| std::fs::rename(&part, &copy).context("The copy could not be named"));
-    if written.is_err() {
-        let _ = std::fs::remove_file(&part);
+    if crate::source_copy::write(lf, &copy).is_err() {
         return Ok(None);
     }
+    crate::source_copy::note_use(&copy);
     Ok(Some(Base::Copy(copy)))
 }
 
