@@ -521,7 +521,11 @@ impl MicroParquetApp {
                 }
                 if let Some((level, value)) = picked {
                     if let (Ok(res), DashItemKind::Pivot(_)) = (resolved, &item.kind) {
-                        if let ItemSource::Pivot { spec, .. } = &res.source {
+                        let shown = match &res.source {
+                            ItemSource::Protected(h) => h.inner(),
+                            s => s.clone(),
+                        };
+                        if let ItemSource::Pivot { spec, .. } = &shown {
                             match CrossPick::from_pivot(spec, level, &value, &item.id, res.data_tab.as_deref()) {
                                 Ok(p) => acts.push(PageAct::Cross(p)),
                                 Err(e) => acts.push(PageAct::Notice(format!("{:#}", e))),

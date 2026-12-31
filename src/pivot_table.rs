@@ -226,7 +226,7 @@ pub fn validate_pivot(schema: &Schema, spec: &PivotSpec) -> Result<()> {
 
 /// The Polars expressions of one value field (a number in `__a{j}`, and `__m{j}` = 1 when the
 /// weights of a weighted average mix positive and negative).
-fn value_exprs(j: usize, v: &PivotValue) -> Vec<Expr> {
+fn value_exprs(j: usize, v: &PivotValue, merged: bool) -> Vec<Expr> {
     let a = format!("__a{j}");
     if v.time.is_some() {
         // a time aggregation is worked out from the daily series (pivot_time.rs); this only keeps the cell alive
@@ -234,10 +234,10 @@ fn value_exprs(j: usize, v: &PivotValue) -> Vec<Expr> {
     }
     match v.agg {
         PivotAgg::Sum => vec![col(format!("__v{j}")).sum().cast(DataType::Float64).alias(&a)],
-        PivotAgg::Average => vec![col(format!("__v{j}")).mean().cast(DataType::Float64).alias(&a)],
+        PivotAgg::Average => vec![crate::merged_rows::mean(merged, col(format!("__v{j}"))).cast(DataType::Float64).alias(&a)],
         PivotAgg::Min => vec![col(format!("__v{j}")).min().cast(DataType::Float64).alias(&a)],
         PivotAgg::Max => vec![col(format!("__v{j}")).max().cast(DataType::Float64).alias(&a)],
-        PivotAgg::Count => vec![col(format!("__s{j}")).is_not_null().cast(DataType::Int64).sum().cast(DataType::Float64).alias(&a)],
+        PivotAgg::Count => vec![crate::merged_rows::count_where(merged, col(format!("__s{j}")).is_not_null()).cast(DataType::Float64).alias(&a)],
         PivotAgg::CountDistinct => vec![col(format!("__s{j}")).drop_nulls().n_unique().cast(DataType::Float64).alias(&a)],
         // R11: a formula measure is worked out cell by cell after the pivot (`fill_formula_cells`); this only keeps the cell alive
         PivotAgg::Formula => vec![len().cast(DataType::Float64).alias(&a)],
@@ -283,7 +283,7 @@ fn working_frame(lf: LazyFrame, spec: &PivotSpec, schema: &Schema) -> LazyFrame 
         Some(p) => lf.filter(p),
         None => lf,
     };
-    let mut exprs: Vec<Expr> = Vec::new();
+    let mut exprs: Vec<Expr> = crate::merged_rows::carried(crate::merged_rows::is_merged(schema));
     for (i, f) in spec.rows.iter().chain(spec.columns.iter()).enumerate() {
         let dt = schema.get(f.as_str()).cloned().unwrap_or(DataType::String);
         exprs.push(key_text_expr(f, &dt).alias(format!("__k{i}")));
@@ -311,10 +311,10 @@ fn working_frame(lf: LazyFrame, spec: &PivotSpec, schema: &Schema) -> LazyFrame 
 
 /// The aggregation of `work` by the key fields `keys` (indexes into rows then columns); no keys
 /// is one row for the whole data.
-fn aggregate(work: &LazyFrame, spec: &PivotSpec, keys: &[usize], order_keys: &[usize]) -> LazyFrame {
+fn aggregate(work: &LazyFrame, merged: bool, spec: &PivotSpec, keys: &[usize], order_keys: &[usize]) -> LazyFrame {
     let mut aggs: Vec<Expr> = Vec::new();
     for (j, v) in spec.values.iter().enumerate() {
-        aggs.extend(value_exprs(j, v));
+        aggs.extend(value_exprs(j, v, merged));
     }
     if keys.is_empty() {
         return work.clone().select(aggs);
@@ -490,7 +490,8 @@ pub fn build_pivot(rows: impl Into<InputRows>, spec: &PivotSpec) -> Result<Pivot
         Some(dfs) => dfs,
         None => {
             let work = working_frame(lf, spec, &schema);
-            let frames: Vec<LazyFrame> = levels.iter().enumerate().map(|(n, keys)| aggregate(&work, spec, keys, if n == 0 { &order_keys } else { &[] })).collect();
+            let merged = crate::merged_rows::is_merged(&schema);
+            let frames: Vec<LazyFrame> = levels.iter().enumerate().map(|(n, keys)| aggregate(&work, merged, spec, keys, if n == 0 { &order_keys } else { &[] })).collect();
             collect_all(frames).context("Could not calculate the pivot table")?
         }
     };
@@ -1426,7 +1427,7 @@ pub fn pivot_mixed_sign_cells(rows: impl Into<InputRows>, spec: &PivotSpec) -> R
     };
     let df = match fast {
         Some(df) => df,
-        None => aggregate(&working_frame(lf, spec, &schema), spec, &keys, &[]).collect().context("Could not check the weights for mixed signs")?,
+        None => aggregate(&working_frame(lf, spec, &schema), crate::merged_rows::is_merged(&schema), spec, &keys, &[]).collect().context("Could not check the weights for mixed signs")?,
     };
     let mut out = Vec::new();
     for (j, v) in spec.values.iter().enumerate() {

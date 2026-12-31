@@ -246,6 +246,14 @@ impl MicroParquetApp {
                     });
                 }
             }
+            Menu::Export if self.shell6.viewer_file.is_some() => {
+                // a protected viewer file exports what is on the screen, and nothing that holds more
+                use crate::ui::dashboard_export::ExportFormat as F;
+                let lines = vec![line(words::PPTX), line(words::PDF), line(words::EXCEL)];
+                if let Some(i) = self.dash_pop(ctx, "Export", anchor, theme::DASH_MENU_W_EXPORT, Some(words::EXPORT_TITLE), &lines, m) {
+                    acts.push(Act::Export([F::Pptx, F::Pdf, F::Excel].get(i).copied().unwrap_or(F::Pdf)));
+                }
+            }
             Menu::Export => {
                 use crate::ui::dashboard_export::ExportFormat as F;
                 let lines = vec![line(words::HTML), Line { hint: "Slides".into(), ..line(words::AS_SLIDES) }, line(words::PPTX), line(words::PDF), line(words::EXCEL), sep(), line(words::JSON_OUT), line(words::JSON_IN)];

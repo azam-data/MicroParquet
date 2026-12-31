@@ -91,6 +91,10 @@ pub(crate) fn existing(source: &TabSource, temp_dir: &Path) -> Option<PathBuf> {
 /// The rows of a source, before any step, from its copy. `None` when the file itself is to be read: the screen does not ask, the
 /// file is small, or the copy could not be made (reading the file then says what is wrong with it).
 pub fn rows_of(source: &TabSource, temp_dir: &Path) -> Option<LazyFrame> {
+    // a table of an opened viewer file has no file of its own
+    if let Some(rows) = crate::viewer_file::tables::of(source) {
+        return Some(rows);
+    }
     if !crate::fast_rows::is_on_screen() || !wants_copy(source) {
         return None;
     }

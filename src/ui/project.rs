@@ -297,6 +297,7 @@ impl MicroParquetApp {
             CommandId::ProjectSave => self.project_save(None),
             CommandId::ProjectSaveAs => self.project_save_as(None),
             CommandId::ProjectViewerCopy => self.open_viewer_copy(),
+            CommandId::ProjectViewerFile => self.open_viewer_save(),
             CommandId::ProjectClose => self.project_request(AfterPrompt::CloseProject),
             CommandId::ProjectNextMonth => self.open_next_month(),
             _ => {}
@@ -351,7 +352,7 @@ impl MicroParquetApp {
                 let ext = micro_parquet::edition::PROJECT_EXT;
                 d.add_filter(micro_parquet::edition::PROJECT_SAVE_LABEL, &[ext]).set_file_name(format!("{name}.{ext}")).save_file()
             } else {
-                d.add_filter(micro_parquet::edition::PROJECT_FILTER_LABEL, micro_parquet::edition::ACCEPTED_PROJECT_EXTS).pick_file()
+                d.add_filter(micro_parquet::edition::PROJECT_FILTER_LABEL, &micro_parquet::edition::openable_exts()).pick_file()
             }
         }
     }
@@ -368,7 +369,7 @@ impl MicroParquetApp {
         }
     }
 
-    fn close_all_tabs(&mut self) {
+    pub(crate) fn close_all_tabs(&mut self) {
         while !self.tabs.is_empty() {
             self.close_tab(0);
         }
@@ -446,7 +447,7 @@ impl MicroParquetApp {
         self.status_message = "New project. Open files, then File \u{25B8} Save project.".to_string();
     }
 
-    fn project_close(&mut self) {
+    pub(crate) fn project_close(&mut self) {
         self.close_all_tabs();
         self.project.active = false;
         self.project.path = None;
@@ -586,6 +587,9 @@ impl MicroParquetApp {
 
     /// Reads the project file and shows the Sources dialog; nothing runs before it is answered.
     pub(crate) fn project_open_path(&mut self, path: PathBuf) {
+        if micro_parquet::viewer_file::file::is_viewer_file(&path) {
+            return self.ask_viewer_password(path);
+        }
         match load_project(&path) {
             Err(e) => self.status_message = format!("{:#}", e),
             Ok(project) => {
@@ -1125,6 +1129,9 @@ impl MicroParquetApp {
 
     /// The window title for the active tab and the project.
     pub(crate) fn current_window_title(&self) -> String {
+        if let Some(f) = &self.shell6.viewer_file {
+            return project_window_title(Some((f.title.as_str(), false)), None);
+        }
         let proj = self.project.active.then(|| (self.project.name.as_str(), self.project.dirty));
         project_window_title(proj, self.active_file_name().as_deref())
     }

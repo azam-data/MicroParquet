@@ -133,7 +133,7 @@ pub fn workflow_of(id: CommandId) -> &'static str {
 pub const PROJECT_MENU_LABEL: &str = "Projects";
 /// What the Projects menu lists, in order; a line separates the groups.
 pub const PROJECT_MENU: &[&[CommandId]] = &[
-    &[CommandId::ProjectNew, CommandId::ProjectOpen, CommandId::ProjectRecent, CommandId::ProjectSave, CommandId::ProjectSaveAs, CommandId::ProjectViewerCopy, CommandId::ProjectClose, CommandId::ProjectNextMonth],
+    &[CommandId::ProjectNew, CommandId::ProjectOpen, CommandId::ProjectRecent, CommandId::ProjectSave, CommandId::ProjectSaveAs, CommandId::ProjectViewerCopy, CommandId::ProjectViewerFile, CommandId::ProjectClose, CommandId::ProjectNextMonth],
     &[CommandId::DirectConvert],
     &[CommandId::Quit],
 ];

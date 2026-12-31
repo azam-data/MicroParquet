@@ -167,7 +167,7 @@ impl SavedExtendedChart {
     }
 }
 
-fn is_recipe(kind: &str) -> bool {
+pub(crate) fn is_recipe(kind: &str) -> bool {
     kind.trim().eq_ignore_ascii_case(crate::recipes::KIND)
 }
 

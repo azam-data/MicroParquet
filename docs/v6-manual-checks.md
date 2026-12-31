@@ -173,6 +173,14 @@ Do them in Pivotry. Do the first one and the last two in MicroParquet too. Start
 - [ ] Export a smooth line, a pie and a half donut to Excel and PowerPoint. The numbers match, and the note says what the file can't draw.
 - [ ] Open a project saved with the released version. It looks as before.
 
+## Protected viewer file
+- [ ] Dashboard with a chart of several levels and a filter: Projects ▾ ▸ Save a protected viewer file… Press Check contents and size: the size shows. Save it.
+- [ ] Tick a page with customer names in a level: the window warns before saving.
+- [ ] Open the file (Projects ▾ ▸ Open project…) with a wrong password: it asks again and your project stays open. With the right one: only the pages, no Author button.
+- [ ] Go down two levels and back up, and change the filter. The numbers match the author's project.
+- [ ] Save one with exports ticked and one without: the Export menu shows only in the first.
+- [ ] Open the file on another PC that has none of the data.
+
 ## 9. MicroParquet
 - [ ] Parts 1, 2 and 5 again. Money shows in Crore.
 - [ ] Data ▸ Analyse: run the maturity ladder and one report you know. Compare with last month's own figures.

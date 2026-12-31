@@ -116,9 +116,12 @@ impl MicroParquetApp {
             let rects = item_rects(page).map_err(|e| format!("{:#}", e))?;
             let mut items = Vec::new();
             for (item, rect) in page.items.iter().zip(rects) {
-                let res = self.dash_resolve(item).map_err(|e| format!("The item '{}' on the page '{}' can't be exported: {}", item.title_override.clone().unwrap_or_else(|| if let DashItemKind::Extended(c) = &item.kind { c.title.clone() } else { "Item".into() }), page.title, e))?;
+                // a card its author could not put in a viewer file is exported as the words it shows
+                let left_out = |e: String| if self.shell6.viewer_file.is_some() { Ok(Resolved { source: ItemSource::Text(TextSpec { text: e, ..Default::default() }), data_tab: None, scale: None, title: String::new() }) } else { Err(e) };
+                let res = self.dash_resolve(item).or_else(left_out).map_err(|e| format!("The item '{}' on the page '{}' can't be exported: {}", item.title_override.clone().unwrap_or_else(|| if let DashItemKind::Extended(c) = &item.kind { c.title.clone() } else { "Item".into() }), page.title, e))?;
                 let (picks, _) = self.dash_picks_for(page, res.data_tab.as_deref(), &item.id);
                 let (scale, kpi) = match &item.kind {
+                    _ if matches!(res.source, ItemSource::Text(_)) => (unit_scale(ItemUnit::default()), None),
                     DashItemKind::Chart(_) | DashItemKind::TableChart(_) => (res.scale.clone().unwrap_or_else(|| unit_scale(ItemUnit::default())), None),
                     // an extended form shows its numbers as they are
                     DashItemKind::Extended(_) => ((1.0, 2, String::new()), None),
@@ -246,9 +249,13 @@ impl MicroParquetApp {
 
     /// The Export dialog, over the dashboard.
     pub(crate) fn render_export_dialog(&mut self, ctx: &egui::Context, rects: &mut Vec<(String, egui::Rect)>) {
+        if !self.exports_allowed() {
+            self.dashboard_ui.export = None;
+        }
         if self.dashboard_ui.export.is_none() {
             return;
         }
+        let in_viewer_file = self.shell6.viewer_file.is_some();
         let any_design = self.project.dashboard.as_ref().is_some_and(|d| d.pages.iter().any(|p| p.background.is_some()));
         let (mut open, mut close, mut check, mut write) = (true, false, false, false);
         let mut dlg = self.dashboard_ui.export.take().unwrap_or_default();
@@ -277,7 +284,10 @@ impl MicroParquetApp {
             };
             d.body(|ui| {
                 kit::label(ui, "File type");
-                let formats = [ExportFormat::Html, ExportFormat::Pptx, ExportFormat::Pdf, ExportFormat::Excel, ExportFormat::Json].map(|f| (f, f.label()));
+                let mut formats = vec![(ExportFormat::Html, ExportFormat::Html.label()), (ExportFormat::Pptx, ExportFormat::Pptx.label()), (ExportFormat::Pdf, ExportFormat::Pdf.label()), (ExportFormat::Excel, ExportFormat::Excel.label()), (ExportFormat::Json, ExportFormat::Json.label())];
+                if in_viewer_file {
+                    formats.retain(|f| !matches!(f.0, ExportFormat::Html | ExportFormat::Json));
+                }
                 let before = dlg.format;
                 for ((_, name), rect) in formats.iter().zip(crate::ui::kit::buttons::segments(ui, &mut dlg.format, &formats)) {
                     rects.push((format!("Export format {name}"), rect));

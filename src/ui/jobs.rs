@@ -140,6 +140,7 @@ impl MicroParquetApp {
                         }
                     }
                     JobKind::DashPrepare => self.dash_prepare_failed(&msg),
+                    JobKind::ViewerFile => self.viewer_file_failed(msg),
                     JobKind::DashValues => {
                         if let Some(id) = r.key.scope {
                             self.dash_values_failed(id, &msg);
@@ -282,6 +283,9 @@ impl MicroParquetApp {
             JobOutput::ProjectSave(b) => self.apply_project_built(*b),
             JobOutput::ChartTab(c) => self.apply_chart_tab_calc(*c),
             JobOutput::DashItem(r) => self.apply_dash_item(*r),
+            JobOutput::ViewerBuilt(b) => self.apply_viewer_built(*b),
+            JobOutput::ViewerSaved(path, bytes) => self.apply_viewer_saved(&path, bytes),
+            JobOutput::ViewerOpened(p) => self.apply_viewer_opened(*p),
             JobOutput::DashHtml(p) => self.apply_dash_prepared(*p),
             JobOutput::DashValues(r) => self.apply_dash_values(*r),
             JobOutput::Explore(r) => self.apply_explore(*r),

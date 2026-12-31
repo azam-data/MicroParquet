@@ -4,6 +4,7 @@
 
 use crate::charts::closing::ON_LAST;
 use crate::pivot_table::{key_text_expr, BLANK_LABEL};
+use crate::merged_rows;
 use crate::sort_lists::SortOrder;
 use anyhow::{bail, Context, Result};
 use polars::prelude::*;
@@ -82,17 +83,17 @@ pub fn validate_chart(schema: &Schema, spec: &ChartSpec) -> Result<()> {
 }
 
 /// The aggregation of one group, over `__v` (and `__w`); `__n` is its row count.
-fn agg_exprs(spec: &ChartSpec, balance: bool) -> (Expr, Option<Expr>) {
+fn agg_exprs(spec: &ChartSpec, balance: bool, merged: bool) -> (Expr, Option<Expr>) {
     match spec.agg {
         // a balance with no row on its date is 0, as on a pivot; one with rows there and no number stays blank
         ChartAgg::Sum if balance => {
             let total = when(col("__v").count().gt(lit(0))).then(col("__v").sum().cast(DataType::Float64));
             (total.when(col("__on").any(true).not()).then(lit(0.0)).otherwise(lit(NULL).cast(DataType::Float64)), None)
         }
-        ChartAgg::Count => (len().cast(DataType::Float64), None),
+        ChartAgg::Count => (merged_rows::count(merged).cast(DataType::Float64), None),
         // a group whose values are all blank has no sum (blank, not 0); Count still counts the rows
         ChartAgg::Sum => (when(col("__v").count().gt(lit(0))).then(col("__v").sum().cast(DataType::Float64)).otherwise(lit(NULL).cast(DataType::Float64)), None),
-        ChartAgg::Average => (col("__v").mean().cast(DataType::Float64), None),
+        ChartAgg::Average => (merged_rows::mean(merged, col("__v")).cast(DataType::Float64), None),
         ChartAgg::Min => (col("__v").min().cast(DataType::Float64), None),
         ChartAgg::Max => (col("__v").max().cast(DataType::Float64), None),
         ChartAgg::WeightedAvg => {
@@ -124,6 +125,7 @@ fn working(lf: LazyFrame, schema: &Schema, spec: &ChartSpec, balance: bool) -> L
     if balance {
         exprs.push(col(ON_LAST).alias("__on"));
     }
+    exprs.extend(merged_rows::carried(merged_rows::is_merged(schema)));
     lf.select(exprs)
 }
 
@@ -155,7 +157,7 @@ pub fn compute_chart_fixed(lf: LazyFrame, spec: &ChartSpec, fixed: Option<&Fixed
     // the total of a balance that is read on its last date
     let balance = spec.agg == ChartAgg::Sum && schema.get(ON_LAST).is_some() && spec.closing.iter().any(|c| Some(&c.column) == spec.value.as_ref());
     let work = working(lf, &schema, spec, balance);
-    let (value, mixed) = agg_exprs(spec, balance);
+    let (value, mixed) = agg_exprs(spec, balance, merged_rows::is_merged(&schema));
     let mut notes = Vec::new();
 
     // 1. The categories (and series) with their own totals: which are the top ones, and in what order.
@@ -230,7 +232,7 @@ pub fn compute_chart_fixed(lf: LazyFrame, spec: &ChartSpec, fixed: Option<&Fixed
     let kept_ser = Series::new("kept_s".into(), series_kept.clone());
     let c2 = when(col("__c").is_in(lit(kept_cat))).then(col("__c")).otherwise(lit(other_cat.clone())).alias("__c2");
     let s2 = if spec.series.is_some() { when(col("__s").is_in(lit(kept_ser))).then(col("__s")).otherwise(lit(other_series.clone())).alias("__s2") } else { col("__s").alias("__s2") };
-    let mut aggs = vec![value.alias("__a"), len().cast(DataType::Int64).alias("__n")];
+    let mut aggs = vec![value.alias("__a"), merged_rows::count(merged_rows::is_merged(&schema)).cast(DataType::Int64).alias("__n")];
     if let Some(m) = mixed {
         aggs.push(m.cast(DataType::Int64).alias("__m"));
     }

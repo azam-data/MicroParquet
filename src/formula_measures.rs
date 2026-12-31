@@ -24,6 +24,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use crate::merged_rows;
 use anyhow::{anyhow, bail, Context, Result};
 use polars::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -811,6 +812,12 @@ impl FormulaEngine {
 
 /// Compute a base aggregation over the full unfiltered `df`.
 fn eval_agg_unfiltered(df: &DataFrame, func: AggFn, column: &str) -> Result<EvalValue> {
+    if df.column(merged_rows::ROWS).is_ok() && matches!(func, AggFn::Count | AggFn::Avg) {
+        // each line stands for several rows: the grouped way knows how many
+        let one = df.clone().lazy().with_column(lit("").alias("__mp_all")).collect()?;
+        let found = compute_grouped_agg(&one, func, column, &["__mp_all".to_string()])?;
+        return Ok(found.into_values().next().unwrap_or(EvalValue::Blank { reason: format!("No rows match filter context for '{}'", column) }));
+    }
     if df.height() == 0 {
         return Ok(EvalValue::Blank {
             reason: format!("No rows match filter context for '{}'", column),
@@ -878,13 +885,15 @@ fn compute_grouped_agg(
         select_exprs.push(col(column).cast(DataType::Float64).alias(agg_src_alias));
     }
 
+    let merged = df.column(merged_rows::ROWS).is_ok();
+    select_exprs.extend(merged_rows::carried(merged));
     let group_exprs: Vec<Expr> = key_aliases.iter().map(|a| col(a)).collect();
     let agg_expr = match func {
         AggFn::Sum => col(agg_src_alias).sum().alias(val_alias),
-        AggFn::Avg => col(agg_src_alias).mean().alias(val_alias),
+        AggFn::Avg => merged_rows::mean(merged, col(agg_src_alias)).alias(val_alias),
         AggFn::Min => col(agg_src_alias).min().alias(val_alias),
         AggFn::Max => col(agg_src_alias).max().alias(val_alias),
-        AggFn::Count => col(agg_src_alias).count().cast(DataType::Float64).alias(val_alias),
+        AggFn::Count => merged_rows::count_where(merged, col(agg_src_alias).is_not_null()).cast(DataType::Float64).alias(val_alias),
     };
     let count_non_null_alias = "__mp_agg_nn";
     let grouped = df
@@ -1271,7 +1280,7 @@ fn measure_rows_on(df: &DataFrame, who: &str, meta: &MeasureMeta, last: &LastDat
         return Ok((df.clone(), None));
     }
     let Some(c) = stock_column(df, who, meta)? else {
-        return Ok((df.clone(), Some(StockCut { column: String::new(), date: None, rows: df.height(), of_rows: df.height(), average_of: None })));
+        return Ok((df.clone(), Some(StockCut { column: String::new(), date: None, rows: merged_rows::height(df), of_rows: merged_rows::height(df), average_of: None })));
     };
     let day = col(c.as_str()).cast(DataType::Date);
     let average_of = match meta.across_dates {
@@ -1296,11 +1305,11 @@ fn measure_rows_on(df: &DataFrame, who: &str, meta: &MeasureMeta, last: &LastDat
         .and_then(|d| d.column("__d").ok().and_then(|x| x.i32().ok().and_then(|v| v.get(0))))
         .and_then(crate::dates::date_from_days)
         .or_else(|| last.get(&c).copied().filter(|_| average_of.is_none()));
-    let rows = cut.height();
+    let rows = merged_rows::height(&cut);
     if average_of == Some(0) {
         bail!("[{}] is an average balance, and the date column '{}' has no dates.", who, c);
     }
-    Ok((cut, Some(StockCut { column: c, date, rows, of_rows: df.height(), average_of })))
+    Ok((cut, Some(StockCut { column: c, date, rows, of_rows: merged_rows::height(df), average_of })))
 }
 
 /// M2: an average balance divides the formula's total over every date by the number of dates, which is the average of the daily
@@ -1452,7 +1461,7 @@ pub fn columns_named(schema: &Schema, data_tab: &str, fields: &[&String]) -> Vec
         .iter()
         .filter(|(n, dt)| {
             let n = n.as_str();
-            odd(n) || matches!(dt, DataType::Date | DataType::Datetime(..)) || fields.iter().any(|f| f.as_str() == n) || keys.iter().any(|k| k == n) || said.contains(n.trim().to_lowercase().as_str())
+            odd(n) || n == merged_rows::ROWS || matches!(dt, DataType::Date | DataType::Datetime(..)) || fields.iter().any(|f| f.as_str() == n) || keys.iter().any(|k| k == n) || said.contains(n.trim().to_lowercase().as_str())
         })
         .map(|(n, _)| n.to_string())
         .collect();

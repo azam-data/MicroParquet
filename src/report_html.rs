@@ -164,6 +164,7 @@ pub fn additive(source: &ItemSource) -> std::result::Result<(), String> {
         ItemSource::Kpi { .. } => Err("a card is one number".to_string()),
         ItemSource::Extended { .. } => Err("an extended chart form is not rebuilt in the file".to_string()),
         ItemSource::Text(_) | ItemSource::Image(_) => Err("a text box or a picture shows no data".to_string()),
+        ItemSource::Protected(_) => Err("it comes from a viewer file".to_string()),
     }
 }
 
@@ -584,7 +585,7 @@ pub fn answers_json_with(plan: &ReportPlan, answers: &[PageAnswers], kpi_unit: c
                 ItemSource::Kpi { .. } => "kpi",
                 ItemSource::Text(_) => "text",
                 ItemSource::Image(_) => "image",
-                ItemSource::Extended { .. } => "chart",
+                ItemSource::Extended { .. } | ItemSource::Protected(_) => "chart",
             };
             let list: Vec<String> = ia.answers.iter().map(|a| answer_json(a, item, kpi_unit)).collect();
             let cross: Vec<String> = ia.cross.iter().map(|x| format!("{{\"k\":[{},{}],\"a\":{}}}", serde_json::to_string(&x.src).unwrap_or_default(), serde_json::to_string(&x.value).unwrap_or_default(), answer_json(&x.answer, item, kpi_unit))).collect();

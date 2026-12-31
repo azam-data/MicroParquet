@@ -550,6 +550,7 @@ pub fn fill_time_cells(lf: LazyFrame, kept: Option<&std::sync::Arc<crate::fast_r
             wanted.push(k);
         }
     }
+    let merged = crate::merged_rows::is_merged(schema);
     let mut frames: Vec<LazyFrame> = Vec::new();
     let mut daily: Vec<DaySeries> = Vec::new();
     for (g, filters) in groups.iter().enumerate() {
@@ -568,6 +569,7 @@ pub fn fill_time_cells(lf: LazyFrame, kept: Option<&std::sync::Arc<crate::fast_r
             tg = crate::engine::filter_by_conditions(tg, filters).context("Pivot: the filters of a named measure could not be applied")?;
         }
         let mut exprs: Vec<Expr> = vec![col(date_col).cast(DataType::Date).alias("__d")];
+        exprs.extend(crate::merged_rows::carried(merged));
         for &i in &nc_at {
             let dt = schema.get(fields[i].as_str()).cloned().unwrap_or(DataType::String);
             exprs.push(key_text_expr(fields[i], &dt).alias(format!("__k{i}")));
@@ -591,7 +593,7 @@ pub fn fill_time_cells(lf: LazyFrame, kept: Option<&std::sync::Arc<crate::fast_r
             let mut aggs: Vec<Expr> = Vec::new();
             for n in 0..in_group[g].len() {
                 aggs.push(col(format!("__v{n}")).sum().cast(DataType::Float64).alias(format!("__sum{n}")));
-                aggs.push(col(format!("__s{n}")).is_not_null().cast(DataType::Int64).sum().cast(DataType::Float64).alias(format!("__cnt{n}")));
+                aggs.push(crate::merged_rows::count_where(merged, col(format!("__s{n}")).is_not_null()).cast(DataType::Float64).alias(format!("__cnt{n}")));
                 aggs.push(col(format!("__s{n}")).drop_nulls().n_unique().cast(DataType::Float64).alias(format!("__dst{n}")));
                 aggs.push((col(format!("__v{n}")) * col(format!("__w{n}"))).sum().cast(DataType::Float64).alias(format!("__ws{n}")));
                 aggs.push(col(format!("__w{n}")).sum().cast(DataType::Float64).alias(format!("__wt{n}")));

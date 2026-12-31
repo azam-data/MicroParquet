@@ -176,7 +176,7 @@ fn number(v: Option<f64>) -> Value {
 
 fn count_of(lf: &LazyFrame) -> Result<usize, String> {
     let no = |e: PolarsError| format!("The rows of the chart's table could not be counted: {e}");
-    let seen = lf.clone().select([len().alias("n")]).collect().map_err(no)?;
+    let seen = lf.clone().select([crate::merged_rows::count(crate::merged_rows::of(lf)).alias("n")]).collect().map_err(no)?;
     Ok(seen.column("n").and_then(|c| c.cast(&DataType::UInt64)).map_err(no)?.u64().map_err(no)?.get(0).unwrap_or(0) as usize)
 }
 

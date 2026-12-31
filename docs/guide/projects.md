@@ -20,6 +20,13 @@ Saves a working session: the tabs in their order, how each was built (file, step
 6. Click "Open". The tabs rebuild on the worker ("Opening 4 of 9: Gap ladder"). A tab that fails opens as a placeholder showing the reason; the others open and your recipe is kept, so saving again does not lose it.
 7. Projects ▸ "Save project" (or the Save button) saves again. The window title reads "MicroParquet v1.8.0 — Month-end — Loans.csv" and a "•" marks unsaved changes. Closing, opening another project or "New project" with unsaved changes asks Save / Don't save / Cancel.
 8. **A viewer copy for a reader.** Projects ▸ "Save a viewer copy of the project…" saves a second file, "Month-end (viewer copy)", beside the project. Unsaved changes are saved first. The copy opens in Viewer mode: only Dashboard, KPIs, Report and Slides, read-only. It holds no data, so the reader also needs the data files, and can switch to Author mode. To send only the figures, export to PDF, PowerPoint or HTML. In Viewer mode the same entry is under Share ▾.
+9. **A protected viewer file for a manager.** Projects ▸ "Save a protected viewer file…" makes one locked file with the dashboard pages you tick. It holds only the totals those pages need, so the reader needs no data files. The reader can go down and up your levels (Division, Branch, Product) and use the filters you leave ticked, but can't switch to Author mode.
+   - Choose the pages, the filters and whether the reader may export. Type a password of at least 8 characters, twice.
+   - "Check contents and size" makes the contents first. It shows the size, warns when names of customers or accounts would be in the file, and lists what the reader can't do. Then "Save file…".
+   - To open one: Projects ▸ "Open project…", pick the `.mpview` or `.pvview` file and type the password. "Close file" leaves it.
+   - **A forgotten password can't be recovered.** Send it separately from the file.
+   - **What the lock does not do:** anyone with the password sees every figure in the file and can photograph or retype it, even with exports off.
+   - Report and Slides are not in the file. Export those to PDF or PowerPoint.
 
 ![The Sources dialog before a project opens](img/sources-dialog.png)
 ![The same, dark](img/sources-dialog-dark.png)

@@ -346,7 +346,7 @@ fn compute_time_chart(lf: LazyFrame, spec: &ChartSpec, whole: Option<(LazyFrame,
         data_tab: spec.data_tab.clone(),
         ..Default::default()
     };
-    let total_rows = lf.clone().select([len().alias("__n")]).collect().context("Chart: the rows could not be counted")?.column("__n")?.cast(&DataType::UInt64)?.u64()?.get(0).unwrap_or(0);
+    let total_rows = lf.clone().select([crate::merged_rows::count(crate::merged_rows::of(&lf)).alias("__n")]).collect().context("Chart: the rows could not be counted")?.column("__n")?.cast(&DataType::UInt64)?.u64()?.get(0).unwrap_or(0);
     let lf = match whole {
         Some((whole, date)) => {
             // one row of every date of the table goes along, and the pivot's own filter keeps it out of every number
@@ -467,7 +467,7 @@ pub fn chart_from_pivot(lf: LazyFrame, pivot: &crate::models::PivotSpec) -> Resu
         bail!("Chart: add a field to Rows (the categories) or Columns (the series) to draw the chart.");
     }
     let p = PivotSpec { row_totals: false, column_totals: false, subtotals: false, layout: PivotLayout::default(), ..pivot.clone() };
-    let total_rows = lf.clone().select([len().alias("__n")]).collect().context("Chart: the rows could not be counted")?.column("__n")?.cast(&DataType::UInt64)?.u64()?.get(0).unwrap_or(0);
+    let total_rows = lf.clone().select([crate::merged_rows::count(crate::merged_rows::of(&lf)).alias("__n")]).collect().context("Chart: the rows could not be counted")?.column("__n")?.cast(&DataType::UInt64)?.u64()?.get(0).unwrap_or(0);
     let build = crate::pivot_table::build_pivot(lf.clone(), &p).context("Chart")?;
     let df = &build.df;
     let nr = pivot.rows.len();
@@ -735,9 +735,9 @@ fn compute_facets(lf: LazyFrame, spec: &ChartSpec, facet: &str) -> Result<Vec<Fa
     let key = key_text_expr(facet, &dt).fill_null(lit(BLANK_LABEL));
     let counts = lf
         .clone()
-        .select([key.clone().alias("__f")])
+        .select(std::iter::once(key.clone().alias("__f")).chain(crate::merged_rows::carried(crate::merged_rows::is_merged(&schema))).collect::<Vec<_>>())
         .group_by([col("__f")])
-        .agg([len().cast(DataType::Int64).alias("__n")])
+        .agg([crate::merged_rows::count(crate::merged_rows::is_merged(&schema)).cast(DataType::Int64).alias("__n")])
         .collect()
         .context("Chart: could not list the values of the facet column")?;
     let names: Vec<String> = counts.column("__f")?.str()?.into_iter().map(|v| v.unwrap_or("").to_string()).collect();

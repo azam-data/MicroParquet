@@ -79,6 +79,12 @@ pub struct Shell6Ui {
     pub python_packages: Option<crate::ui::v6::python_packages::PackagesDialog>,
     /// The window that explains a viewer copy before it is made is open, and where its buttons were drawn (for the tests).
     pub viewer_copy_open: bool,
+    /// The window that saves a protected viewer file.
+    pub viewer_save: Option<crate::ui::v6::viewer_file_save::SaveDlg>,
+    pub viewer_job: Option<micro_parquet::jobs::JobId>,
+    /// The password window of one that is being opened, and the one that is open.
+    pub viewer_ask: Option<crate::ui::v6::viewer_file_page::AskDlg>,
+    pub viewer_file: Option<crate::ui::v6::viewer_file_page::OpenFile>,
     pub viewer_copy_rects: Vec<(String, egui::Rect)>,
     /// The window that gives a table its nickname, while it is open.
     pub nickname: Option<crate::ui::v6::nicknames::NickWindow>,
@@ -172,6 +178,10 @@ impl Default for Shell6Ui {
             code_last: Default::default(),
             python_packages: None,
             viewer_copy_open: false,
+            viewer_save: None,
+            viewer_job: None,
+            viewer_ask: None,
+            viewer_file: None,
             viewer_copy_rects: Vec::new(),
             nickname: None,
             data: Default::default(),

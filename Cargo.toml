@@ -42,6 +42,8 @@ image = { version = "0.25.10", default-features = false, features = ["png", "jpe
 zip = { version = "=2.6.1", default-features = false, features = ["deflate"] }
 # Chart recipes: QuickJS runs the Vega drawing engine (src/recipes), with no file, network or browser access.
 rquickjs-core = { version = "0.15", default-features = false, features = ["std"] }
+# The protected viewer file is locked with a password (src/viewer_file/crypt.rs): the age format, scrypt and ChaCha20-Poly1305.
+age = { version = "0.13", default-features = false }
 
 [dependencies.polars]
 version = "0.43"
@@ -84,6 +86,16 @@ strip = "symbols"
 
 [profile.dev.package.rquickjs-sys]
 opt-level = 2
+
+# Making a key from a password is slow on purpose; unoptimised it would take a minute.
+[profile.dev.package.scrypt]
+opt-level = 3
+
+[profile.dev.package.salsa20]
+opt-level = 3
+
+[profile.dev.package.pbkdf2]
+opt-level = 3
 
 # egui 0.38: epaint asserts (debug builds only) that every frame's texture changes reach a renderer. The headless
 # screen tests run frames with no renderer and drop them, so the check is off for epaint in debug and test builds.

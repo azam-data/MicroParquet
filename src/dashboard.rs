@@ -1027,6 +1027,8 @@ pub enum ItemSource {
     Image(ImageSpec),
     /// An extended chart form over a data tab (R3).
     Extended { base: TabSource, steps: Vec<TransformStep>, chart: crate::project::SavedExtendedChart },
+    /// An item of an opened viewer file, with the totals the file holds for it.
+    Protected(std::sync::Arc<crate::viewer_file::HeldItem>),
 }
 
 #[derive(Clone, Debug)]
@@ -1041,8 +1043,9 @@ pub struct ItemRequest {
 }
 
 /// A pivot item's table.
-#[derive(Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct TableData {
+    #[serde(with = "crate::viewer_file::frame_json")]
     pub df: DataFrame,
     pub label_columns: usize,
     /// Set when the pivot's layout is Nested.
@@ -1054,7 +1057,7 @@ pub struct TableData {
 }
 
 /// What a slide needs to know of a pivot to shorten it (the largest rows, the rest added up).
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct TableShape {
     /// The Rows fields.
     pub rows: Vec<String>,
@@ -1094,7 +1097,7 @@ impl TableShape {
 }
 
 /// An item's numbers: what the screen, the HTML file, the PPTX and the PDF all draw.
-#[derive(Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub enum ItemData {
     Chart(Box<ChartData>),
     Table(Box<TableData>),
@@ -1181,6 +1184,7 @@ pub fn pivot_spec_with(spec: &PivotSpec, picks: &[(PageFilter, Vec<String>)]) ->
 /// (`build_pivot`, `build_nested`), over the item's source with the page's picks added. Runs on the worker, inside the model scope.
 pub fn compute_item(req: &ItemRequest) -> Result<ItemData> {
     match &req.source {
+        ItemSource::Protected(held) => held.compute(&req.picks, &req.drill),
         ItemSource::Chart { base, steps, spec } => {
             let lf = crate::engine::compile_tab_lazy(base, steps, &req.temp_dir)?;
             let lf = crate::pivot_table::without_total_rows(lf, steps);

@@ -56,13 +56,13 @@ pub fn own_title_bar(b: egui::ViewportBuilder) -> egui::ViewportBuilder {
     }
 }
 
-fn toggle_maximised(ctx: &egui::Context) {
+pub(super) fn toggle_maximised(ctx: &egui::Context) {
     let maximised = ctx.input(|i| i.viewport().maximized).unwrap_or(false);
     ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximised));
 }
 
 /// Text laid out in one of the prototype's fonts and sizes.
-fn text(ui: &egui::Ui, s: &str, size: f32, family: egui::FontFamily, colour: egui::Color32) -> std::sync::Arc<egui::Galley> {
+pub(super) fn text(ui: &egui::Ui, s: &str, size: f32, family: egui::FontFamily, colour: egui::Color32) -> std::sync::Arc<egui::Galley> {
     ui.painter().layout_no_wrap(s.to_string(), egui::FontId::new(size, family), colour)
 }
 
@@ -75,7 +75,7 @@ fn name_box_h() -> f32 {
 pub type BarRects = Vec<(String, egui::Rect)>;
 
 /// A pv-btn-xs (Projects ▾, Save): 11 px medium on the surface, a 1 px border, 5 px corners; the border darkens on hover.
-fn xs_button<'a>(ctx: &egui::Context, label: &str, c: &super::ShellColours) -> egui::Button<'a> {
+pub(super) fn xs_button<'a>(ctx: &egui::Context, label: &str, c: &super::ShellColours) -> egui::Button<'a> {
     // v6 G5: a label that starts with one of the prototype's emojis shows it as a colour picture
     let (lead, rest) = match emoji::lead(label) {
         Some((ch, rest)) => (Some(ch), rest),
@@ -89,7 +89,7 @@ fn xs_button<'a>(ctx: &egui::Context, label: &str, c: &super::ShellColours) -> e
     button.fill(c.surface).stroke(theme::line(c.border)).corner_radius(theme::SHELL_BTN_RADIUS)
 }
 
-fn xs_button_w(ui: &egui::Ui, label: &str) -> f32 {
+pub(super) fn xs_button_w(ui: &egui::Ui, label: &str) -> f32 {
     let (lead, rest) = match emoji::lead(label) {
         Some((ch, rest)) => (Some(ch), rest),
         None => (None, label),
@@ -98,7 +98,7 @@ fn xs_button_w(ui: &egui::Ui, label: &str) -> f32 {
     text(ui, rest, theme::TEXT_SHELL_BTN, theme::family_medium(), egui::Color32::WHITE).size().x + ew + 2.0 * theme::SHELL_BTN_PAD.x + 2.0
 }
 
-fn xs_button_rect(x: f32, cy: f32, w: f32) -> egui::Rect {
+pub(super) fn xs_button_rect(x: f32, cy: f32, w: f32) -> egui::Rect {
     let h = theme::TEXT_SHELL_BTN * theme::SHELL_LINE + 2.0 * theme::SHELL_BTN_PAD.y + 2.0;
     egui::Rect::from_min_size(egui::pos2(x, cy - h * theme::HALF), egui::vec2(w, h))
 }
@@ -163,13 +163,13 @@ pub(crate) fn seg_with(ui: &mut egui::Ui, id: &str, rect: egui::Rect, items: &[(
 }
 
 /// The width of a button that shows one of `labels` at a time: the widest, so the bar stays still when it changes.
-fn one_width(ui: &egui::Ui, labels: &[&str]) -> f32 {
+pub(super) fn one_width(ui: &egui::Ui, labels: &[&str]) -> f32 {
     labels.iter().map(|l| seg_width(ui, &[*l])).fold(0.0, f32::max)
 }
 
 /// A button that shows the one in use (Author or Viewer, sun or moon), as high as the switch it took the place of. Returns
 /// whether it was clicked.
-fn one_button(ui: &mut egui::Ui, id: &str, rect: egui::Rect, label: &str, tip: &str, c: &super::ShellColours) -> bool {
+pub(super) fn one_button(ui: &mut egui::Ui, id: &str, rect: egui::Rect, label: &str, tip: &str, c: &super::ShellColours) -> bool {
     let resp = ui.interact(rect, egui::Id::unique(id), egui::Sense::click()).on_hover_text(tip);
     ui.painter().rect(rect, theme::SHELL_SEG_RADIUS, if resp.hovered() { c.hover } else { c.surface }, theme::line(c.border), egui::StrokeKind::Middle);
     ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, label, egui::FontId::new(theme::TEXT_SHELL_BTN, theme::family_medium()), c.text);
@@ -190,7 +190,7 @@ pub fn paint_shell_logo(p: &egui::Painter, r: egui::Rect, accent: egui::Color32)
 }
 
 /// A window with no system frame is resized from a thin band along its edges (not when maximised).
-fn window_edges(ctx: &egui::Context) {
+pub(super) fn window_edges(ctx: &egui::Context) {
     if !WINDOW_BUTTONS || ctx.input(|i| i.viewport().maximized).unwrap_or(false) {
         return;
     }
@@ -539,7 +539,7 @@ impl MicroParquetApp {
 
     /// Minimise, maximise / restore and close, at the right end of the bar (Windows and Linux; a Mac has its traffic
     /// lights). Returns the left edge of the three.
-    fn window_buttons(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, full: egui::Rect, rects: &mut BarRects) -> f32 {
+    pub(super) fn window_buttons(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, full: egui::Rect, rects: &mut BarRects) -> f32 {
         let tk = theme::active_tokens(self.dark_mode);
         let maximised = ctx.input(|i| i.viewport().maximized).unwrap_or(false);
         let bw = theme::SHELL_WINDOW_BTN_W;

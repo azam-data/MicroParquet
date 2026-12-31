@@ -79,7 +79,9 @@ pub(crate) fn groups(lf: LazyFrame, c: &SavedExtendedChart, keys: &[&str], value
     if first_needed && !values.is_empty() {
         keep = keep.and(col("__v0").is_not_null());
     }
-    let count = |e: Expr| e.cast(DataType::Int64).sum();
+    let merged = crate::merged_rows::is_merged(&schema);
+    select.extend(crate::merged_rows::carried(merged));
+    let count = |e: Expr| crate::merged_rows::count_where(merged, e);
     let mut aggs: Vec<Expr> = vec![count(col("__keep")).alias("__rows")];
     for (i, v) in values.iter().enumerate() {
         let x = || col(format!("__v{i}")).filter(col("__keep"));
@@ -93,7 +95,7 @@ pub(crate) fn groups(lf: LazyFrame, c: &SavedExtendedChart, keys: &[&str], value
             aggs.push(x().sum().alias(format!("__n{i}")));
         }
     }
-    aggs.push(len().alias("__all"));
+    aggs.push(crate::merged_rows::count(merged).alias("__all"));
     let by: Vec<Expr> = if keys.is_empty() { vec![lit("all").alias("__one")] } else { (0..keys.len()).map(|i| col(format!("__k{i}"))).collect() };
     let df = lf
         .select(select)
