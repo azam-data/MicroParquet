@@ -161,6 +161,7 @@ pub fn export_excel(src: &ExportSrc, path: &Path) -> Result<String> {
     let bold = Format::new().set_bold().set_text_wrap();
     // the file's numbers are whole; only the way they are written is rounded
     let (whole, decimal) = (Format::new().set_num_format("#,##0"), Format::new().set_num_format("#,##0.00"));
+    crate::exporters::excel_temp_check()?;
     let mut wb = Workbook::new();
     let mut used = vec!["Contents".to_string()];
     let mut contents: Vec<Vec<Cell>> = vec![vec![t("Page"), t("Tile"), t("Sheet"), t("Note")]];

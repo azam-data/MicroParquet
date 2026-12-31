@@ -33,7 +33,8 @@ getrandom = "0.2"
 anyhow = "1.0"
 chrono = "0.4"
 clap = { version = "4.5", features = ["derive"] }
-rust_xlsxwriter = "0.79"
+# constant_memory: big Excel sheets go to a temp file row by row instead of staying in memory.
+rust_xlsxwriter = { version = "0.79", features = ["constant_memory"] }
 printpdf = "0.7"
 lopdf = "0.31"
 egui-phosphor = "0.15"

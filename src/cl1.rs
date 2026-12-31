@@ -352,6 +352,7 @@ pub fn write_cl1_xlsx(df: &DataFrame, template: &Cl1Template, out_path: &Path, n
     let total_label_fmt = Format::new().set_bold().set_border(FormatBorder::Thin);
     let total_num_fmt = Format::new().set_bold().set_num_format(format!("{}{}", dec, suffix)).set_border(FormatBorder::Thin);
 
+    crate::exporters::excel_temp_check()?;
     let mut wb = Workbook::new();
     let ws = wb.add_worksheet();
     ws.set_name("CL-1")?;

@@ -818,6 +818,7 @@ pub(crate) fn chart_xml(c: &ChartPart) -> String {
 /// The workbook behind a chart: the categories in column A, one series per column from B, the header in row 1 (what the chart's
 /// `Sheet1!$B$2:$B$n` references point at).
 pub(crate) fn workbook(c: &ChartPart) -> Result<Vec<u8>> {
+    crate::exporters::excel_temp_check()?;
     let mut wb = rust_xlsxwriter::Workbook::new();
     let ws = wb.add_worksheet();
     ws.set_name("Sheet1")?;
