@@ -99,7 +99,7 @@ fn d0_a_project_without_a_dashboard_saves_byte_for_byte_as_it_was_read() {
         assert!(p.dashboard.is_none());
         assert_eq!(p.to_json().expect("json"), text, "{rel}: the same bytes");
         let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-        assert_eq!(v["project_version"], 31, "{rel}");
+        assert_eq!(v["project_version"], 32, "{rel}");
         assert!(v["dashboard"].is_null(), "{rel}: no dashboard is written as null");
     }
 }
@@ -110,7 +110,7 @@ fn d0_a_project_with_a_dashboard_saves_as_version_5_and_opens() {
     p.dashboard = Some(dashboard());
     let text = p.to_json().expect("json");
     let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-    assert_eq!(v["project_version"], 31);
+    assert_eq!(v["project_version"], 32);
     assert!(Project::from_json(&text, "x").is_ok());
 }
 
@@ -167,9 +167,9 @@ fn d0_an_item_pointing_at_a_deleted_tab_round_trips_and_reports_source_tab_remov
 #[test]
 fn d0_too_many_filters_and_duplicate_ids_are_refused_with_a_plain_message() {
     let mut d = dashboard();
-    d.pages[0].filters = (0..5).map(|i| PageFilter { id: format!("f{i}"), ..Default::default() }).collect();
-    let e = d.validate().expect_err("5 filters").to_string();
-    assert!(e.contains("at most 4") && e.contains("Overview"), "{e}");
+    d.pages[0].filters = (0..9).map(|i| PageFilter { id: format!("f{i}"), ..Default::default() }).collect();
+    let e = d.validate().expect_err("9 filters").to_string();
+    assert!(e.contains("at most 8") && e.contains("Overview"), "{e}");
     let mut d = dashboard();
     d.pages[0].items[1].id = "i1".into();
     assert!(d.validate().expect_err("same id").to_string().contains("two items"));

@@ -11,6 +11,7 @@ use super::tables;
 use crate::dashboard::{self, compute_item, DashItemKind, DashPage, Dashboard, ItemData, ItemRequest, ItemSource, PageFilter};
 use crate::jobs::JobCtx;
 use crate::models::{TabSource, TransformStep};
+use crate::slicers::SlicerKind;
 use crate::treat_as::{Roles, TreatAs};
 use anyhow::{anyhow, bail, Context, Result};
 use polars::prelude::*;
@@ -85,14 +86,14 @@ struct Work<'a> {
 fn parts(s: &ItemSource) -> Option<(&TabSource, &[TransformStep])> {
     match s {
         ItemSource::Chart { base, steps, .. } | ItemSource::Pivot { base, steps, .. } | ItemSource::Kpi { base, steps, .. } | ItemSource::Extended { base, steps, .. } => Some((base, steps)),
-        ItemSource::Text(_) | ItemSource::Image(_) | ItemSource::Protected(_) => None,
+        ItemSource::Text(_) | ItemSource::Image(_) | ItemSource::Slicer { .. } | ItemSource::Protected(_) => None,
     }
 }
 
 /// The fields a click on this item can pick.
 fn click_fields(p: &ItemPlan) -> Vec<PageFilter> {
     let Some(tab) = p.data_tab.clone() else { return Vec::new() };
-    let field = |name: &str, model: Option<crate::model::ModelFieldRef>| PageFilter { id: "cross".into(), label: name.to_string(), tab: tab.clone(), field: name.to_string(), model, multi: false };
+    let field = |name: &str, model: Option<crate::model::ModelFieldRef>| PageFilter { id: "cross".into(), label: name.to_string(), tab: tab.clone(), field: name.to_string(), model, ..Default::default() };
     match &p.source {
         ItemSource::Chart { spec, .. } if spec.drill.is_empty() => if spec.category_part.is_none() && !spec.category.is_empty() { vec![field(&spec.category, spec.category_model.clone())] } else { Vec::new() },
         ItemSource::Chart { spec, .. } => spec.drill.iter().skip(spec.depth()).filter(|l| l.part.is_none()).map(|l| field(&l.name, l.model.clone())).collect(),
@@ -106,7 +107,8 @@ fn with_settled(source: &ItemSource, settled: &Picks) -> ItemSource {
     let mut s = source.clone();
     match &mut s {
         ItemSource::Chart { spec, .. } => *spec = dashboard::chart_spec_with(spec, settled),
-        ItemSource::Pivot { spec, .. } => *spec = dashboard::pivot_spec_with(spec, settled),
+        // (a range is no list of values: `by_totals` settles it)
+        ItemSource::Pivot { spec, .. } => *spec = dashboard::pivot_spec_with(spec, &settled.iter().filter(|(f, _)| !f.kind.is_range()).cloned().collect::<Picks>()),
         _ => {}
     }
     s
@@ -168,10 +170,12 @@ fn by_totals(work: &Work, src: &Source, t: &Table, source: &ItemSource, axes: &[
     }
     let mut own = source.clone();
     let picks: Vec<PageFilter> = axes.iter().map(|a| a.filter.clone()).collect();
-    let mut needs = Needs::of(t, &mut own, &picks);
+    let dates = work.settled.iter().map(|(f, _)| f).filter(|f| f.kind == SlicerKind::DateRange);
+    let mut needs = Needs::of(t, &mut own, &picks.iter().chain(dates).cloned().collect::<Vec<_>>());
     let mut always: Picks = Vec::new();
-    if matches!(own, ItemSource::Kpi { .. } | ItemSource::Extended { .. }) {
-        for (f, v) in &work.settled {
+    let pivot = matches!(own, ItemSource::Pivot { .. });
+    if pivot || matches!(own, ItemSource::Kpi { .. } | ItemSource::Extended { .. }) {
+        for (f, v) in work.settled.iter().filter(|(f, _)| !pivot || f.kind.is_range()) {
             if !needs.settle(t, &own, f, v) {
                 always.push((f.clone(), v.clone()));
             }
@@ -212,7 +216,7 @@ fn by_totals(work: &Work, src: &Source, t: &Table, source: &ItemSource, axes: &[
 }
 
 fn states_text(p: &Picks, d: &[String]) -> String {
-    p.iter().map(|(f, v)| format!("{} = {}", f.label, v.join(", "))).chain(d.iter().cloned()).collect::<Vec<_>>().join(" \u{203a} ")
+    p.iter().map(|(f, v)| crate::slicers::filter_line(f, v)).chain(d.iter().cloned()).collect::<Vec<_>>().join(" \u{203a} ")
 }
 
 fn by_answers(work: &Work, src: &Source, ctx: &JobCtx) -> Result<Made> {
@@ -316,10 +320,19 @@ fn page_for_reader(page: &DashPage, filters: &BTreeSet<String>) -> DashPage {
                 super::held::scrub_chart(&mut t.chart);
                 t.chart.filters.clear();
             }
-            DashItemKind::Chart(_) | DashItemKind::Pivot(_) | DashItemKind::Kpi(_) | DashItemKind::Text(_) | DashItemKind::Extended(_) => {}
+            DashItemKind::Chart(_) | DashItemKind::Pivot(_) | DashItemKind::Kpi(_) | DashItemKind::Text(_) | DashItemKind::Extended(_) | DashItemKind::Slicer(_) => {}
         }
     }
     p
+}
+
+/// Whether a filter can be the reader's. A range of amounts can't: it would need every single amount in the file. It stays as it is set.
+pub fn can_carry(f: &PageFilter) -> bool {
+    f.kind != SlicerKind::NumberRange
+}
+
+fn carried(pages: &[DashPage], chosen: &BTreeSet<String>) -> BTreeSet<String> {
+    pages.iter().flat_map(|p| p.filters.iter().filter(|f| can_carry(f)).map(|f| key(&p.id, &f.id))).filter(|k| chosen.contains(k)).collect()
 }
 
 /// The contents of the file. Runs on the worker, inside the project's model.
@@ -327,6 +340,7 @@ pub fn build(plan: &Plan, ctx: &JobCtx) -> Result<Built> {
     if plan.pages.is_empty() {
         bail!("Choose at least one page.");
     }
+    let filters = carried(&plan.pages, &plan.filters);
     let mut values: BTreeMap<String, FilterValues> = BTreeMap::new();
     let mut items: BTreeMap<String, std::result::Result<SavedItem, String>> = BTreeMap::new();
     let (mut warnings, mut limits) = (Vec::new(), Vec::new());
@@ -344,7 +358,7 @@ pub fn build(plan: &Plan, ctx: &JobCtx) -> Result<Built> {
                 _ => continue,
             };
             let reached = |f: &PageFilter| dashboard::filter_applies(f, p.data_tab.as_deref());
-            let carried = |f: &PageFilter| plan.filters.contains(&key(&page.id, &f.id));
+            let carried = |f: &PageFilter| filters.contains(&key(&page.id, &f.id));
             let mut axes: Vec<Axis> = page.filters.iter().filter(|f| reached(f) && carried(f)).map(|f| Axis { filter: f.clone(), values: Vec::new(), is_click: false }).collect();
             if !item.immune {
                 for f in on_page.iter().filter(|o| *o.0 != item.id).flat_map(|o| click_fields(o.1)).filter(|f| reached(f)) {
@@ -438,6 +452,9 @@ pub fn build(plan: &Plan, ctx: &JobCtx) -> Result<Built> {
                 Ok(m) => {
                     warn(w, &src, &needs[n], &m, &mut warnings);
                     if let Way::Answers(a) = &m.item.way {
+                        if w.axes.iter().any(|a| a.filter.kind.is_range()) {
+                            limits.push(format!("'{}': works with the dates as they are set now, or with no dates set, not with other dates.", w.plan.label));
+                        }
                         if a.one_pick {
                             limits.push(format!("'{}': only one filter value or click at a time.", w.plan.label));
                         } else if w.axes.iter().any(|a| a.filter.multi) {
@@ -456,7 +473,7 @@ pub fn build(plan: &Plan, ctx: &JobCtx) -> Result<Built> {
             }
         }
     }
-    let pages: Vec<DashPage> = plan.pages.iter().map(|p| page_for_reader(p, &plan.filters)).collect();
+    let pages: Vec<DashPage> = plan.pages.iter().map(|p| page_for_reader(p, &filters)).collect();
     let used: BTreeSet<&str> = pages.iter().filter_map(|p| p.background.as_ref()).map(|b| b.blake3.as_str()).collect();
     let dashboard = Dashboard { templates: plan.dashboard.templates.iter().filter(|t| used.contains(t.blake3.as_str())).cloned().collect(), template_library: plan.dashboard.template_library.iter().filter(|t| used.contains(t.blake3.as_str())).cloned().collect(), pages, ..plan.dashboard.clone() };
     let manifest = Manifest { format: FORMAT, app: format!("{} {}", crate::edition::APP_NAME, crate::edition::APP_VERSION), title: plan.title.clone(), saved_at: chrono::Local::now().format("%-d %b %Y %H:%M").to_string(), exports: plan.exports, shown: plan.shown.clone(), dashboard, items, filters: values, tables: Vec::new() };

@@ -4,12 +4,14 @@
 //! is added.
 
 use super::dashboard::{layout_word, layouts, words as dw, Act, ExplorePreview};
+use super::dashboard_slicer::{self, ShowAs};
 use super::measures::text_box;
 use super::model::{button, button_size, caps, field_box, galley, line_h, select_popup, Look, Mc};
 use crate::ui::prelude::*;
 use micro_parquet::dash_columns::Starter;
 use micro_parquet::dashboard::*;
 use micro_parquet::model::ModelFieldRef;
+use micro_parquet::slicers;
 
 /// The wording of the menus and dialogs, in one place (the prototype's words).
 pub mod words {
@@ -47,7 +49,6 @@ pub mod words {
     pub const FILTER_TABLE: &str = "Table";
     pub const FILTER_FIELD: &str = "Column";
     pub const FILTER_LABEL: &str = "Label";
-    pub const FILTER_MULTI: &str = "Pick several values";
     pub const FILTER_ADD: &str = "Add slicer";
     pub const FILTER_REMOVE: &str = "Remove this slicer";
     pub const AE_TITLE: &str = "Auto-Explore: ";
@@ -76,6 +77,15 @@ pub struct FilterDraft {
     pub field: Option<(String, Option<ModelFieldRef>)>,
     pub label: String,
     pub multi: bool,
+    /// A pill in the top bar, or a card of its own.
+    pub show: ShowAs,
+}
+
+impl FilterDraft {
+    /// "+ Slicer Card": a list that takes several values.
+    pub fn card() -> FilterDraft {
+        FilterDraft { multi: true, show: ShowAs::Card(Default::default()), ..Default::default() }
+    }
 }
 
 /// What is open over the page.
@@ -89,6 +99,8 @@ pub enum Menu {
     Bookmark,
     /// A slicer's values (by the filter's place on the page).
     Slicer(usize),
+    /// The slicers the top bar has no room for.
+    MoreSlicers(Vec<usize>),
     /// A page's right-click menu.
     Page(usize),
     Rename(usize),
@@ -317,19 +329,20 @@ impl MicroParquetApp {
                 };
                 let vals = self.dashboard_ui.values.get(&f.id).cloned().unwrap_or_default();
                 let pick = page.state.filter_picks.get(fi).cloned().flatten().unwrap_or_default();
-                let mut lines = vec![Line { on: pick.is_empty(), ..line(dw::ALL) }];
+                // (a range is set on its card; in the top bar it can be cleared)
+                let vals = if f.kind.is_range() { crate::ui::dashboard::FilterValues { error: vals.error, ..Default::default() } } else { vals };
+                let mut lines = vec![Line { on: !slicers::is_active(&f, &pick), ..line(dw::ALL) }];
                 // a value picked before that is no longer in the data stays, said so
-                let missing: Vec<String> = pick.iter().filter(|p| !vals.values.contains(p) && vals.pending.is_none() && !vals.sig.is_empty()).cloned().collect();
-                let all: Vec<String> = vals.values.iter().chain(missing.iter()).cloned().collect();
-                for v in &all {
-                    let text = if missing.contains(v) { format!("{v} (not in data)") } else { v.clone() };
+                let all = dashboard_slicer::listed(&vals, &pick);
+                for (v, gone) in &all {
+                    let text = if *gone { dashboard_slicer::words::not_in_data(v) } else { v.clone() };
                     lines.push(Line { on: pick.contains(v), ..line(text) });
                 }
                 if let Some(e) = &vals.error {
                     lines.push(Line { off: Some("The values could not be read."), ..line(e.clone()) });
                 }
                 if vals.truncated {
-                    lines.push(Line { off: Some("Only the first values are listed."), ..line(format!("Only the first {} values are listed.", MAX_FILTER_VALUES)) });
+                    lines.push(Line { off: Some("Only the first values are listed."), ..line(dashboard_slicer::words::first_only(MAX_FILTER_VALUES)) });
                 }
                 if !self.shell6.mode.is_read_only() {
                     lines.push(sep());
@@ -339,19 +352,8 @@ impl MicroParquetApp {
                 if let Some(i) = self.dash_pop(ctx, &format!("Slicer {}", f.id), anchor, w, Some(&f.label), &lines, m) {
                     if i == 0 {
                         acts.push(Act::SetPick(fi, None));
-                    } else if let Some(v) = all.get(i - 1) {
-                        let new = if f.multi {
-                            let mut p = pick.clone();
-                            if p.contains(v) {
-                                p.retain(|x| x != v);
-                            } else {
-                                p.push(v.clone());
-                            }
-                            p
-                        } else {
-                            vec![v.clone()]
-                        };
-                        acts.push(Act::SetPick(fi, if new.is_empty() { None } else { Some(new) }));
+                    } else if let Some((v, _)) = all.get(i - 1) {
+                        acts.push(Act::SetPick(fi, if f.multi { dashboard_slicer::toggled(true, &pick, v) } else { Some(vec![v.clone()]) }));
                         if f.multi {
                             // a slicer of several values stays open for the next pick
                             self.dashboard_ui.v6.menu = Some(Menu::Slicer(fi));
@@ -359,6 +361,19 @@ impl MicroParquetApp {
                     } else if lines.get(i).is_some_and(|l| l.label == words::FILTER_REMOVE) {
                         acts.push(Act::RemoveFilter(fi));
                     }
+                }
+            }
+            Menu::MoreSlicers(which) => {
+                let some: Vec<(usize, &PageFilter)> = which.iter().filter_map(|i| page.filters.get(*i).map(|f| (*i, f))).collect();
+                let lines: Vec<Line> = some
+                    .iter()
+                    .map(|(i, f)| {
+                        let pick = page.state.filter_picks.get(*i).cloned().flatten().filter(|p| slicers::is_active(f, p));
+                        Line { on: pick.is_some(), ..line(format!("{}: {}", f.label, pick.map_or(dw::ALL.to_string(), |p| slicers::pick_words(f.kind, &p)))) }
+                    })
+                    .collect();
+                if let Some((i, _)) = self.dash_pop(ctx, "More slicers", anchor, theme::DASH_MENU_W_ADD, None, &lines, m).and_then(|n| some.get(n)) {
+                    self.dashboard_ui.v6.menu = Some(Menu::Slicer(*i));
                 }
             }
             Menu::Page(i) => {
@@ -554,7 +569,9 @@ impl MicroParquetApp {
         }
         let fields = d.tab.map(|t| self.dash_field_choices(t)).unwrap_or_default();
         let ready = d.tab.is_some() && d.field.is_some() && !d.label.trim().is_empty();
-        let off = (!ready).then_some("Pick a table and a column, and give the slicer a label.");
+        let range = d.field.as_ref().zip(d.tab).filter(|_| d.show == ShowAs::Range).map(|((f, _), t)| self.slicer_range_of(t, f));
+        let ready = ready && range != Some(None);
+        let off = if range == Some(None) { Some(dashboard_slicer::words::NO_RANGE) } else { (!ready).then_some("Pick a table and a column, and give the slicer a label.") };
         let (close, ok) = self.dash_small_dialog(ctx, "dash6_filter", words::FILTER_TITLE, words::FILTER_ADD, off, m, |app, ui, w| {
             let c = &m.c;
             let info = super::kpis_inspector::galley_wrapped(ui, words::FILTER_INFO, theme::KPIS_DLG_INFO, c.text2, w);
@@ -600,15 +617,25 @@ impl MicroParquetApp {
             let tr = labelled(ui, words::FILTER_LABEL);
             text_box(ui, tr, egui::Id::unique("dash6_filter_label"), &mut d.label, theme::MODEL_FIELD_TEXT, egui::vec2(theme::MODEL_FIELD_PAD.x, theme::KPIS_DLG_FIELD_PAD_Y), egui::FontFamily::Proportional, "", true, m);
             app.dashboard_ui.rects.push(("Filter label".into(), tr));
-            let cb = crate::ui::kit::controls::checkbox(ui, &mut d.multi, egui::RichText::new(words::FILTER_MULTI).size(theme::KPIS_DLG_INFO));
-            app.dashboard_ui.rects.push(("Filter several".into(), cb.rect));
+            let g = galley(ui, dashboard_slicer::words::SHOW_AS, theme::KPIS_INSP_TEXT, egui::FontFamily::Proportional, c.text, None);
+            let (r, _) = ui.allocate_exact_size(egui::vec2(w, g.size().y), egui::Sense::hover());
+            ui.painter().galley(r.min, g, c.text);
+            let segs: Vec<(&str, bool)> = ShowAs::ALL.iter().map(|s| (s.label(), *s == d.show)).collect();
+            if let Some(s) = dashboard_slicer::segs_row(ui, w, "dash6_filter_show", &segs, "Filter show as", m, &mut app.dashboard_ui.rects).and_then(|i| ShowAs::ALL.get(i)) {
+                d.show = *s;
+            }
+            if d.show != ShowAs::Range {
+                let cb = crate::ui::kit::controls::checkbox(ui, &mut d.multi, egui::RichText::new(dashboard_slicer::words::SEVERAL).size(theme::KPIS_DLG_INFO));
+                app.dashboard_ui.rects.push(("Filter several".into(), cb.rect));
+            }
         });
         if ok && ready {
             let (tab_id, (field, model)) = (d.tab.unwrap_or(0), d.field.clone().unwrap_or_default());
             let key = self.model_ensure_key(tab_id);
             let taken: Vec<String> = dash.pages.iter().flat_map(|p| p.filters.iter().map(|f| f.id.clone())).collect();
             let id = self.dashboard_ui.fresh_id("f", &taken);
-            acts.push(Act::AddFilter(PageFilter { id, label: d.label.trim().to_string(), tab: key, field, model, multi: d.multi }));
+            let kind = range.flatten().unwrap_or_default();
+            acts.push(Act::AddFilter(PageFilter { id, label: d.label.trim().to_string(), tab: key, field, model, multi: d.multi && !kind.is_range(), kind }, d.show));
         }
         if close || (ok && ready) {
             self.dashboard_ui.v6.menu = None;

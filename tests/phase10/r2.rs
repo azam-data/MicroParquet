@@ -113,7 +113,7 @@ fn r2_the_page_in_a_headless_browser_shows_the_numbers_of_compute_item_through_f
     let f_prod = filter("f2", "Product", "Product code");
     let values: Vec<Vec<String>> = [&f_wing, &f_prod].iter().map(|f| field_values(&src, &[], f, &dd).expect("values").0).collect();
     let page = ReportPage {
-        id: "p1".into(),
+        fixed: vec![], id: "p1".into(),
         title: "Overview".into(),
         filters: vec![f_wing, f_prod],
         values: values.clone(),
@@ -171,7 +171,7 @@ fn r2_the_page_in_a_headless_browser_shows_the_numbers_of_compute_item_through_f
 #[test]
 fn r2_a_page_layout_that_does_not_match_the_dashboard_is_refused_in_plain_words() {
     let dd = dir("p10r2_refuse");
-    let plan = ReportPlan { title: "t".into(), pages: vec![ReportPage { id: "p".into(), title: "P".into(), filters: vec![], values: vec![], items: vec![] }], template_bytes: 0, temp_dir: dd };
+    let plan = ReportPlan { title: "t".into(), pages: vec![ReportPage { fixed: vec![], id: "p".into(), title: "P".into(), filters: vec![], values: vec![], items: vec![] }], template_bytes: 0, temp_dir: dd };
     let e = render_page(&plan, "{}", &[]).expect_err("no layout");
     assert!(e.to_string().contains("export again"), "{e}");
 }
@@ -187,7 +187,7 @@ fn the_chart(id: &str, title: &str, src: &TabSource, spec: ChartSpec) -> ReportI
 }
 
 fn one_page(items: Vec<ReportItem>, d: &std::path::Path) -> ReportPlan {
-    ReportPlan { title: "Flows".into(), pages: vec![ReportPage { id: "p1".into(), title: "P".into(), filters: vec![], values: vec![], items }], template_bytes: 0, temp_dir: d.to_path_buf() }
+    ReportPlan { title: "Flows".into(), pages: vec![ReportPage { fixed: vec![], id: "p1".into(), title: "P".into(), filters: vec![], values: vec![], items }], template_bytes: 0, temp_dir: d.to_path_buf() }
 }
 
 fn grid(v: &Value) -> Vec<Vec<f64>> {

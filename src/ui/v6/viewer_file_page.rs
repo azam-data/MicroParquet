@@ -164,7 +164,7 @@ impl MicroParquetApp {
     /// While a viewer file is open: the item from the file, or why it is not in it.
     pub(crate) fn viewer_file_item(&self, item: &DashItem) -> Option<Result<Resolved, String>> {
         let f = self.shell6.viewer_file.as_ref()?;
-        if matches!(item.kind, DashItemKind::Text(_) | DashItemKind::Image(_)) {
+        if matches!(item.kind, DashItemKind::Text(_) | DashItemKind::Image(_) | DashItemKind::Slicer(_)) {
             return None;
         }
         let page = self.project.dashboard.as_ref()?.pages.iter().find(|p| p.items.iter().any(|i| i.id == item.id))?;

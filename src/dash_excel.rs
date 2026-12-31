@@ -167,7 +167,8 @@ pub fn export_excel(src: &ExportSrc, path: &Path) -> Result<String> {
     let mut contents: Vec<Vec<Cell>> = vec![vec![t("Page"), t("Tile"), t("Sheet"), t("Note")]];
     let mut sheets: Vec<(String, Vec<Vec<Cell>>)> = Vec::new();
     for (p, d) in src.pages.iter().zip(&data) {
-        for (i, item) in p.items.iter().zip(d) {
+        // a slicer has no numbers of its own; what it keeps is said under the list
+        for (i, item) in p.items.iter().zip(d).filter(|(i, _)| !matches!(i.source, crate::dashboard::ItemSource::Slicer { .. })) {
             match tile_rows(item)? {
                 Some(rows) => {
                     let title = crate::dash_export::named(&i.title, item);
@@ -183,6 +184,9 @@ pub fn export_excel(src: &ExportSrc, path: &Path) -> Result<String> {
     }
     contents.push(vec![Cell::Blank]);
     contents.push(vec![t(format!("As of {}. Numbers are in the units they are stored in; a tile's display unit is not applied. Filters in force on the screen are applied.", crate::dash_export::as_of_text()))]);
+    for p in src.pages.iter().filter(|p| !p.filter_text.is_empty()) {
+        contents.push(vec![t(format!("{}: {}", p.title, p.filter_text.join("; ")))]);
+    }
     let mut all = vec![("Contents".to_string(), contents)];
     all.extend(sheets);
     for (name, rows) in &all {

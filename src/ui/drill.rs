@@ -326,6 +326,7 @@ impl MicroParquetApp {
             row,
             column: column.to_string(),
             expected_rows: tab.total_rows,
+            picks: Vec::new(),
             temp_dir: self.paths.temp_dir.clone(),
         };
         let tab_id = tab.id;

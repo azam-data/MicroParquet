@@ -18,7 +18,13 @@ go down and up every level the author designed. Exports are the author's choice.
   that isn't there says so. It is never guessed.
 - **Checked while saving.** Each card is read back from the finished contents and compared with the author's page over a sample of levels and
   picks. A card that differs by more than rounding gets ready answers instead.
-- A filter left out stays at what it is set to now; only those figures are in the file.
+- A filter left out stays at what it is set to now; only those figures are in the file. The reader isn't told which, because the pick itself
+  could be what the author keeps back; the save window says so.
+
+## Slicers
+- **Lists and date ranges** work in the file, as cards and in the top bar. The totals keep the days, so any range gives the author's number.
+- **A range of amounts can't be the reader's**: it would need every single amount in the file. It stays as it is set, and its card is left out.
+- A card with ready answers works with the dates as they were set, or with none, and says so for other dates.
 
 ## The lock
 - The **age** format through the `age` library (scrypt and ChaCha20-Poly1305), not a scheme of our own. About a second to unlock, on purpose.

@@ -297,6 +297,8 @@ mod v6_everyday_tests;
 #[cfg(test)]
 mod v6_b1_tests;
 #[cfg(test)]
+mod v6_slicer_tests;
+#[cfg(test)]
 mod v6_b2_tests;
 #[cfg(test)]
 mod v6_v1_tests;

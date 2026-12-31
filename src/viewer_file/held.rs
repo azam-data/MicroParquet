@@ -31,7 +31,7 @@ impl Look {
             ItemSource::Pivot { spec, .. } => Look::Pivot(Box::new(spec.clone())),
             ItemSource::Kpi { spec, tab_key, .. } => Look::Kpi { spec: Box::new(spec.clone()), tab: tab_key.clone() },
             ItemSource::Extended { chart, .. } => Look::Extended(Box::new(chart.clone())),
-            ItemSource::Text(_) | ItemSource::Image(_) | ItemSource::Protected(_) => return None,
+            ItemSource::Text(_) | ItemSource::Image(_) | ItemSource::Slicer { .. } | ItemSource::Protected(_) => return None,
         })
     }
 
@@ -161,12 +161,17 @@ pub const NOT_IN_FILE: &str = "This file has no numbers for this choice on this 
 
 /// The name of a state: the picks in the order of their fields, and the levels gone down.
 pub fn state_key(picks: &[(PageFilter, Vec<String>)], drill: &[String]) -> String {
-    let mut all: Vec<(&str, Vec<&String>)> = picks
+    let mut all: Vec<(&str, Vec<&str>)> = picks
         .iter()
         .map(|(f, v)| {
-            let mut v: Vec<&String> = v.iter().collect();
-            v.sort();
-            v.dedup();
+            let mut v: Vec<&str> = v.iter().map(String::as_str).collect();
+            if f.kind.is_range() {
+                // its two ends, in their order
+                v.push("range");
+            } else {
+                v.sort();
+                v.dedup();
+            }
             (f.field.as_str(), v)
         })
         .collect();

@@ -179,7 +179,16 @@ Do them in Pivotry. Do the first one and the last two in MicroParquet too. Start
 - [ ] Open the file (Projects ▾ ▸ Open project…) with a wrong password: it asks again and your project stays open. With the right one: only the pages, no Author button.
 - [ ] Go down two levels and back up, and change the filter. The numbers match the author's project.
 - [ ] Save one with exports ticked and one without: the Export menu shows only in the first.
+- [ ] A page with a list slicer and a date slicer: both work in the file. A slicer of amounts is greyed in the save window and stays as set.
 - [ ] Open the file on another PC that has none of the data.
+
+## Slicers
+- [ ] Dashboard ▸ + Slicer Card: make a List of regions, a Range of balances and a Range of dates. Pick values; every card of the page follows.
+- [ ] Set the date slicer to end in an earlier month: a closing balance card shows that month's closing figure, the same as your pivot.
+- [ ] Switch to Viewer mode, then Present: the slicers still work and the page can't be changed.
+- [ ] Save a bookmark with picks, clear them, apply the bookmark.
+- [ ] Export to HTML and open it: the list works, the range is written at the top.
+- [ ] Open a project saved with the released version. Its filters are as before.
 
 ## 9. MicroParquet
 - [ ] Parts 1, 2 and 5 again. Money shows in Crore.

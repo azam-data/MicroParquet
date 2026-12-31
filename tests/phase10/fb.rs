@@ -27,6 +27,7 @@ fn static_src(d: &std::path::Path) -> ExportSrc {
             filters: vec![],
             values: vec![],
             filter_text: vec![],
+            fixed: Vec::new(),
             background: None,
         }],
     }

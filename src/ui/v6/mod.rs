@@ -6,6 +6,7 @@ pub mod dashboard;
 pub mod dashboard_canvas;
 pub mod dashboard_inspector;
 pub mod dashboard_menus;
+pub mod dashboard_slicer;
 pub mod data_grid;
 pub mod data_page;
 pub mod data_steps;
@@ -294,7 +295,8 @@ pub mod words {
         pub const LEAD: &str = "One locked file with the dashboard pages you tick and only the totals they need. The reader needs no data files, can go down and up your levels, and can't switch to Author mode.";
         pub const PAGES: &str = "Pages";
         pub const FILTERS: &str = "Filters the reader can use";
-        pub const FILTERS_NOTE: &str = "A filter you leave out stays as it is set now, and only those figures are in the file.";
+        pub const FILTERS_NOTE: &str = "A filter you leave out stays as it is set now, and only those figures are in the file. The reader isn't told, so say it in a title or a note on the page.";
+        pub const AMOUNTS_NOTE: &str = "A range of amounts can't be the reader's: every single amount would be in the file. It stays as it is set now.";
         pub const NO_FILTERS: &str = "The ticked pages have no filters.";
         pub const ALL: &str = "All";
         pub const EXPORTS: &str = "The reader may export to PDF, PowerPoint and Excel";

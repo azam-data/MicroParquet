@@ -17,7 +17,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 /// BR-01 has a balance on every date; BR-02 left after November.
-fn data() -> DataFrame {
+pub fn data() -> DataFrame {
     DataFrame::new(vec![
         strs("Branch", &["BR-01", "BR-02", "BR-01", "BR-02", "BR-01"]).into(),
         strs("Side", &["A", "B", "A", "B", "A"]).into(),
@@ -29,44 +29,44 @@ fn data() -> DataFrame {
     .expect("data")
 }
 
-fn base() -> NamedMeasure {
+pub fn base() -> NamedMeasure {
     NamedMeasure::Base { name: "Closing".into(), tab: "t1".into(), column: "Balance".into(), aggregation: TimeAgg::ClosingBalance, filters: vec![], sign: Sign::Plus, weight: None }
 }
 
-fn model(dd: &Path) -> Option<Arc<ModelContext>> {
+pub fn model(dd: &Path) -> Option<Arc<ModelContext>> {
     crate::p9_m5::scope5(dd, "2026-12-18", None, vec![base()])
 }
 
-fn pick(field: &str, value: &str) -> (PageFilter, Vec<String>) {
+pub fn pick(field: &str, value: &str) -> (PageFilter, Vec<String>) {
     (PageFilter { id: "f".into(), label: field.into(), tab: "t1".into(), field: field.into(), ..Default::default() }, vec![value.into()])
 }
 
-fn pick_month(value: &str) -> (PageFilter, Vec<String>) {
+pub fn pick_month(value: &str) -> (PageFilter, Vec<String>) {
     let f: ModelFieldRef = cal_field("Month-Year");
     (PageFilter { model: Some(f.clone()), ..pick(&f.name, value).0 }, vec![value.into()])
 }
 
-fn item(dd: &Path, source: ItemSource, picks: &[(PageFilter, Vec<String>)]) -> Result<ItemData, String> {
+pub fn item(dd: &Path, source: ItemSource, picks: &[(PageFilter, Vec<String>)]) -> Result<ItemData, String> {
     let stock = SavedFormulaMeasure { name: "Stock".into(), formula: "SUM(Balance)".into(), meta: MeasureMeta { kind: MeasureKind::Stock, date_column: Some("Date".into()), ..Default::default() }, ..Default::default() };
     let req = ItemRequest { item_id: "i".into(), source, picks: picks.to_vec(), drill: vec![], temp_dir: dd.to_path_buf() };
     with_measures_scope(Some(Arc::new(vec![stock])), || with_scope(model(dd), || compute_item(&req))).map_err(|e| format!("{e:#}"))
 }
 
-fn chart(dd: &Path, spec: ChartSpec, picks: &[(PageFilter, Vec<String>)]) -> ChartData {
+pub fn chart(dd: &Path, spec: ChartSpec, picks: &[(PageFilter, Vec<String>)]) -> ChartData {
     match item(dd, ItemSource::Chart { base: parquet(dd, "accounts", &data()), steps: vec![], spec }, picks) {
         Ok(ItemData::Chart(c)) => *c,
         other => panic!("{other:?}"),
     }
 }
 
-fn card(dd: &Path, spec: KpiSpec, picks: &[(PageFilter, Vec<String>)]) -> KpiValue {
+pub fn card(dd: &Path, spec: KpiSpec, picks: &[(PageFilter, Vec<String>)]) -> KpiValue {
     match item(dd, ItemSource::Kpi { spec, tab_key: "t1".into(), base: parquet(dd, "accounts", &data()), steps: vec![] }, picks) {
         Ok(ItemData::Kpi(k)) => *k,
         other => panic!("{other:?}"),
     }
 }
 
-fn more(dd: &Path, c: SavedExtendedChart, picks: &[(PageFilter, Vec<String>)]) -> Result<micro_parquet::charts::extended::ExtendedData, String> {
+pub fn more(dd: &Path, c: SavedExtendedChart, picks: &[(PageFilter, Vec<String>)]) -> Result<micro_parquet::charts::extended::ExtendedData, String> {
     match item(dd, ItemSource::Extended { base: parquet(dd, "accounts", &data()), steps: vec![], chart: c }, picks)? {
         ItemData::Extended(e) => Ok(*e),
         other => panic!("{other:?}"),
@@ -74,7 +74,7 @@ fn more(dd: &Path, c: SavedExtendedChart, picks: &[(PageFilter, Vec<String>)]) -
 }
 
 /// The pivot's own closing balances by branch.
-fn pivot(dd: &Path, value: PivotValue, picks: &[(PageFilter, Vec<String>)]) -> Vec<(String, Option<f64>)> {
+pub fn pivot(dd: &Path, value: PivotValue, picks: &[(PageFilter, Vec<String>)]) -> Vec<(String, Option<f64>)> {
     let heading = value.label();
     let source = ItemSource::Pivot { base: parquet(dd, "accounts", &data()), steps: vec![], spec: spec(&["Branch"], &[], vec![value], &[]) };
     let Ok(ItemData::Table(t)) = item(dd, source, picks) else { panic!("a pivot") };
@@ -82,11 +82,11 @@ fn pivot(dd: &Path, value: PivotValue, picks: &[(PageFilter, Vec<String>)]) -> V
     names.into_iter().flatten().zip(crate::common::floats(&t.df, t.df.get_column_names()[1].as_str())).filter(|(n, _)| n != "Grand total").inspect(|(n, v)| println!("{heading}: {n} {v:?}")).collect()
 }
 
-fn of_chart(d: &ChartData) -> Vec<(String, Option<f64>)> {
+pub fn of_chart(d: &ChartData) -> Vec<(String, Option<f64>)> {
     d.categories.iter().cloned().zip(d.values[0].iter().copied()).collect()
 }
 
-fn by_branch(time: bool) -> ChartSpec {
+pub fn by_branch(time: bool) -> ChartSpec {
     let mut s = ChartSpec { category: "Branch".into(), by_value: false, ..Default::default() };
     if time {
         s.value = Some("Balance".into());

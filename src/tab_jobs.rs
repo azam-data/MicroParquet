@@ -1427,6 +1427,8 @@ pub struct ShowRowsRequest {
     pub column: String,
     /// How many rows the table on the screen has, to refuse a pivot that has changed since.
     pub expected_rows: usize,
+    /// The page's slicers that reach the pivot when it is a card of a dashboard (they are not in `spec`).
+    pub picks: Vec<(crate::dashboard::PageFilter, Vec<String>)>,
     pub temp_dir: PathBuf,
 }
 
@@ -1467,16 +1469,22 @@ fn show_rows_inner(req: ShowRowsRequest, nested_row: Option<Vec<Option<String>>>
         anyhow::bail!("Show rows: the pivot is no longer one of this tab's steps. Open the pivot again.");
     };
     let later = rest.get(1..).unwrap_or(&[]);
-    let build = crate::fast_rows::pivot_of(&req.base, before, &req.spec, &req.temp_dir)?;
+    let (build, spec, swapped) = if req.picks.is_empty() {
+        (crate::fast_rows::pivot_of(&req.base, before, &req.spec, &req.temp_dir)?, req.spec.clone(), Vec::new())
+    } else {
+        let (lf, picks, swapped) = crate::slicers::for_pivot(crate::engine::compile_tab_lazy(&req.base, before, &req.temp_dir)?, &req.picks)?;
+        let spec = crate::dashboard::pivot_spec_with(&req.spec, &picks);
+        (std::sync::Arc::new(crate::pivot_table::build_pivot(lf, &spec)?), spec, swapped)
+    };
     ctx.check()?;
-    let cell = if let Some(row_key) = nested_row {
+    let mut cell = if let Some(row_key) = nested_row {
         if !later.is_empty() {
             anyhow::bail!("Show rows: steps follow the pivot, so the table on the screen is the flat one. Double-click a number in it.");
         }
         if build.df.height() != req.expected_rows {
             anyhow::bail!("Show rows: the pivot now has {} rows and the table on the screen {}. The data has changed since it was drawn; close the pivot tab and open it again.", build.df.height(), req.expected_rows);
         }
-        crate::pivot_table::cell_rows_at(&req.spec, &build, &row_key, &req.column)?
+        crate::pivot_table::cell_rows_at(&spec, &build, &row_key, &req.column)?
     } else {
         let pivot_row = if later.is_empty() {
             if build.df.height() != req.expected_rows {
@@ -1493,8 +1501,9 @@ fn show_rows_inner(req: ShowRowsRequest, nested_row: Option<Vec<Option<String>>>
             }
             crate::pivot_table::pivot_row_of_shown(&build, &shown, req.row)?
         };
-        crate::pivot_table::cell_rows(&req.spec, &build, pivot_row, &req.column)?
+        crate::pivot_table::cell_rows(&spec, &build, pivot_row, &req.column)?
     };
+    crate::slicers::put_back(&mut cell.conditions, &swapped);
     let mut steps = before.to_vec();
     steps.push(TransformStep::FilterGroup { conditions: cell.conditions, join: crate::models::GroupJoin::And, keep_matching: true });
     steps.extend(cell.extra_steps);

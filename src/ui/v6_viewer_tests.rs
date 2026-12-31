@@ -51,7 +51,7 @@ fn author(name: &str, dark: bool) -> Rig {
     open_tab(&mut app, src, vec![TransformStep::from_pivot_spec(spec)]);
     let pivot = app.model_ensure_key(app.tabs[1].id);
     let chart = ChartSpec { kind: ChartKind::Bar, category: "Division".into(), value: Some("Balance".into()), agg: ChartAgg::Sum, drill: ["Division", "Branch", "Product"].map(DrillLevel::column).to_vec(), ..Default::default() };
-    let filter = |id: &str, field: &str| PageFilter { id: id.into(), label: field.into(), tab: key.clone(), field: field.into(), model: None, multi: false };
+    let filter = |id: &str, field: &str| PageFilter { id: id.into(), label: field.into(), tab: key.clone(), field: field.into(), model: None, multi: false, ..Default::default() };
     let page = DashPage {
         id: "p1".into(),
         title: "Deposits".into(),
@@ -60,8 +60,9 @@ fn author(name: &str, dark: bool) -> Rig {
             item("a", DashItemKind::Kpi(KpiSpec { source: KpiSource::Value { tab: key.clone(), value: total }, table_stat: Some(TableStat::Value), ..Default::default() }), "Total balance"),
             item("b", DashItemKind::TableChart(Box::new(TableChartSpec { tab: key.clone(), chart })), "Balance by division"),
             item("c", DashItemKind::Pivot(pivot), "Balance by branch"),
+            item("s", DashItemKind::Slicer(micro_parquet::slicers::SlicerSpec { filter: "f1".into(), look: Default::default() }), "Product"),
         ],
-        filters: vec![filter("f1", "Product"), filter("f2", "Division")],
+        filters: vec![filter("f1", "Product"), filter("f2", "Division"), PageFilter { kind: micro_parquet::slicers::SlicerKind::NumberRange, ..filter("f3", "Balance") }],
         ..Default::default()
     };
     app.project.active = true;
@@ -220,6 +221,14 @@ fn viewer_nothing_in_the_window_leads_to_author_mode_data_or_a_project() {
     let path = saved(&mut a, false);
     let mut b = reader("viewer_closed", false);
     unlock(&mut b, &path, SECRET);
+    // the slicer card works, and the range of amounts, which the file can't carry, is gone
+    assert_eq!(b.app.project.dashboard.as_ref().map(|d| d.pages[0].filters.len()), Some(2));
+    let slicer = b.app.dashboard_ui.rects.iter().find(|(n, _)| n.starts_with("Slicer") && n.contains("Savings")).map(|(_, x)| x.center()).unwrap_or_else(|| panic!("the slicer's values: {:?}", b.app.dashboard_ui.rects.iter().map(|x| &x.0).collect::<Vec<_>>()));
+    b.step(vec![egui::Event::PointerMoved(slicer)]);
+    b.click_later(slicer);
+    wait(&mut b);
+    assert_eq!(b.app.project.dashboard.as_ref().and_then(|d| d.pages[0].state.filter_picks[0].clone()), Some(vec!["Savings".to_string()]));
+    assert!(b.app.dashboard_ui.notice.is_empty(), "{}", b.app.dashboard_ui.notice);
     // the bar: the name, the theme and the way out; no menu, search, mode button or rail
     let names: Vec<String> = b.app.shell6.viewer_file.as_ref().expect("open").rects.iter().map(|(n, _)| n.clone()).collect();
     for n in &names {

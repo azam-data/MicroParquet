@@ -10,6 +10,7 @@ use crate::kpi::{KpiSource, KpiSpec, TableStat, TargetSource};
 use crate::measures::NamedMeasure;
 use crate::model::{ModelFieldRef, SavedFormulaMeasure};
 use crate::models::{CondOp, FilterCondition, PivotAgg, PivotFilter, PivotSpec, PivotValue, TimeAgg};
+use crate::slicers::SlicerKind;
 use crate::treat_as::Roles;
 use polars::prelude::{DataType, Schema};
 use std::collections::{BTreeMap, BTreeSet};
@@ -551,7 +552,7 @@ impl Needs {
             ItemSource::Pivot { spec, .. } => n.pivot(t, spec, picks),
             ItemSource::Kpi { spec, .. } => n.card(t, spec),
             ItemSource::Extended { chart, .. } => n.extended(t, chart),
-            ItemSource::Text(_) | ItemSource::Image(_) | ItemSource::Protected(_) => {}
+            ItemSource::Text(_) | ItemSource::Image(_) | ItemSource::Slicer { .. } | ItemSource::Protected(_) => {}
         }
         for f in picks {
             n.pick(t, f);
@@ -568,9 +569,15 @@ impl Needs {
 
     /// A page filter left out of the file, with what it had picked: the file holds only those rows. One on the dates stays a filter.
     pub fn settle(&mut self, t: &Table, source: &ItemSource, f: &PageFilter, values: &[String]) -> bool {
-        if t.picks_dates(&f.field, f.model.as_ref()) {
+        // (a pivot takes a range of dates as a list of them, which can stand in for its own filter on that date)
+        let dates = f.kind == SlicerKind::DateRange && matches!(source, ItemSource::Pivot { .. });
+        if dates || t.picks_dates(&f.field, f.model.as_ref()) {
             self.pick(t, f);
             return false;
+        }
+        if f.kind.is_range() {
+            self.tests.push(RowTest::Conditions(crate::slicers::condition(f, values).into_iter().collect()));
+            return true;
         }
         let picks = [(f.clone(), values.to_vec())];
         self.tests.push(match source {

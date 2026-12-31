@@ -3,7 +3,7 @@
 //! kind needs (a note's text, a picture, a table's unit, a KPI card's way to its editor), and "Add Dashboard Card".
 
 use super::dashboard::{words as dw, Act};
-use super::dashboard_menus::Menu;
+use super::dashboard_menus::{FilterDraft, Menu};
 use super::measures::text_box;
 use super::model::{button, button_size, caps, galley, line_h, Look, Mc};
 use crate::ui::prelude::*;
@@ -92,6 +92,7 @@ impl MicroParquetApp {
                 (words::ADD_PICTURE, Act::Picture(None)),
                 (words::ADD_BAR, Act::OpenMenu(Menu::AddVisual { pivots: false }, egui::Rect::NOTHING)),
                 (words::ADD_PIVOT, Act::OpenMenu(Menu::AddVisual { pivots: true }, egui::Rect::NOTHING)),
+                (super::dashboard_slicer::words::ADD, Act::OpenMenu(Menu::AddFilter(FilterDraft::card()), egui::Rect::NOTHING)),
                 (words::ADD_NOTE, Act::Add(DashItemKind::Text(TextSpec { text: dw::NEW_NOTE.into(), size: TextSize::Small, ..Default::default() }))),
             ] {
                 let (r, _) = ui.allocate_exact_size(egui::vec2(w, bh), egui::Sense::hover());
@@ -150,6 +151,11 @@ impl MicroParquetApp {
             }
         }
         ui.add_space(theme::DASH_INSP_GAP);
+        if let DashItemKind::Slicer(s) = &it.kind {
+            // (a slicer is what filters: it has no "Immune" of its own)
+            self.slicer_inspect(ui, w, page, it, s, m, acts);
+            return;
+        }
         // Immune to Cross-Filtering
         let g = galley(ui, words::IMMUNE, theme::DASH_IMMUNE_TEXT, theme::family_medium(), c.text, None);
         let bh = g.size().y.max(theme::DASH_CHECK) + 2.0 * theme::DASH_IMMUNE_PAD + 2.0;
@@ -280,7 +286,7 @@ fn left_button(ui: &mut egui::Ui, r: egui::Rect, label: &str, m: &Mc) -> egui::R
 }
 
 /// Chrome's checkbox in the accent colour (`accent-color`).
-fn check(ui: &egui::Ui, r: egui::Rect, on: bool, m: &Mc) {
+pub(crate) fn check(ui: &egui::Ui, r: egui::Rect, on: bool, m: &Mc) {
     let c = &m.c;
     if on {
         ui.painter().rect_filled(r, theme::DASH_CHECK_RADIUS, c.accent);

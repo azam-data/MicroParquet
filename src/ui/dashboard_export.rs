@@ -4,6 +4,7 @@ use crate::ui::window_kit as kit;
 use super::dashboard::*;
 use super::*;
 use micro_parquet::dash_export::*;
+use micro_parquet::slicers;
 use micro_parquet::dashboard::*;
 use micro_parquet::jobs::{JobKey, JobKind};
 use micro_parquet::report_html::{gate, unit_scale};
@@ -127,12 +128,21 @@ impl MicroParquetApp {
                     DashItemKind::Extended(_) => ((1.0, 2, String::new()), None),
                     DashItemKind::Pivot(_) => (unit_scale(item.unit.unwrap_or_default()), None),
                     DashItemKind::Kpi(spec) => (unit_scale(ItemUnit::default()), Some((spec.clone(), dash.default_kpi_unit))),
-                    DashItemKind::Text(_) | DashItemKind::Image(_) => (unit_scale(ItemUnit::default()), None),
+                    DashItemKind::Text(_) | DashItemKind::Image(_) | DashItemKind::Slicer(_) => (unit_scale(ItemUnit::default()), None),
+                };
+                let title = item.title_override.clone().unwrap_or_else(|| res.title.clone());
+                let source = match res.source {
+                    // a slicer in a file that can't be clicked: its name and what is picked
+                    ItemSource::Slicer { filter, .. } => {
+                        let picked = page.active_picks().into_iter().find(|(_, f, _)| f.id == filter).map(|(_, f, v)| slicers::pick_words(f.kind, v));
+                        ItemSource::Slicer { filter, words: TextSpec { text: format!("{}\n{}", title, picked.unwrap_or_else(|| crate::ui::v6::dashboard::words::ALL.to_string())), size: TextSize::Small, ..Default::default() } }
+                    }
+                    s => s,
                 };
                 items.push(ExportItemSrc {
                     id: item.id.clone(),
-                    title: item.title_override.clone().unwrap_or_else(|| res.title.clone()),
-                    source: res.source,
+                    title,
+                    source,
                     data_tab: res.data_tab,
                     scale,
                     kpi,
@@ -146,10 +156,12 @@ impl MicroParquetApp {
                 let v = self.dashboard_ui.values.get(&f.id).filter(|v| !v.sig.is_empty()).ok_or_else(|| format!("The values of the filter '{}' are not read yet. Wait a moment and try again.", f.label))?;
                 values.push(v.values.clone());
             }
-            let mut filter_text: Vec<String> = page.active_picks().iter().map(|(_, f, v)| format!("{} = {}", f.label, v.join(", "))).collect();
+            let mut filter_text: Vec<String> = page.active_picks().iter().map(|(_, f, v)| slicers::filter_line(f, v)).collect();
             if let Some(c) = &page.state.cross {
                 filter_text.push(c.chip());
             }
+            // a web page works out its answers for lists of values; a range stays as it is set
+            let fixed = page.active_picks().into_iter().filter(|(_, f, _)| f.kind.is_range()).map(|(_, f, v)| (f.clone(), v.clone())).collect();
             let background = match &page.background {
                 Some(bg) => {
                     let copy = dash.templates.iter().find(|t| t.name == bg.name);
@@ -157,7 +169,7 @@ impl MicroParquetApp {
                 }
                 None => None,
             };
-            pages.push(ExportPageSrc { id: page.id.clone(), title: page.title.clone(), page_h: page.height(), items, filters: page.filters.clone(), values, filter_text, background });
+            pages.push(ExportPageSrc { id: page.id.clone(), title: page.title.clone(), page_h: page.height(), items, filters: page.filters.clone(), values, filter_text, fixed, background });
         }
         Ok(ExportSrc { title: dash.title.clone(), pages, kpi_unit: dash.default_kpi_unit, temp_dir: self.paths.temp_dir.clone() })
     }

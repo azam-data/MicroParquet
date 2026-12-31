@@ -1380,7 +1380,9 @@ fn fill_formula_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, cells: &
     let mut lf = lf.with_columns(as_text);
     let needed = crate::formula_measures::columns_named(schema, &spec.data_tab, &fields);
     lf = lf.select(needed.iter().map(|c| col(c.as_str())).collect::<Vec<_>>());
-    let df = lf.collect().context("Pivot: could not read the rows for the measures")?;
+    let mut df = lf.collect().context("Pivot: could not read the rows for the measures")?;
+    // a filter can leave the columns in pieces of different sizes, which the engine's streaming group-by does not take
+    df.as_single_chunk_par();
     for (j, v) in spec.values.iter().enumerate() {
         if v.agg != PivotAgg::Formula || v.time.is_some() {
             continue;

@@ -38,6 +38,7 @@ fn src_of(d: &std::path::Path, picture: bool) -> ExportSrc {
             filters: vec![wing],
             values: vec![vec!["Conv".into(), "Islami".into()]],
             filter_text: vec!["Wing = Islami".into()],
+            fixed: Vec::new(),
             background: picture.then_some(png),
         }],
     }

@@ -146,7 +146,7 @@ impl Rig {
 }
 
 fn filter(id: &str, field: &str, model: Option<ModelFieldRef>, multi: bool) -> PageFilter {
-    PageFilter { id: id.into(), label: field.into(), tab: "t1".into(), field: model.as_ref().map(|m| m.name.clone()).unwrap_or_else(|| field.to_string()), model, multi }
+    PageFilter { id: id.into(), label: field.into(), tab: "t1".into(), field: model.as_ref().map(|m| m.name.clone()).unwrap_or_else(|| field.to_string()), model, multi, ..Default::default() }
 }
 
 fn drilled(measure: MeasureSpec) -> ChartSpec {
@@ -337,8 +337,8 @@ fn a_filter_left_out_stays_as_it_was_set_and_nothing_of_the_author_is_in_the_fil
     let r = Rig::new("settled");
     let items: Vec<_> = adding(&r).into_iter().filter(|(t, _)| !matches!(*t, "lowest" | "rows" | "part of a date" | "combo with a rate")).collect();
     let mut p = plan(&r, &items, &page_filters(), &["f2"], false);
-    let picks = [Some(vec!["Loan".to_string(), "Fixed".to_string()]), None, Some(vec!["Nov 2026".to_string()]), None];
-    p.pages[0].state.filter_picks = picks;
+    p.pages[0].state.filter_picks[0] = Some(vec!["Loan".to_string(), "Fixed".to_string()]);
+    p.pages[0].state.filter_picks[2] = Some(vec!["Nov 2026".to_string()]);
     let (b, pack) = made(&r, &p);
     assert_eq!(pack.manifest.dashboard.pages[0].filters.len(), 1, "one filter for the reader");
     let set: Picks = vec![(page_filters()[0].clone(), vec!["Loan".into(), "Fixed".into()]), (page_filters()[2].clone(), vec!["Nov 2026".into()])];
@@ -360,6 +360,72 @@ fn a_filter_left_out_stays_as_it_was_set_and_nothing_of_the_author_is_in_the_fil
         assert!(!text.contains(hidden), "'{hidden}' is in the file: {}", text.find(hidden).map(|i| text[i.saturating_sub(120)..(i + 80).min(text.len())].to_string()).unwrap_or_default());
     }
     assert!(b.warnings.iter().all(|w| !w.contains("single customers")), "{:?}", b.warnings);
+}
+
+/// Slicers: a range of dates is the reader's to move, and moves the day of a balance as on the author's page; a range of amounts would need
+/// every single amount in the file, so it stays as it is set.
+#[test]
+fn a_range_of_dates_gives_the_authors_number_and_a_range_of_amounts_stays_as_set() {
+    use micro_parquet::slicers::SlicerKind;
+    let r = Rig::new("ranges");
+    let mut items: Vec<_> = adding(&r).into_iter().filter(|(t, _)| !matches!(*t, "lowest" | "rows" | "part of a date" | "combo with a rate")).collect();
+    items.push(counting(&r).remove(0));
+    let mut dates = filter("d", "Process Date", None, false);
+    dates.kind = SlicerKind::DateRange;
+    let mut amounts = filter("a", "Balance", None, false);
+    amounts.kind = SlicerKind::NumberRange;
+    let product = page_filters().remove(0);
+    let mut p = plan(&r, &items, &[product.clone(), dates.clone(), amounts.clone()], &["f1", "d", "a"], false);
+    let (days, _) = r.inside(|| micro_parquet::dashboard::field_values(&r.base, &[], &dates, &r.d)).expect("the dates");
+    let (sizes, _) = r.inside(|| micro_parquet::dashboard::field_values(&r.base, &[], &amounts, &r.d)).expect("the amounts");
+    let at = |k, v: &[String], t| micro_parquet::slicers::slider_value(k, &v[0], &v[1], t).expect("a place");
+    let set: Picks = vec![(amounts.clone(), vec![at(SlicerKind::NumberRange, &sizes, 0.2), String::new()])];
+    p.pages[0].state.filter_picks[2] = Some(set[0].1.clone());
+    let (b, pack) = made(&r, &p);
+    let kept: Vec<&str> = pack.manifest.dashboard.pages[0].filters.iter().map(|f| f.id.as_str()).collect();
+    assert_eq!(kept, ["f1", "d"], "the amounts are not the reader's");
+    let day = |t| at(SlicerKind::DateRange, &days, t);
+    let ranges = [None, Some(vec![String::new(), day(0.4)]), Some(vec![day(0.6), String::new()]), Some(vec![day(0.2), day(0.75)]), Some(vec!["1999-01-01".to_string(), "1999-12-31".to_string()])];
+    let mut n = 0;
+    for (i, (title, source)) in items.iter().enumerate() {
+        let item = pack.items()[&key("p1", &format!("i{i}"))].clone().unwrap_or_else(|e| panic!("{title}: {e}"));
+        let answers = matches!(item.saved.way, Way::Answers(_));
+        assert_eq!(answers, *title == "customers", "{title}");
+        for range in &ranges {
+            for pick in [None, Some("Loan")] {
+                let mine: Picks = range.iter().map(|v| (dates.clone(), v.clone())).chain(pick.map(|v| (product.clone(), vec![v.to_string()]))).collect();
+                let all: Picks = mine.iter().chain(&set).cloned().collect();
+                match (r.author(source, &all, &[]), item.compute(&mine, &[])) {
+                    (_, Err(e)) if answers && range.is_some() => assert!(e.to_string().contains("no numbers for this choice"), "{e}"),
+                    (Ok(a), Ok(b)) => same(&a, &b).unwrap_or_else(|e| panic!("{title}, {mine:?}: {e}")),
+                    (Err(_), Err(_)) => {}
+                    (a, b) => panic!("{title}, {mine:?}: {a:?} and {b:?}"),
+                }
+                n += 1;
+            }
+        }
+    }
+    assert!(n > 100, "{n} states");
+    assert!(b.limits.iter().any(|l| l.contains("'customers'") && l.contains("dates")), "{:?}", b.limits);
+}
+
+/// Ready answers keep the range that is set now, with and without the other filters.
+#[test]
+fn ready_answers_keep_the_dates_as_they_are_set() {
+    let r = Rig::new("ranges_ready");
+    let items = vec![counting(&r).remove(0)];
+    let mut dates = filter("d", "Process Date", None, false);
+    dates.kind = micro_parquet::slicers::SlicerKind::DateRange;
+    let product = page_filters().remove(0);
+    let mut p = plan(&r, &items, &[product.clone(), dates.clone()], &["f1", "d"], false);
+    let set = vec!["2026-10-01".to_string(), String::new()];
+    p.pages[0].state.filter_picks[1] = Some(set.clone());
+    let (_, pack) = made(&r, &p);
+    let item = pack.items()[&key("p1", "i0")].clone().expect("the item");
+    for picks in [vec![], vec![(dates.clone(), set.clone())], vec![(product.clone(), vec!["Loan".to_string()])], vec![(product, vec!["Loan".to_string()]), (dates.clone(), set)]] {
+        same(&r.author(&items[0].1, &picks, &[]).expect("the author's"), &item.compute(&picks, &[]).expect("the file's")).unwrap_or_else(|e| panic!("{picks:?}: {e}"));
+    }
+    assert!(item.compute(&vec![(dates, vec![String::new(), "2026-10-01".to_string()])], &[]).is_err(), "from a day is not up to it");
 }
 
 #[test]

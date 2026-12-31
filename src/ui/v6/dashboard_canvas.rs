@@ -248,7 +248,11 @@ impl MicroParquetApp {
         let head = egui::Rect::from_min_size(inner.min, egui::vec2(inner.width(), head_h));
         let mut buttons: Vec<(String, &'static str, Look, Act, Option<&'static str>)> = Vec::new();
         let filters_word = if item.immune { words::IMMUNE } else { words::FILTERS };
-        buttons.push((filters_word.to_string(), "immune", if item.immune { Look::Primary } else { Look::Plain }, Act::ToggleImmune(item.id.clone()), if look.author { None } else { Some(words::READ_ONLY) }));
+        // (a slicer is what filters: nothing filters its card)
+        let slicer = matches!(item.kind, DashItemKind::Slicer(_));
+        if !slicer {
+            buttons.push((filters_word.to_string(), "immune", if item.immune { Look::Primary } else { Look::Plain }, Act::ToggleImmune(item.id.clone()), if look.author { None } else { Some(words::READ_ONLY) }));
+        }
         buttons.push((theme::ph::ARROWS_OUT_SIMPLE.to_string(), "focus", Look::Plain, Act::Focus(Some(item.id.clone())), None));
         if look.author {
             buttons.push((theme::ph::X.to_string(), "delete", Look::Plain, Act::Delete(item.id.clone()), None));
@@ -414,6 +418,10 @@ impl MicroParquetApp {
             }
             DashItemKind::Image(_) => {
                 self.draw_static_item(child, body, item, 1.0);
+                return;
+            }
+            DashItemKind::Slicer(s) => {
+                self.dash_slicer_body(child, page, item, s, tag, m, acts);
                 return;
             }
             _ => {}

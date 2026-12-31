@@ -7,7 +7,7 @@ use crate::ui::prelude::*;
 use crate::ui::window_kit as kit;
 use micro_parquet::dashboard::{DashItemKind, Dashboard};
 use micro_parquet::jobs::JobKey;
-use micro_parquet::viewer_file::build::{build, Built, ItemPlan, Plan};
+use micro_parquet::viewer_file::build::{build, can_carry, Built, ItemPlan, Plan};
 use micro_parquet::viewer_file::crypt::LEAST_PASSWORD;
 use micro_parquet::viewer_file::file::{self, ending, key, Shown};
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,15 +43,15 @@ impl SaveDlg {
     }
 }
 
-/// The filters of the ticked pages: the key, the name, and what it is set to now.
-fn filters_of(dash: &Dashboard, pages: &BTreeSet<String>) -> Vec<(String, String, String)> {
+/// The filters of the ticked pages: the key, the name, what it is set to now, and whether the reader can have it.
+fn filters_of(dash: &Dashboard, pages: &BTreeSet<String>) -> Vec<(String, String, String, bool)> {
     let many = pages.len() > 1;
     let mut out = Vec::new();
     for p in dash.pages.iter().filter(|p| pages.contains(&p.id)) {
         let picks = p.active_picks();
         for f in &p.filters {
-            let now = picks.iter().find(|(_, g, _)| g.id == f.id).map_or_else(|| w::ALL.to_string(), |(_, _, v)| v.join(", "));
-            out.push((key(&p.id, &f.id), if many { format!("{} ({})", f.label, p.title) } else { f.label.clone() }, now));
+            let now = picks.iter().find(|(_, g, _)| g.id == f.id).map_or_else(|| w::ALL.to_string(), |(_, g, v)| micro_parquet::slicers::pick_words(g.kind, v));
+            out.push((key(&p.id, &f.id), if many { format!("{} ({})", f.label, p.title) } else { f.label.clone() }, now, can_carry(f)));
         }
     }
     out
@@ -68,7 +68,7 @@ impl MicroParquetApp {
             return;
         };
         let pages: BTreeSet<String> = dash.pages.iter().filter(|p| !p.items.is_empty()).map(|p| p.id.clone()).collect();
-        let filters = filters_of(dash, &pages).into_iter().map(|f| f.0).collect();
+        let filters = filters_of(dash, &pages).into_iter().filter(|f| f.3).map(|f| f.0).collect();
         self.shell6.viewer_save = Some(SaveDlg { pages, filters, ..Default::default() });
     }
 
@@ -78,7 +78,7 @@ impl MicroParquetApp {
         let pages: Vec<_> = dash.pages.iter().filter(|p| d.pages.contains(&p.id)).cloned().collect();
         let mut items = BTreeMap::new();
         for p in &pages {
-            for i in p.items.iter().filter(|i| !matches!(i.kind, DashItemKind::Text(_) | DashItemKind::Image(_))) {
+            for i in p.items.iter().filter(|i| !matches!(i.kind, DashItemKind::Text(_) | DashItemKind::Image(_) | DashItemKind::Slicer(_))) {
                 let made = self.dash_resolve(i).map(|r| {
                     let label = super::dashboard_canvas::card_title(i, Some(&r), None);
                     let table_title = r.data_tab.as_deref().and_then(|k| self.dash_index_of_key(k)).map(|n| self.tabs[n].title.clone()).unwrap_or_default();
@@ -136,8 +136,11 @@ impl MicroParquetApp {
                     if filters.is_empty() {
                         kit::note(ui, w::NO_FILTERS);
                     }
-                    for (id, name, now) in &filters {
-                        tick(ui, &mut d.filters, id, format!("{name}: {now}"), &mut rects, format!("Filter {name}"));
+                    for (id, name, now, can) in &filters {
+                        ui.add_enabled_ui(*can, |ui| tick(ui, &mut d.filters, id, format!("{name}: {now}"), &mut rects, format!("Filter {name}")));
+                    }
+                    if filters.iter().any(|f| !f.3) {
+                        kit::note(ui, w::AMOUNTS_NOTE);
                     }
                     if !filters.is_empty() {
                         kit::note(ui, w::FILTERS_NOTE);

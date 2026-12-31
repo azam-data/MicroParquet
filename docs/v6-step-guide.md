@@ -1000,7 +1000,7 @@ Dashboard.AddPage(title, layout = {Grid = {per_row = 2}}, filters = [], backgrou
 Adds a dashboard page.
   title (text; required): The name of a dashboard page.
   layout ("Columns", "Free" or {Grid = {per_row = 2}}; default {Grid = {per_row = 2}}): How the cards are laid out: the 12-column grid, free places, or a grid of 1 to 4 per row.
-  filters (list of records {id, label, tab, field, model, multi}; default []): The page's filters (at most 4); tab is the table's tab name.
+  filters (list of records {id, label, tab, field, model, multi, kind}; default []): The page's slicers (at most 8); tab is the table's tab name; kind is "Values", "NumberRange" or "DateRange".
   background (record {name, blake3} or none; default none): The design behind the page (one of the dashboard's library).
   slots (list of records {name, kind, rect}; default []): The empty places of the page's design.
   views (list of records; default []): The page's saved views (named filter picks).
@@ -1019,7 +1019,7 @@ Dashboard.EditPage(title, layout = {Grid = {per_row = 2}}, filters = [], backgro
 Replaces the group and every setting of a dashboard page; a setting left out goes back to its default.
   title (text; required): The name of a dashboard page.
   layout ("Columns", "Free" or {Grid = {per_row = 2}}; default {Grid = {per_row = 2}}): How the cards are laid out: the 12-column grid, free places, or a grid of 1 to 4 per row.
-  filters (list of records {id, label, tab, field, model, multi}; default []): The page's filters (at most 4); tab is the table's tab name.
+  filters (list of records {id, label, tab, field, model, multi, kind}; default []): The page's slicers (at most 8); tab is the table's tab name; kind is "Values", "NumberRange" or "DateRange".
   background (record {name, blake3} or none; default none): The design behind the page (one of the dashboard's library).
   slots (list of records {name, kind, rect}; default []): The empty places of the page's design.
   views (list of records; default []): The page's saved views (named filter picks).
@@ -1047,8 +1047,8 @@ Dashboard.AddCard(title, page, kind = "Chart", content = "", span = none, immune
 Adds a dashboard card (not a KPI card).
   title (text; required): The name of a dashboard card (not a KPI card).
   page (text; required): The dashboard page the card is on (its title).
-  kind ("Chart", "Pivot", "Text", "TableChart", "Extended" or "Picture"; default "Chart"): Chart: a chart tab; Pivot: a pivot tab; Text: a text box; TableChart: a chart drawn from a table; Extended: an extended chart form; Picture: a PNG or JPEG file.
-  content (tab name, file location, or a record; default ""): Chart and Pivot: the tab's name. Picture: {file}, the file's location (a backslash written twice). Text: {text, size, bold, align}. TableChart: {tab, chart}. Extended: the saved chart, tab is a tab name.
+  kind ("Chart", "Pivot", "Text", "TableChart", "Extended", "Slicer" or "Picture"; default "Chart"): Chart: a chart tab; Pivot: a pivot tab; Text: a text box; TableChart: a chart drawn from a table; Extended: an extended chart form; Slicer: one of the page's filters as a card; Picture: a PNG or JPEG file.
+  content (tab name, file location, or a record; default ""): Chart and Pivot: the tab's name. Picture: {file}, the file's location (a backslash written twice). Text: {text, size, bold, align}. TableChart: {tab, chart}. Extended: the saved chart, tab is a tab name. Slicer: {filter, look}, the id of one of the page's filters and "List", "Dropdown" or "Buttons".
   span (record {cols, height} or none; default none): Columns (3 to 12) and height of the card on a 12-column page; none: the card kind's own size.
   immune (true or false; default false): A click on another card does not filter this one.
   unit ("Crore", "Lakh", "Million", "Billion", "Thousand", "Absolute" or none; default none): The unit a pivot card shows money in; none: the app's unit.
@@ -1066,8 +1066,8 @@ Dashboard.EditCard(title, page, kind = "Chart", content = "", span = none, immun
 Replaces the group and every setting of a dashboard card (not a KPI card); a setting left out goes back to its default.
   title (text; required): The name of a dashboard card (not a KPI card).
   page (text; required): The dashboard page the card is on (its title).
-  kind ("Chart", "Pivot", "Text", "TableChart", "Extended" or "Picture"; default "Chart"): Chart: a chart tab; Pivot: a pivot tab; Text: a text box; TableChart: a chart drawn from a table; Extended: an extended chart form; Picture: a PNG or JPEG file.
-  content (tab name, file location, or a record; default ""): Chart and Pivot: the tab's name. Picture: {file}, the file's location (a backslash written twice). Text: {text, size, bold, align}. TableChart: {tab, chart}. Extended: the saved chart, tab is a tab name.
+  kind ("Chart", "Pivot", "Text", "TableChart", "Extended", "Slicer" or "Picture"; default "Chart"): Chart: a chart tab; Pivot: a pivot tab; Text: a text box; TableChart: a chart drawn from a table; Extended: an extended chart form; Slicer: one of the page's filters as a card; Picture: a PNG or JPEG file.
+  content (tab name, file location, or a record; default ""): Chart and Pivot: the tab's name. Picture: {file}, the file's location (a backslash written twice). Text: {text, size, bold, align}. TableChart: {tab, chart}. Extended: the saved chart, tab is a tab name. Slicer: {filter, look}, the id of one of the page's filters and "List", "Dropdown" or "Buttons".
   span (record {cols, height} or none; default none): Columns (3 to 12) and height of the card on a 12-column page; none: the card kind's own size.
   immune (true or false; default false): A click on another card does not filter this one.
   unit ("Crore", "Lakh", "Million", "Billion", "Thousand", "Absolute" or none; default none): The unit a pivot card shows money in; none: the app's unit.

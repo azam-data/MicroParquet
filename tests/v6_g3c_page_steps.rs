@@ -34,7 +34,7 @@ fn dash() -> Dashboard {
         id: "d1".into(),
         title: "Board".into(),
         pages: vec![
-            DashPage { id: "p1".into(), title: "Overview".into(), layout: PageLayout::Columns, items: vec![chart, kpi, pivot, text], filters: vec![PageFilter { id: "f1".into(), label: "Branch".into(), tab: "t1".into(), field: "Branch".into(), model: None, multi: false }], ..Default::default() },
+            DashPage { id: "p1".into(), title: "Overview".into(), layout: PageLayout::Columns, items: vec![chart, kpi, pivot, text], filters: vec![PageFilter { id: "f1".into(), label: "Branch".into(), tab: "t1".into(), field: "Branch".into(), model: None, multi: false, ..Default::default() }], ..Default::default() },
             DashPage { id: "p2".into(), title: "Detail".into(), layout: PageLayout::Grid { per_row: 3 }, items: vec![tchart], ..Default::default() },
         ],
         template_library: vec![TemplateRef { name: "Board pack".into(), blake3: "ab12".into() }],

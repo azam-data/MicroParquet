@@ -48,7 +48,7 @@ fn t3_a_html_page_data_carries_the_target_words_and_the_bands() {
     let dd = dir("p12t3_html");
     let (spec, value) = card(KpiVisual::Gauge);
     let item = ReportItem { id: "k".into(), title: "Deposits".into(), source: ItemSource::Kpi { spec, tab_key: "t1".into(), base: book(&dd), steps: vec![] }, data_tab: Some("t1".into()), scale: (1.0, 2, "BDT".into()) };
-    let plan = ReportPlan { title: "P".into(), pages: vec![ReportPage { id: "p1".into(), title: "P".into(), filters: vec![], values: vec![], items: vec![item] }], template_bytes: 0, temp_dir: dd.clone() };
+    let plan = ReportPlan { title: "P".into(), pages: vec![ReportPage { fixed: vec![], id: "p1".into(), title: "P".into(), filters: vec![], values: vec![], items: vec![item] }], template_bytes: 0, temp_dir: dd.clone() };
     let answers = vec![PageAnswers { page_id: "p1".into(), items: vec![ItemAnswers { item_id: "k".into(), filters: vec![], answers: vec![Answer { picks: vec![], path: vec![], data: ItemData::Kpi(Box::new(value)) }], numbers: 4, linked: Err("a card is one number".into()), cross: vec![] }] }];
     let all: Value = serde_json::from_str(&answers_json(&plan, &answers)).expect("json");
     let k = &all["pages"][0]["items"][0]["answers"][0]["k"];

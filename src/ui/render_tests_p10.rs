@@ -197,8 +197,8 @@ fn d1_a_filter_on_a_data_field_filters_the_linked_item_and_the_other_item_says_i
         assert_eq!(rig.app.project.dashboard.as_ref().expect("d").pages[0].state.filter_picks[0], None, "{what}");
         let ItemData::Chart(c) = rig.app.dashboard_ui.items["i1"].data.as_ref().expect("numbers") else { panic!("chart") };
         assert_eq!(c.total_rows, 60, "{what}: Clear puts every row back");
-        // the fifth filter is refused
-        for i in 0..3 {
+        // the ninth filter is refused
+        for i in 0..7 {
             let d = rig.app.project.dashboard.as_mut().expect("d");
             d.pages[0].filters.push(PageFilter { id: format!("x{i}"), label: format!("X{i}"), tab: f.tab.clone(), field: "Region".into(), ..Default::default() });
         }
@@ -208,13 +208,13 @@ fn d1_a_filter_on_a_data_field_filters_the_linked_item_and_the_other_item_says_i
             click_named(&mut rig, "Add filter");
             rig.draw(3);
         }
-        assert!(rig.app.dashboard_ui.v6.menu.is_none(), "{what}: the fifth filter is refused (the button is off and says why on hover)");
+        assert!(rig.app.dashboard_ui.v6.menu.is_none(), "{what}: the ninth filter is refused (the button is off and says why on hover)");
         // the cross removes a filter (the first extra one: with egui 0.38's text widths the fourth pill no longer fits the narrowest bar)
         click_named(&mut rig, "Filter X0");
         rig.draw(3);
         click_named(&mut rig, "Remove this slicer");
         rig.draw(3);
-        assert_eq!(rig.app.project.dashboard.as_ref().expect("d").pages[0].filters.len(), 3, "{what}");
+        assert_eq!(rig.app.project.dashboard.as_ref().expect("d").pages[0].filters.len(), 7, "{what}");
     }
 }
 

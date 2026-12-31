@@ -3,7 +3,7 @@
 use micro_parquet::dashboard::*;
 
 fn filter(id: &str, label: &str) -> PageFilter {
-    PageFilter { id: id.into(), label: label.into(), tab: "t1".into(), field: label.into(), model: None, multi: true }
+    PageFilter { id: id.into(), label: label.into(), tab: "t1".into(), field: label.into(), model: None, multi: true, ..Default::default() }
 }
 
 fn page() -> DashPage {
@@ -88,7 +88,7 @@ fn v1_d_an_old_dashboard_file_without_views_loads_and_a_page_without_views_write
 #[test]
 fn v1_e_a_view_can_follow_the_latest_period_of_a_period_filter_by_time_not_by_text() {
     let mut p = DashPage { id: "p1".into(), title: "Page 1".into(), ..Default::default() };
-    p.add_filter(PageFilter { id: "f1".into(), label: "Month".into(), tab: "t1".into(), field: "Open Date \u{b7} Month-Year".into(), model: None, multi: false }).expect("f1");
+    p.add_filter(PageFilter { id: "f1".into(), label: "Month".into(), tab: "t1".into(), field: "Open Date \u{b7} Month-Year".into(), model: None, multi: false, ..Default::default() }).expect("f1");
     p.add_filter(filter("f2", "Wing")).expect("f2");
     pick(&mut p, 0, &["Dec 2025"]);
     pick(&mut p, 1, &["Islami"]);
