@@ -143,7 +143,7 @@ impl Settings {
         let path = settings_path(root);
         // through a temporary file, so a crash or a full disk never leaves half a settings file
         let tmp = path.with_extension(format!("json.tmp{}", std::process::id()));
-        std::fs::write(&tmp, text).with_context(|| format!("Could not save {}", path.display()))?;
+        crate::whole_file::write_through(&tmp, text).with_context(|| format!("Could not save {}", path.display()))?;
         std::fs::rename(&tmp, &path).map_err(|e| {
             let _ = std::fs::remove_file(&tmp);
             anyhow::anyhow!("Could not save {}: {}", path.display(), e)

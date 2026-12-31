@@ -54,6 +54,8 @@ pub enum JobOutput {
     ViewerBuilt(Box<crate::viewer_file::build::Built>),
     ViewerSaved(PathBuf, u64),
     ViewerOpened(Box<crate::viewer_file::file::Pack>),
+    /// An Excel, JSON or web page file, or a folder of tables, that was read.
+    FileOpened(Box<crate::file_open::OpenedFile>),
     /// A project with its data that was unlocked, and one that was saved.
     ProjectDataOpened(Box<crate::project_data::Opened>),
     ProjectDataSaved(PathBuf, crate::project_data::Saved),
@@ -814,6 +816,14 @@ fn sidecar_note(output: &Path, failures: Option<&[ParseFailure]>) -> String {
     }
 }
 
+/// A tab's rows as a Parquet file: in one pass when the tab is a plain CSV file, else through its steps.
+fn write_parquet(source: &TabSource, steps: &[TransformStep], temp_dir: &Path, to: &Path, dialect: ParquetDialect, ctx: &JobCtx) -> Result<ExportPath> {
+    match crate::fast_convert::source_to_parquet(source, steps, temp_dir, dialect, to, ctx)? {
+        Some(_) => Ok(ExportPath::Streamed),
+        None => export_to_parquet(compile_tab_lazy(source, steps, temp_dir)?, to, dialect, ExportMode::Auto),
+    }
+}
+
 /// Exports a tab's view to Parquet through a temporary name. `sidecar` = parse failures to list
 /// next to the file ("Export anyway").
 pub fn export_tab_parquet(
@@ -826,8 +836,7 @@ pub fn export_tab_parquet(
     ctx: &JobCtx,
 ) -> Result<ExportOutcome> {
     ctx.set_progress(format!("Writing {}…", display_name(out_path)), None);
-    let lf = compile_tab_lazy(source, steps, temp_dir)?;
-    let how = write_atomic(out_path, ctx, |tmp| export_to_parquet(lf, tmp, dialect, ExportMode::Auto))?;
+    let how = write_atomic(out_path, ctx, |tmp| write_parquet(source, steps, temp_dir, tmp, dialect, ctx))?;
     let mut message = format!("✅ Exported view to {:?} ({})", out_path, how.note());
     message.push_str(&sidecar_note(out_path, sidecar));
     Ok(ExportOutcome { message, path_used: Some(how), written: Some(out_path.to_path_buf()) })
@@ -1058,8 +1067,7 @@ pub fn convert_csv_to_parquet(
 ) -> Result<ExportOutcome> {
     ctx.set_progress(format!("Converting {}…", display_name(csv_path)), None);
     let src = TabSource::SingleFile { path: csv_path.to_path_buf(), is_parquet: false, config };
-    let lf = compile_tab_lazy(&src, &[], temp_dir)?;
-    let how = write_atomic(out_path, ctx, |tmp| export_to_parquet(lf, tmp, dialect, ExportMode::Auto))?;
+    let how = write_atomic(out_path, ctx, |tmp| write_parquet(&src, &[], temp_dir, tmp, dialect, ctx))?;
     let orig_mb = csv_path.metadata().map(|m| m.len() as f64 / 1_048_576.0).unwrap_or(0.0);
     let new_mb = out_path.metadata().map(|m| m.len() as f64 / 1_048_576.0).unwrap_or(0.0);
     Ok(ExportOutcome {
@@ -1670,7 +1678,6 @@ pub struct ModelRowsRequest {
     pub data: crate::model::ModelTab,
     pub lookup: crate::model::ModelTab,
     pub temp_dir: PathBuf,
-    pub file_stamp: u64,
 }
 
 pub struct ModelRowsResult {
@@ -1689,10 +1696,7 @@ pub fn compute_model_rows(req: ModelRowsRequest, ctx: &JobCtx) -> Result<ModelRo
         ModelList::Unmatched => (crate::model::unmatched_rows(&req.link, &req.data, &req.lookup, &req.temp_dir)?, format!("Unmatched rows: {}", crate::model::link_name(&req.data.title, &req.lookup.title)), "model_unmatched"),
     };
     ctx.check()?;
-    std::fs::create_dir_all(&req.temp_dir).with_context(|| "The temporary folder could not be made")?;
-    let path = req.temp_dir.join(format!("{}_{}_{}.parquet", stem, std::process::id(), req.file_stamp));
-    let f = std::fs::File::create(&path).with_context(|| format!("The list could not be written to {}", path.display()))?;
-    polars::prelude::ParquetWriter::new(f).finish(&mut df).context("The list could not be written")?;
+    let path = crate::fast_copies::write_table(&req.temp_dir, stem, &mut df).context("The list could not be written")?;
     Ok(ModelRowsResult { title, source: TabSource::SingleFile { path, is_parquet: true, config: IngestionConfig::default() }, rows: df.height() })
 }
 

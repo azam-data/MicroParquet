@@ -22,7 +22,8 @@ impl MicroParquetApp {
             Some((_, false)) => return Err(words::UPDATING.to_string()),
             None => {
                 let labels = tab.steps.iter().rev().find_map(|s| s.as_pivot_spec()).map(|s| s.rows.len()).unwrap_or(0);
-                // every row from the engine, never the page on screen
+                // every row from the engine, never the page on screen; the pivot's kept rows are used, the file is not read again
+                let _screen = micro_parquet::fast_rows::on_screen();
                 let df = compile_tab_lazy(&tab.source, &tab.steps, &self.paths.temp_dir)
                     .and_then(|lf| Ok(lf.limit(rich_table::MAX_ROWS as u32 + 1).collect()?))
                     .map_err(|e| format!("The pivot could not be copied: {e:#}"))?;

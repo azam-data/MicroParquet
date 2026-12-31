@@ -502,9 +502,7 @@ pub fn typed_scan(
     config: &IngestionConfig,
     temp_dir: &Path,
 ) -> Result<std::sync::Arc<TypedScan>> {
-    let key = file_stamp(path).and_then(|st| {
-        serde_json::to_string(config).ok().map(|cfg| format!("{}|{}|{}", st, is_parquet, cfg))
-    });
+    let key = scan_key(path, is_parquet, config);
     if let Some(k) = &key {
         if let Some(hit) = scan_cache().lock().ok().and_then(|c| c.get(k).cloned()) {
             return Ok(hit);
@@ -512,15 +510,22 @@ pub fn typed_scan(
     }
     TYPED_SCAN_RUNS.with(|c| c.set(c.get() + 1));
     let result = std::sync::Arc::new(run_typed_scan(path, is_parquet, config, temp_dir)?);
-    if let Some(k) = key {
-        if let Ok(mut c) = scan_cache().lock() {
-            if c.len() >= 64 {
-                c.clear();
-            }
-            c.insert(k, result.clone());
-        }
-    }
+    keep_scan(key, &result);
     Ok(result)
+}
+
+pub(crate) fn scan_key(path: &Path, is_parquet: bool, config: &IngestionConfig) -> Option<String> {
+    let stamp = file_stamp(path)?;
+    serde_json::to_string(config).ok().map(|cfg| format!("{stamp}|{is_parquet}|{cfg}"))
+}
+
+pub(crate) fn keep_scan(key: Option<String>, result: &std::sync::Arc<TypedScan>) {
+    if let (Some(k), Ok(mut c)) = (key, scan_cache().lock()) {
+        if c.len() >= 64 {
+            c.clear();
+        }
+        c.insert(k, result.clone());
+    }
 }
 
 fn run_typed_scan(
@@ -1146,7 +1151,7 @@ impl<R: Read> Read for CountingReader<R> {
 }
 
 /// The separator as a byte: tab, or one plain keyboard character that is not the double quote.
-fn separator_byte(sep: char) -> Result<u8> {
+pub(crate) fn separator_byte(sep: char) -> Result<u8> {
     crate::schema_templates::separator_problem(sep).map_or(Ok(sep as u8), |why| Err(anyhow::anyhow!(why)))
 }
 
@@ -1205,23 +1210,23 @@ pub fn build_lazy_pipeline(
         return apply_renames(lf.with_columns(exprs), config);
     }
 
-    let mut lf = scan_csv_text(path, config, temp_dir)?;
+    let lf = scan_csv_text(path, config, temp_dir)?;
     check_dr_cr_conventions(path, false, config, temp_dir)?;
+    apply_renames(typed_columns(lf, config), config)
+}
 
-    let exprs: Vec<Expr> = config
-        .kept()
-        .map(|c| typed_expr(raw_text_expr(c, config), c, config).alias(&c.name))
-        .collect();
-    if !exprs.is_empty() {
-        lf = lf.with_columns(exprs);
-    }
+/// The text columns of a CSV file as the types of "Columns and types", under the file's own names.
+pub(crate) fn typed_columns(lf: LazyFrame, config: &IngestionConfig) -> LazyFrame {
+    lf.with_columns(typed_exprs(config))
+}
 
-    apply_renames(lf, config)
+pub(crate) fn typed_exprs(config: &IngestionConfig) -> Vec<Expr> {
+    config.kept().map(|c| typed_expr(raw_text_expr(c, config), c, config).alias(&c.name)).collect()
 }
 
 /// The schema's "Rename to" names (Phase 6 U1), applied after typing, Dr/Cr and masking and before
 /// any step. A name that is empty or used twice stops the load with the reason.
-fn apply_renames(lf: LazyFrame, config: &IngestionConfig) -> Result<LazyFrame> {
+pub(crate) fn apply_renames(lf: LazyFrame, config: &IngestionConfig) -> Result<LazyFrame> {
     if let Some((_, why)) = config.rename_problems().first() {
         anyhow::bail!("Columns and types: {}", why);
     }
@@ -1308,6 +1313,12 @@ fn old_clean_expr(e: Expr) -> Expr {
 
 /// Reads a CSV with every configured column as text (no typing yet).
 fn scan_csv_text(path: &Path, config: &IngestionConfig, temp_dir: &Path) -> Result<LazyFrame> {
+    let (file, skip_rows) = text_file_of(path, config, temp_dir)?;
+    scan_text(&file, skip_rows, config)
+}
+
+/// The file whose text is read for `path` (a copy when its encoding or its lines have to be put right first) and the title lines to skip.
+pub(crate) fn text_file_of(path: &Path, config: &IngestionConfig, temp_dir: &Path) -> Result<(PathBuf, usize)> {
     let sep = separator_byte(config.separator)?;
     let mut actual_csv_path = match config.encoding {
         CsvTextEncoding::Utf8 => path.to_path_buf(),
@@ -1319,13 +1330,18 @@ fn scan_csv_text(path: &Path, config: &IngestionConfig, temp_dir: &Path) -> Resu
         actual_csv_path = heal_broken_csv_file(&actual_csv_path, temp_dir, sep, skip_rows)?;
         skip_rows = 0;
     }
+    Ok((actual_csv_path, skip_rows))
+}
 
+/// Every column of a CSV file as text.
+pub(crate) fn scan_text(file: &Path, skip_rows: usize, config: &IngestionConfig) -> Result<LazyFrame> {
+    let sep = separator_byte(config.separator)?;
     let mut schema = Schema::with_capacity(config.columns.len());
     for col_cfg in &config.columns {
         schema.with_column(col_cfg.name.clone().into(), DataType::String);
     }
 
-    let mut lf = LazyCsvReader::new(&actual_csv_path)
+    let mut lf = LazyCsvReader::new(file)
         .with_separator(sep)
         .with_skip_rows(skip_rows)
         .with_dtype_overwrite(Some(Arc::new(schema)))
@@ -4214,14 +4230,14 @@ pub fn export_to_parquet_stream(
     export_to_parquet(lf, out_path, dialect, ExportMode::Auto).map(|_| ())
 }
 
-fn parquet_compression(dialect: ParquetDialect) -> ParquetCompression {
+pub(crate) fn parquet_compression(dialect: ParquetDialect) -> ParquetCompression {
     match dialect {
         ParquetDialect::ArchiveZstd => ParquetCompression::Zstd(None),
         ParquetDialect::PowerBiSnappy => ParquetCompression::Snappy,
     }
 }
 
-const PARQUET_ROW_GROUP: usize = 122_880;
+pub(crate) const PARQUET_ROW_GROUP: usize = 122_880;
 
 pub fn export_to_parquet(
     lf: LazyFrame,

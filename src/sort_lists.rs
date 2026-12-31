@@ -241,7 +241,7 @@ pub fn save_list(dir: &Path, list: &SortList) -> Result<PathBuf> {
         }
     }
     let text = serde_json::to_string_pretty(&list).context("Could not write the list")?;
-    std::fs::write(&path, text).with_context(|| format!("Could not save {}", path.display()))?;
+    crate::whole_file::save(&path, text).with_context(|| format!("Could not save {}", path.display()))?;
     Ok(path)
 }
 

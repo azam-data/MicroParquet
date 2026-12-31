@@ -171,7 +171,7 @@ impl MicroParquetApp {
                     let needs_template = d == BatchDirection::CsvToParquet
                         && s == BatchSchemaStrategy::MasterSchemaTemplate
                         && self.batch_modal.loaded_template.is_none();
-                    let batch_running = self.jobs.active_long().is_some_and(|a| a.label == "Batch conversion");
+                    let batch_running = self.jobs.kind_busy(JobKind::Batch);
 
                     if needs_template {
                         ui.colored_label(
@@ -241,7 +241,7 @@ impl MicroParquetApp {
                         && self.batch_modal.loaded_template.is_none();
                     let have_folders = self.batch_modal.input_folder.is_some()
                         && self.batch_modal.output_folder.is_some();
-                    let batch_running = self.jobs.active_long().is_some_and(|a| a.label == "Batch conversion");
+                    let batch_running = self.jobs.kind_busy(JobKind::Batch);
 
                     ui.horizontal_wrapped(|ui| {
                         let run = ui

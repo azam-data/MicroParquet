@@ -96,7 +96,7 @@ pub fn save_psr_new(date: NaiveDate, f: &PsrFile, source: &str) -> Result<PathBu
         "weightages": f.weightages,
     });
     let tmp = dir.join(format!(".{}.{}.tmp", name, std::process::id()));
-    std::fs::write(&tmp, serde_json::to_string_pretty(&body)?).with_context(|| format!("Could not write {}", path.display()))?;
+    crate::whole_file::write_through(&tmp, serde_json::to_string_pretty(&body)?).with_context(|| format!("Could not write {}", path.display()))?;
     // `hard_link` fails when the name appeared meanwhile, so even a race never overwrites a file
     let linked = std::fs::hard_link(&tmp, &path);
     let _ = std::fs::remove_file(&tmp);

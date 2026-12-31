@@ -108,7 +108,13 @@ pub fn rows_of(source: &TabSource, temp_dir: &Path) -> Option<LazyFrame> {
         let made = {
             // the copy is made from the file
             let _file = crate::fast_rows::off_screen();
-            crate::engine::compile_tab_lazy(source, &[], temp_dir).and_then(|lf| write(lf, &copy))
+            write_as(&copy, |part| {
+                let ctx = crate::jobs::JobCtx::inert();
+                match crate::fast_convert::source_to_parquet(source, &[], temp_dir, ParquetDialect::PowerBiSnappy, part, &ctx)? {
+                    Some(_) => Ok(()),
+                    None => write_rows(crate::engine::compile_tab_lazy(source, &[], temp_dir)?, part),
+                }
+            })
         };
         if made.is_err() {
             failed().push(key);
@@ -125,6 +131,14 @@ static WRITING: Mutex<()> = Mutex::new(());
 
 /// Writes rows as a copy, under another name until it is whole.
 pub(crate) fn write(lf: LazyFrame, copy: &Path) -> Result<()> {
+    write_as(copy, |part| write_rows(lf, part))
+}
+
+fn write_rows(lf: LazyFrame, part: &Path) -> Result<()> {
+    crate::engine::export_to_parquet(lf, part, ParquetDialect::PowerBiSnappy, crate::engine::ExportMode::Auto).map(|_| ())
+}
+
+fn write_as(copy: &Path, rows_to: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
     let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
     if copy.is_file() {
         return Ok(());
@@ -133,8 +147,7 @@ pub(crate) fn write(lf: LazyFrame, copy: &Path) -> Result<()> {
         IN_USE.with(|u| crate::fast_copies::make_room(folder, &u.borrow()));
     }
     let part = copy.with_extension(format!("part{}", std::process::id()));
-    let written = crate::engine::export_to_parquet(lf, &part, ParquetDialect::PowerBiSnappy, crate::engine::ExportMode::Auto)
-        .and_then(|_| std::fs::rename(&part, copy).context("The copy could not be named"));
+    let written = rows_to(&part).and_then(|_| std::fs::rename(&part, copy).context("The copy could not be named"));
     if written.is_err() {
         let _ = std::fs::remove_file(&part);
     }

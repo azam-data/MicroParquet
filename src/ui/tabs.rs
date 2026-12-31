@@ -1,5 +1,6 @@
 //! Screen module `tabs` (moved out of main.rs by Phase 3 R1).
 
+use micro_parquet::file_open::OpenAsk;
 use crate::ui::prelude::*;
 
 /// Where a stored tab index points after the tab at `closed` is removed, leaving `new_len` tabs.
@@ -87,55 +88,11 @@ impl MicroParquetApp {
         }
 
         if ext == "xlsx" {
-            self.initiate_xlsx_open(path);
+            self.open_on_worker(OpenAsk::Workbook(path));
             return;
         }
-
         if matches!(ext.as_str(), "json" | "ndjson" | "jsonl" | "html" | "htm") {
-            let label = path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("imported_table")
-                .to_string();
-            let mut of_tables = 1;
-            let res = match ext.as_str() {
-                "json" => micro_parquet::connectors::read_json_file(&path).map(|t| (t.df, t.warnings)),
-                "ndjson" | "jsonl" => micro_parquet::connectors::read_ndjson_file(&path).map(|t| (t.df, t.warnings)),
-                _ => std::fs::read_to_string(&path)
-                    .map_err(|e| anyhow::anyhow!(e))
-                    .and_then(|html| micro_parquet::connectors::read_html_tables(&html))
-                    .and_then(|v| match micro_parquet::connectors::largest_table(v) {
-                        None => anyhow::bail!("No HTML <table> found in {}", path.display()),
-                        Some((t, n)) => {
-                            of_tables = n;
-                            Ok((t.df, t.warnings))
-                        }
-                    }),
-            };
-            match res {
-                Ok((df, warnings)) => {
-                    let warn_note = if warnings.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" ({} warning(s))", warnings.len())
-                    };
-                    match self.open_in_memory_df_with_source(&label, df, Some(path), None) {
-                        Ok(_) => {
-                            let msg = if of_tables > 1 { format!("Loaded '{label}', the largest of {of_tables} tables{warn_note}.") } else { format!("Loaded '{label}'{warn_note}.") };
-                            self.shell6.connector_status = Some(msg.clone());
-                            self.status_message = msg;
-                            if !warnings.is_empty() {
-                                self.import_warnings_modal = Some(crate::app::ImportWarningsModal {
-                                    source_label: label,
-                                    warnings,
-                                });
-                            }
-                        }
-                        Err(e) => self.status_message = e,
-                    }
-                }
-                Err(e) => self.status_message = format!("Could not import {}: {e}", path.display()),
-            }
+            self.open_on_worker(OpenAsk::Table(path));
             return;
         }
 

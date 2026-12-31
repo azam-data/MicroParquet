@@ -602,7 +602,7 @@ pub fn save_theme(dir: &Path, spec: &ThemeSpec) -> Result<PathBuf> {
     std::fs::create_dir_all(dir).with_context(|| format!("Could not create themes folder {}", dir.display()))?;
     let file = dir.join(crate::paths::default_export_file_name(&spec.name, "json"));
     let text = serde_json::to_string_pretty(spec).context("Could not serialise theme")?;
-    std::fs::write(&file, text + "\n").with_context(|| format!("Could not write theme {}", file.display()))?;
+    crate::whole_file::save(&file, text + "\n").with_context(|| format!("Could not write theme {}", file.display()))?;
     Ok(file)
 }
 

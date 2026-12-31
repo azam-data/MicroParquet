@@ -1189,16 +1189,12 @@ impl CustomBucketDef {
     }
 
     pub fn save_custom_preset(buckets_file: &Path, new_preset: CustomBucketDef) -> anyhow::Result<()> {
-        let mut customs: Vec<CustomBucketDef> = std::fs::read_to_string(buckets_file)
-            .ok()
-            .and_then(|txt| serde_json::from_str(&txt).ok())
-            .unwrap_or_default();
-
+        let mut customs: Vec<CustomBucketDef> = crate::whole_file::read_list(buckets_file)?;
         customs.retain(|p| !p.name.eq_ignore_ascii_case(&new_preset.name));
         customs.push(new_preset);
 
         let json = serde_json::to_string_pretty(&customs)?;
-        std::fs::write(buckets_file, json)?;
+        crate::whole_file::save(buckets_file, json)?;
         Ok(())
     }
 }
@@ -1419,10 +1415,10 @@ impl RateBandDef {
     }
 
     pub fn save_custom_preset(file: &Path, new_preset: RateBandDef) -> anyhow::Result<()> {
-        let mut customs: Vec<RateBandDef> = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let mut customs: Vec<RateBandDef> = crate::whole_file::read_list(file)?;
         customs.retain(|p| !p.name.eq_ignore_ascii_case(&new_preset.name));
         customs.push(new_preset);
-        std::fs::write(file, serde_json::to_string_pretty(&customs)?)?;
+        crate::whole_file::save(file, serde_json::to_string_pretty(&customs)?)?;
         Ok(())
     }
 }

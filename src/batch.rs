@@ -5,7 +5,7 @@
 };
 use crate::jobs::{write_atomic, Cancelled, JobCtx};
 use crate::models::{
-    BatchDirection, BatchSchemaStrategy, IngestionConfig, MacroRecipe, ParquetDialect, RowCountCheck, TabSource,
+    BatchDirection, BatchSchemaStrategy, IngestionConfig, MacroRecipe, ParquetDialect, ParseFailure, RowCountCheck, TabSource,
 };
 use anyhow::{Context, Result};
 use polars::prelude::*;
@@ -177,6 +177,20 @@ fn recipe_pipeline(source: &TabSource, recipe: &MacroRecipe, temp_dir: &Path) ->
     crate::engine::compile_tab_lazy(source, &recipe.steps, temp_dir)
 }
 
+/// Writes one CSV file as Parquet to `out` (after a recipe's steps, when there is one). Gives the values that did not convert.
+#[allow(clippy::too_many_arguments)]
+fn convert_csv(source: &TabSource, path: &Path, cfg: &IngestionConfig, recipe: Option<&MacroRecipe>, dialect: ParquetDialect, temp_dir: &Path, out: &Path, ctx: &JobCtx) -> Result<Vec<ParseFailure>> {
+    let lf = match recipe {
+        Some(r) => recipe_pipeline(source, r, temp_dir)?,
+        None => match crate::fast_convert::csv_to_parquet(path, cfg, &[], temp_dir, dialect, out, ctx)? {
+            Some(done) => return Ok(done.failures),
+            None => build_lazy_pipeline(path, false, cfg, temp_dir)?,
+        },
+    };
+    export_to_parquet_stream(lf, out, dialect)?;
+    compute_parse_failures(path, false, cfg, temp_dir)
+}
+
 /// As `run_folder_mirror_batch`, with progress and cancel. A cancel stops before the next file;
 /// every output file is written through a temporary name, so no half-written file is left, and
 /// the log lists what was done plus a CANCELLED line. v6 E2: with a `recipe`, its steps run on every file before it is
@@ -315,15 +329,14 @@ pub fn run_folder_mirror_batch_ctx(
                             error: NEW_KEY_LOG_MESSAGE.to_string(),
                         });
                     }
-                    let lf = match recipe {
-                        Some(r) => recipe_pipeline(&masked_source, r, temp_dir)?,
-                        None => build_lazy_pipeline(src_path, false, &cfg, temp_dir)?,
-                    };
-                    write_atomic(&out_parquet, ctx, |t| export_to_parquet_stream(lf, t, parquet_dialect))?;
-                    let fails: usize = compute_parse_failures(src_path, false, &cfg, temp_dir)?
-                        .iter()
-                        .map(|f| f.count)
-                        .sum();
+                    // the lines are counted while the file is converted
+                    let lines = std::thread::scope(|s| -> Result<(usize, usize)> {
+                        let lines = s.spawn(|| count_nonempty_lines(src_path));
+                        let failures = write_atomic(&out_parquet, ctx, |t| convert_csv(&masked_source, src_path, &cfg, recipe, parquet_dialect, temp_dir, t, ctx))?;
+                        let lines = lines.join().unwrap_or_else(|_| Err(anyhow::anyhow!("The lines of {} could not be counted", src_path.display())))?;
+                        Ok((lines, failures.iter().map(|f| f.count).sum()))
+                    });
+                    let (nonempty_lines, fails) = lines?;
                     let written = LazyFrame::scan_parquet(&out_parquet, ScanArgsParquet::default())?;
                     let (rows, sum) = totals_of(written)?;
                     // the lines of the file are compared with the rows read from it, before a recipe's steps
@@ -332,7 +345,7 @@ pub fn run_folder_mirror_batch_ctx(
                         None => rows,
                     };
                     let check = RowCountCheck {
-                        nonempty_lines: count_nonempty_lines(src_path)?,
+                        nonempty_lines,
                         skip_rows: cfg.skip_rows,
                         parsed_rows,
                         ..Default::default()

@@ -12,6 +12,8 @@ use anyhow::{anyhow, bail, Context, Result};
 use polars::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
+pub use crate::xlsx_read::{read_xlsx_sheet, read_xlsx_sheet_ctx};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -21,6 +23,8 @@ pub enum ImportWarning {
     MergedCells { count: usize, sample: String },
     NumbersStoredAsText { column: String, count: usize },
     SkippedFile { file: String, reason: String },
+    /// Formulas the workbook holds without what they came to (it was written by another program and never opened in Excel).
+    FormulasWithoutResult { count: usize, sample: String },
 }
 
 impl std::fmt::Display for ImportWarning {
@@ -33,6 +37,10 @@ impl std::fmt::Display for ImportWarning {
             ImportWarning::NumbersStoredAsText { column, count } => write!(
                 f,
                 "Column '{column}' has {count} number(s) stored as text. Check or convert before summing."
+            ),
+            ImportWarning::FormulasWithoutResult { count, sample } => write!(
+                f,
+                "{count} formula(s) have no saved result (first: {sample}) and are blank here. Open the workbook in Excel, save it and import it again."
             ),
             ImportWarning::SkippedFile { file, reason } => {
                 write!(f, "Skipped '{file}': {reason}")
@@ -74,7 +82,7 @@ pub enum DateFormatGuess {
 
 // ----------------------------------------------------------------------------- XML / Entity helpers
 
-fn unescape_xml(s: &str) -> String {
+pub(crate) fn unescape_xml(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     while let Some(at) = rest.find('&') {
@@ -139,14 +147,13 @@ fn cell_of(text: &str) -> RawCell {
     }
 }
 
-fn attr_val<'a>(tag: &'a str, key: &str) -> Option<&'a str> {
-    let needle = format!("{key}=\"");
-    let start = tag.find(&needle)? + needle.len();
+pub(crate) fn attr_val<'a>(tag: &'a str, key: &str) -> Option<&'a str> {
+    let start = tag.match_indices(key).map(|(i, _)| i + key.len()).find(|&i| tag[i..].starts_with("=\""))? + 2;
     let end = tag[start..].find('"')? + start;
     Some(&tag[start..end])
 }
 
-fn col_letters_to_index(cell_ref: &str) -> Option<usize> {
+pub(crate) fn col_letters_to_index(cell_ref: &str) -> Option<usize> {
     let mut idx: usize = 0;
     let mut found = false;
     for b in cell_ref.bytes() {
@@ -160,15 +167,20 @@ fn col_letters_to_index(cell_ref: &str) -> Option<usize> {
     if found && idx > 0 { Some(idx - 1) } else { None }
 }
 
-fn read_zip_text(zip: &mut ::zip::ZipArchive<std::fs::File>, name: &str) -> Option<String> {
-    let mut f = zip.by_name(name).ok()?;
+/// A part of the workbook. `None` when the workbook has no such part; one that is there but damaged is an error, not an empty one.
+pub(crate) fn read_zip_text(zip: &mut ::zip::ZipArchive<std::fs::File>, name: &str) -> Result<Option<String>> {
+    let mut f = match zip.by_name(name) {
+        Ok(f) => f,
+        Err(::zip::result::ZipError::FileNotFound) => return Ok(None),
+        Err(e) => return Err(anyhow!("The workbook is damaged ({name}: {e})")),
+    };
     let mut s = String::new();
-    f.read_to_string(&mut s).ok()?;
-    Some(s)
+    f.read_to_string(&mut s).map_err(|e| anyhow!("The workbook is damaged ({name}: {e})"))?;
+    Ok(Some(s))
 }
 
 /// The text of a cell or of a shared string: all its `<t>` parts, one after the other.
-fn xml_texts(block: &str) -> String {
+pub(crate) fn xml_texts(block: &str) -> String {
     let mut text = String::new();
     let mut b = block;
     while let Some(at) = b.find("<t") {
@@ -189,7 +201,7 @@ fn xml_texts(block: &str) -> String {
     text.replace("_x000D_", "\r")
 }
 
-fn parse_shared_strings(xml: &str) -> Vec<String> {
+pub(crate) fn parse_shared_strings(xml: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = xml;
     while let Some(si_start) = rest.find("<si") {
@@ -213,7 +225,7 @@ pub fn list_xlsx_sheets(path: &Path) -> Result<Vec<XlsxSheetInfo>> {
     let file = std::fs::File::open(path).with_context(|| format!("Cannot open {}", path.display()))?;
     let mut zip = ::zip::ZipArchive::new(file).context("Not a valid .xlsx ZIP archive")?;
 
-    let rels_xml = read_zip_text(&mut zip, "xl/_rels/workbook.xml.rels").unwrap_or_default();
+    let rels_xml = read_zip_text(&mut zip, "xl/_rels/workbook.xml.rels")?.unwrap_or_default();
     let mut rels: HashMap<String, String> = HashMap::new();
     let mut r = rels_xml.as_str();
     while let Some(pos) = r.find("<Relationship ") {
@@ -235,7 +247,7 @@ pub fn list_xlsx_sheets(path: &Path) -> Result<Vec<XlsxSheetInfo>> {
         r = &after[end + 1..];
     }
 
-    let wb_xml = read_zip_text(&mut zip, "xl/workbook.xml")
+    let wb_xml = read_zip_text(&mut zip, "xl/workbook.xml")?
         .ok_or_else(|| anyhow!("xl/workbook.xml missing in {}", path.display()))?;
     let mut sheets = Vec::new();
     let mut w = wb_xml.as_str();
@@ -272,32 +284,53 @@ enum RawCell {
 
 impl RawCell {
     fn is_empty(&self) -> bool {
+        matches!(self, RawCell::Empty) || matches!(self, RawCell::Text(s) if s.trim().is_empty())
+    }
+}
+
+/// What a cell of a table being read holds, wherever it is kept.
+#[derive(Clone, Copy)]
+pub(crate) enum CellRef<'a> {
+    Empty,
+    Number(f64),
+    Text(&'a str),
+    Bool(bool),
+}
+
+impl<'a> CellRef<'a> {
+    fn is_empty(self) -> bool {
         match self {
-            RawCell::Empty => true,
-            RawCell::Text(s) => s.trim().is_empty(),
+            CellRef::Empty => true,
+            CellRef::Text(s) => s.trim().is_empty(),
             _ => false,
         }
     }
 
-    fn as_text(&self) -> String {
+    pub(crate) fn as_text(self) -> Cow<'a, str> {
         match self {
-            RawCell::Empty => String::new(),
-            RawCell::Number(v) => {
-                if v.fract() == 0.0 && v.abs() < 1e15 {
-                    format!("{}", *v as i64)
-                } else {
-                    format!("{v}")
-                }
-            }
-            RawCell::Text(s) => s.clone(),
-            RawCell::Bool(b) => if *b { "true".into() } else { "false".into() },
+            CellRef::Empty => "".into(),
+            CellRef::Number(v) if v.fract() == 0.0 && v.abs() < 1e15 => format!("{}", v as i64).into(),
+            CellRef::Number(v) => format!("{v}").into(),
+            CellRef::Text(s) => s.into(),
+            CellRef::Bool(b) => if b { "true" } else { "false" }.into(),
         }
     }
 }
 
 fn build_dataframe_from_rows(headers: &[String], data_rows: &[Vec<RawCell>], warnings: &mut Vec<ImportWarning>) -> Result<DataFrame> {
+    let cell = |r: usize, c: usize| match data_rows.get(r).and_then(|row| row.get(c)) {
+        None | Some(RawCell::Empty) => CellRef::Empty,
+        Some(RawCell::Number(v)) => CellRef::Number(*v),
+        Some(RawCell::Text(s)) => CellRef::Text(s),
+        Some(RawCell::Bool(b)) => CellRef::Bool(*b),
+    };
+    build_dataframe(headers, data_rows.len(), &cell, warnings)
+}
+
+/// A table from its cells: `cell(row, column)`. A column of numbers only is a number column, of yes/no only a yes/no column; any other
+/// is text.
+pub(crate) fn build_dataframe<'a>(headers: &[String], n_rows: usize, cell: &dyn Fn(usize, usize) -> CellRef<'a>, warnings: &mut Vec<ImportWarning>) -> Result<DataFrame> {
     let n_cols = headers.len();
-    let n_rows = data_rows.len();
     let mut used_names: HashMap<String, usize> = HashMap::new();
     let mut cols: Vec<Series> = Vec::with_capacity(n_cols);
 
@@ -316,12 +349,12 @@ fn build_dataframe_from_rows(headers: &[String], data_rows: &[Vec<RawCell>], war
         let mut pure_text_count = 0usize;
         let mut bool_count = 0usize;
 
-        for row in data_rows {
-            match row.get(ci).unwrap_or(&RawCell::Empty) {
-                RawCell::Empty => {}
-                RawCell::Number(_) => num_count += 1,
-                RawCell::Bool(_) => bool_count += 1,
-                RawCell::Text(s) => {
+        for row in 0..n_rows {
+            match cell(row, ci) {
+                CellRef::Empty => {}
+                CellRef::Number(_) => num_count += 1,
+                CellRef::Bool(_) => bool_count += 1,
+                CellRef::Text(s) => {
                     let t = s.trim();
                     if t.is_empty() {
                         continue;
@@ -344,214 +377,37 @@ fn build_dataframe_from_rows(headers: &[String], data_rows: &[Vec<RawCell>], war
 
         if pure_text_count == 0 && bool_count == 0 && num_count > 0 && text_num_count == 0 {
             let mut vals: Vec<Option<f64>> = Vec::with_capacity(n_rows);
-            for row in data_rows {
-                match row.get(ci).unwrap_or(&RawCell::Empty) {
-                    RawCell::Number(v) => vals.push(Some(*v)),
+            for row in 0..n_rows {
+                match cell(row, ci) {
+                    CellRef::Number(v) => vals.push(Some(v)),
                     _ => vals.push(None),
                 }
             }
             cols.push(Series::new(col_name.into(), vals).into());
         } else if pure_text_count == 0 && num_count == 0 && text_num_count == 0 && bool_count > 0 {
             let mut vals: Vec<Option<bool>> = Vec::with_capacity(n_rows);
-            for row in data_rows {
-                match row.get(ci).unwrap_or(&RawCell::Empty) {
-                    RawCell::Bool(b) => vals.push(Some(*b)),
+            for row in 0..n_rows {
+                match cell(row, ci) {
+                    CellRef::Bool(b) => vals.push(Some(b)),
                     _ => vals.push(None),
                 }
             }
             cols.push(Series::new(col_name.into(), vals).into());
         } else {
-            let mut vals: Vec<Option<String>> = Vec::with_capacity(n_rows);
-            for row in data_rows {
-                let cell = row.get(ci).unwrap_or(&RawCell::Empty);
-                if cell.is_empty() {
-                    vals.push(None);
+            let mut vals = StringChunkedBuilder::new(col_name.into(), n_rows);
+            for row in 0..n_rows {
+                let c = cell(row, ci);
+                if c.is_empty() {
+                    vals.append_null();
                 } else {
-                    vals.push(Some(cell.as_text()));
+                    vals.append_value(c.as_text());
                 }
             }
-            cols.push(Series::new(col_name.into(), vals).into());
+            cols.push(vals.finish().into_series());
         }
     }
 
     DataFrame::new(cols).context("Failed to construct DataFrame")
-}
-
-/// Reads an Excel `.xlsx` worksheet into a Polars `DataFrame`, auto-detecting the header row
-/// and reporting merged cells and numbers stored as text explicitly in `warnings`.
-pub fn read_xlsx_sheet(path: &Path, sheet_name: Option<&str>) -> Result<ImportTable> {
-    let sheets = list_xlsx_sheets(path)?;
-    let chosen = match sheet_name {
-        Some(want) => sheets
-            .iter()
-            .find(|s| s.name == want)
-            .ok_or_else(|| anyhow!("Sheet '{}' not found in {}", want, path.display()))?,
-        None => &sheets[0],
-    };
-
-    let file = std::fs::File::open(path)?;
-    let mut zip = ::zip::ZipArchive::new(file)?;
-    let shared = read_zip_text(&mut zip, "xl/sharedStrings.xml")
-        .map(|x| parse_shared_strings(&x))
-        .unwrap_or_default();
-    let temporal_styles = read_zip_text(&mut zip, "xl/styles.xml")
-        .map(|x| parse_temporal_style_indices(&x))
-        .unwrap_or_default();
-    let use_1904 = read_zip_text(&mut zip, "xl/workbook.xml")
-        .map(|x| detect_xlsx_1904_system(&x))
-        .unwrap_or(false);
-    let sheet_xml = read_zip_text(&mut zip, &chosen.target_xml)
-        .ok_or_else(|| anyhow!("Worksheet XML '{}' missing", chosen.target_xml))?;
-
-    let mut warnings = Vec::new();
-    // Detect merged cells loudly
-    if let Some(mc_start) = sheet_xml.find("<mergeCells") {
-        if let Some(mc_end) = sheet_xml[mc_start..].find("</mergeCells>") {
-            let block = &sheet_xml[mc_start..mc_start + mc_end];
-            let mut count = 0usize;
-            let mut sample = String::new();
-            let mut b = block;
-            while let Some(p) = b.find("<mergeCell ") {
-                let after = &b[p..];
-                let Some(gt) = after.find('>') else { break };
-                if let Some(r) = attr_val(&after[..gt + 1], "ref") {
-                    if sample.is_empty() {
-                        sample = r.to_string();
-                    }
-                    count += 1;
-                }
-                b = &after[gt + 1..];
-            }
-            if count > 0 {
-                warnings.push(ImportWarning::MergedCells { count, sample });
-            }
-        }
-    }
-
-    // Parse rows & cells
-    let mut raw_rows: Vec<(usize, Vec<RawCell>)> = Vec::new();
-    let mut max_col = 0usize;
-    let mut rest = sheet_xml.as_str();
-    while let Some(r_start) = rest.find("<row ") {
-        let after_r = &rest[r_start..];
-        let Some(r_end) = after_r.find("</row>") else { break };
-        let r_block = &after_r[..r_end];
-        let row_num = attr_val(r_block, "r").and_then(|v| v.parse::<usize>().ok()).unwrap_or(raw_rows.len() + 1);
-
-        let mut cells: Vec<RawCell> = Vec::new();
-        let mut cr = r_block;
-        while let Some(c_pos) = cr.find("<c ") {
-            let after_c = &cr[c_pos..];
-            let Some(tag_end) = after_c.find('>') else { break };
-            let open_tag = &after_c[..tag_end + 1];
-            let self_closing = open_tag.ends_with("/>");
-            let cell_body = if self_closing {
-                ""
-            } else if let Some(c_end) = after_c[tag_end + 1..].find("</c>") {
-                &after_c[tag_end + 1..tag_end + 1 + c_end]
-            } else {
-                ""
-            };
-
-            let cell_ref = attr_val(open_tag, "r").unwrap_or("?");
-            let col_idx = col_letters_to_index(cell_ref).unwrap_or(cells.len());
-            if col_idx >= cells.len() {
-                cells.resize(col_idx + 1, RawCell::Empty);
-            }
-            max_col = max_col.max(col_idx + 1);
-
-            let ctype = attr_val(open_tag, "t").unwrap_or("");
-            let style_idx = attr_val(open_tag, "s").and_then(|v| v.parse::<usize>().ok());
-            let temporal_kind = style_idx.and_then(|si| temporal_styles.get(&si).copied());
-            let parsed = if ctype == "inlineStr" {
-                RawCell::Text(xml_texts(cell_body))
-            } else if let Some(vs) = cell_body.find("<v>") {
-                let av = &cell_body[vs + 3..];
-                let raw_v = av.find("</v>").map(|e| &av[..e]).unwrap_or("");
-                match ctype {
-                    "s" => match raw_v.trim().parse::<usize>().ok().and_then(|i| shared.get(i)) {
-                        Some(s) => RawCell::Text(s.clone()),
-                        None => bail!(
-                            "The text of cell {cell_ref} in sheet '{}' is missing from the workbook. Open it in Excel, save it again and import it then.",
-                            chosen.name
-                        ),
-                    },
-                    "str" => RawCell::Text(unescape_xml(raw_v)),
-                    "b" => RawCell::Bool(raw_v == "1"),
-                    "e" => {
-                        let err_tok = unescape_xml(raw_v);
-                        bail!(
-                            "Excel error cell {cell_ref} in sheet '{}' contains {err_tok} — fix the workbook before importing",
-                            chosen.name
-                        );
-                    }
-                    _ => match raw_v.parse::<f64>() {
-                        Ok(num) => match temporal_kind {
-                            Some(kind) => excel_serial_to_iso_temporal(num, kind, use_1904)
-                                .map(RawCell::Text)
-                                .unwrap_or(RawCell::Number(num)),
-                            None => RawCell::Number(num),
-                        },
-                        Err(_) => RawCell::Text(unescape_xml(raw_v)),
-                    },
-                }
-            } else {
-                RawCell::Empty
-            };
-            cells[col_idx] = parsed;
-            cr = if self_closing {
-                &after_c[tag_end + 1..]
-            } else if let Some(c_end) = after_c[tag_end + 1..].find("</c>") {
-                &after_c[tag_end + 1 + c_end + 4..]
-            } else {
-                &after_c[tag_end + 1..]
-            };
-        }
-
-        if cells.iter().any(|c| !c.is_empty()) {
-            raw_rows.push((row_num, cells));
-        }
-        rest = &after_r[r_end + 6..];
-    }
-
-    if raw_rows.is_empty() || max_col == 0 {
-        return Ok(ImportTable {
-            name: chosen.name.clone(),
-            df: DataFrame::empty(),
-            header_row_1based: 1,
-            warnings,
-        });
-    }
-
-    // Header-row detection: first row with >= 2 non-empty cells and majority text
-    let hdr_pos = raw_rows
-        .iter()
-        .position(|(_, cells)| {
-            let non_empty: Vec<&RawCell> = cells.iter().filter(|c| !c.is_empty()).collect();
-            let text_cnt = non_empty.iter().filter(|c| matches!(c, RawCell::Text(_))).count();
-            non_empty.len() >= 2 && text_cnt * 2 >= non_empty.len()
-        })
-        .unwrap_or(0);
-
-    let header_row_1based = raw_rows[hdr_pos].0;
-    let mut headers = Vec::with_capacity(max_col);
-    for ci in 0..max_col {
-        let h = raw_rows[hdr_pos]
-            .1
-            .get(ci)
-            .map(RawCell::as_text)
-            .unwrap_or_default();
-        headers.push(h);
-    }
-    let data_rows: Vec<Vec<RawCell>> = raw_rows[hdr_pos + 1..].iter().map(|(_, r)| r.clone()).collect();
-    let df = build_dataframe_from_rows(&headers, &data_rows, &mut warnings)?;
-
-    Ok(ImportTable {
-        name: chosen.name.clone(),
-        df,
-        header_row_1based,
-        warnings,
-    })
 }
 
 // ----------------------------------------------------------------------------- JSON & NDJSON
@@ -1034,14 +890,14 @@ pub fn detect_date_format(samples: &[&str]) -> DateFormatGuess {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ExcelTemporalKind {
+pub(crate) enum ExcelTemporalKind {
     Date,
     Time,
     DateTime,
 }
 
 /// Detects whether `xl/workbook.xml` enables the 1904 date system (`<workbookPr date1904="1"/>` or `"true"`).
-fn detect_xlsx_1904_system(workbook_xml: &str) -> bool {
+pub(crate) fn detect_xlsx_1904_system(workbook_xml: &str) -> bool {
     let mut rest = workbook_xml;
     while let Some(pos) = rest.find("<workbookPr") {
         let after = &rest[pos..];
@@ -1117,7 +973,7 @@ fn classify_custom_numfmt(raw_code: &str) -> Option<ExcelTemporalKind> {
 
 /// Parses `xl/styles.xml` and returns the 0-based `<cellXfs>` indices whose number format
 /// represents an Excel Date, Time, or DateTime.
-fn parse_temporal_style_indices(styles_xml: &str) -> HashMap<usize, ExcelTemporalKind> {
+pub(crate) fn parse_temporal_style_indices(styles_xml: &str) -> HashMap<usize, ExcelTemporalKind> {
     let mut custom_temporal_ids: HashMap<u32, ExcelTemporalKind> = HashMap::new();
     let mut rest = styles_xml;
     // the formats of conditional formatting come later in the file, with numbers of their own
@@ -1171,7 +1027,7 @@ fn parse_temporal_style_indices(styles_xml: &str) -> HashMap<usize, ExcelTempora
 
 /// Converts an Excel serial value to ISO date (`YYYY-MM-DD`), time (`HH:MM:SS`), or
 /// date-time (`YYYY-MM-DD HH:MM:SS`), supporting both the 1900 and 1904 date systems.
-fn excel_serial_to_iso_temporal(serial: f64, kind: ExcelTemporalKind, use_1904: bool) -> Option<String> {
+pub(crate) fn excel_serial_to_iso_temporal(serial: f64, kind: ExcelTemporalKind, use_1904: bool) -> Option<String> {
     if !serial.is_finite() {
         return None;
     }

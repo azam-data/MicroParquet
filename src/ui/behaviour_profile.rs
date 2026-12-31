@@ -200,6 +200,8 @@ impl MicroParquetApp {
                 return;
             }
         }
+        // from the working copy of the opened file: the window waits for this
+        let _screen = micro_parquet::fast_rows::on_screen();
         let result = micro_parquet::engine::compile_tab_lazy(&source, &steps, &self.paths.temp_dir).and_then(|lf| history_from_lazy(lf, &d, &p, &b));
         match result {
             Ok(rows) => {

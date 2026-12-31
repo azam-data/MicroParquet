@@ -1,6 +1,7 @@
 //! v6 T2: the Data page's View tools: Quality and Distribution under the headings, the Formula Bar, the grid's own zoom,
 //! Refresh (read the table's files again) and Parameters. Every figure comes from the engine, over the whole table.
 
+use micro_parquet::file_open::{AgainAsk, OpenAsk, SheetCopy};
 use super::ShellColours;
 use crate::app::{ActiveToolModal, MicroParquetApp};
 use crate::ui::theme;
@@ -72,21 +73,6 @@ fn is_snapshot(path: &Path, temp_dir: &Path) -> bool {
     path.starts_with(temp_dir)
 }
 
-/// Reads the Excel sheet again and writes it over the snapshot. The old snapshot stays if anything fails.
-fn reread_xlsx(origin: &Path, sheet: Option<&str>, snapshot: &Path) -> Result<(), String> {
-    let table = micro_parquet::connectors::read_xlsx_sheet(origin, sheet).map_err(|e| format!("{e:#}"))?;
-    let mut df = table.df;
-    let next = snapshot.with_extension("parquet.new");
-    let written = std::fs::File::create(&next)
-        .map_err(|e| e.to_string())
-        .and_then(|f| polars::prelude::ParquetWriter::new(f).finish(&mut df).map_err(|e| e.to_string()))
-        .and_then(|_| std::fs::rename(&next, snapshot).map_err(|e| e.to_string()));
-    if written.is_err() {
-        let _ = std::fs::remove_file(&next);
-    }
-    written.map_err(|e| format!("The new rows of {} could not be saved: {e}", origin.display()))
-}
-
 impl MicroParquetApp {
     /// Counts the active tab's columns on the worker when Quality or Distribution is on and no count is current.
     pub(crate) fn ensure_profile(&mut self) {
@@ -134,10 +120,20 @@ impl MicroParquetApp {
     /// Refresh: reads the active table's files again (an Excel sheet is read into its copy again), then rebuilds every tab that
     /// reads any of them, with the control total taken again from the source.
     pub(crate) fn refresh_data(&mut self) {
-        let Some(tab) = self.tabs.get(self.active_tab) else {
-            self.status_message = "Open a table first.".to_string();
+        self.refresh_after(None);
+    }
+
+    /// `done`: the Excel sheets that were read again for this refresh. Without it they are read first, on the worker.
+    pub(crate) fn refresh_after(&mut self, done: Option<&AgainAsk>) {
+        let at = done.map_or(Some(self.active_tab), |d| self.tab_position(d.tab));
+        let Some((active, tab)) = at.and_then(|i| Some((i, self.tabs.get(i)?))) else {
+            // a tab that was closed meanwhile needs no refresh
+            if done.is_none() {
+                self.status_message = "Open a table first.".to_string();
+            }
             return;
         };
+        let mut again = AgainAsk { tab: tab.id, title: tab.title.clone(), sheets: Vec::new() };
         let (title, files) = (tab.title.clone(), tab.source.files());
         let temp = self.paths.temp_dir.clone();
         let mut read: Vec<PathBuf> = Vec::new();
@@ -151,9 +147,8 @@ impl MicroParquetApp {
                     .and_then(|t| Some((t.import_source_path.clone()?, t.import_sheet_name.clone(), t.title.clone())));
                 match origin {
                     Some((from, sheet, _)) if from.extension().is_some_and(|e| e.eq_ignore_ascii_case("xlsx")) => {
-                        if let Err(e) = reread_xlsx(&from, sheet.as_deref(), file) {
-                            self.status_message = format!("Could not refresh '{title}': {e}");
-                            return;
+                        if !done.is_some_and(|d| d.sheets.iter().any(|s| s.copy == *file)) {
+                            again.sheets.push(SheetCopy { origin: from, sheet, copy: file.clone() });
                         }
                         read.push(file.clone());
                     }
@@ -167,6 +162,10 @@ impl MicroParquetApp {
                 return;
             }
         }
+        if !again.sheets.is_empty() {
+            self.open_on_worker(OpenAsk::Again(again));
+            return;
+        }
         if read.is_empty() {
             self.status_message = format!("'{}' {}", copies.first().unwrap_or(&title), words::CANNOT_REFRESH);
             return;
@@ -175,7 +174,6 @@ impl MicroParquetApp {
         if let Some(name) = copies.first() {
             message = format!("Refreshed '{title}', but '{name}' {}", words::CANNOT_REFRESH);
         }
-        let active = self.active_tab;
         let others: Vec<usize> = (0..self.tabs.len()).filter(|i| *i != active && self.tabs.get(*i).is_some_and(|t| t.source.files().iter().any(|f| read.contains(f)))).collect();
         for i in others {
             self.refresh_tab_at(i, true, None);

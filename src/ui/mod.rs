@@ -34,6 +34,7 @@ pub mod dq;
 pub mod emoji;
 #[cfg(feature = "banking")]
 pub mod duration;
+pub mod frame_guard;
 pub mod export;
 pub mod save_dialog;
 pub mod filter;
@@ -114,6 +115,8 @@ pub mod zoom;
 mod cell_cache_tests;
 #[cfg(test)]
 mod export_tests;
+#[cfg(test)]
+mod frame_guard_tests;
 #[cfg(test)]
 mod layout_tests;
 #[cfg(test)]

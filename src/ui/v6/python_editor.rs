@@ -418,7 +418,7 @@ impl MicroParquetApp {
         };
         let spec = crate::ui::save_dialog::SaveSpec::new(kind, ext, format!("{name}.{ext}"));
         if let Some(p) = crate::ui::save_dialog::choose_save_path(&spec) {
-            match std::fs::write(&p, body) {
+            match micro_parquet::whole_file::save(&p, body) {
                 Ok(()) => self.step_editor_say(true, if jupyter { w::exported_jupyter(&p.display().to_string(), &table) } else { w::exported(&p.display().to_string()) }),
                 Err(e) => self.step_editor_say(false, format!("Could not write {}: {e}", p.display())),
             }

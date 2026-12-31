@@ -221,7 +221,7 @@ pub fn read_recipe(text: &str) -> anyhow::Result<MacroRecipe> {
 
 /// Saves a recipe file.
 pub fn save_recipe_file(r: &MacroRecipe, path: &std::path::Path) -> anyhow::Result<()> {
-    std::fs::write(path, write_recipe(r)).map_err(|e| anyhow::anyhow!("Could not write the recipe file {}: {e}", path.display()))
+    crate::whole_file::save(path, write_recipe(r)).map_err(|e| anyhow::anyhow!("Could not write the recipe file {}: {e}", path.display()))
 }
 
 /// Reads a recipe file (see `read_recipe`). A JSON macro from before v6 E2 is refused in plain words.

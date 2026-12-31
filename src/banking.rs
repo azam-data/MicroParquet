@@ -1325,7 +1325,7 @@ fn read_rules_file(path: &Path) -> Result<(Option<u32>, Vec<ProvisionRule>)> {
 /// Atomic write (temp file + rename), replacing any existing file.
 fn write_atomic(path: &Path, contents: &str) -> Result<()> {
     let tmp = path.with_extension(format!("json.tmp{}", std::process::id()));
-    std::fs::write(&tmp, contents)
+    crate::whole_file::write_through(&tmp, contents)
         .with_context(|| format!("Could not write {}", path.display()))?;
     std::fs::rename(&tmp, path).with_context(|| format!("Could not write {}", path.display()))
 }
@@ -1364,7 +1364,7 @@ pub(crate) fn write_if_missing(path: &Path, contents: &str) -> Result<()> {
         return Ok(());
     }
     let tmp = path.with_extension(format!("json.tmp{}", std::process::id()));
-    std::fs::write(&tmp, contents)
+    crate::whole_file::write_through(&tmp, contents)
         .with_context(|| format!("Could not write default {}", path.display()))?;
     if path.exists() {
         let _ = std::fs::remove_file(&tmp);

@@ -63,6 +63,7 @@ pub mod gallery_designs;
 pub mod gallery_pages;
 pub mod gallery_parts;
 pub mod import_windows;
+pub mod file_open;
 pub mod side_width;
 pub mod small_window;
 pub mod whats_new;

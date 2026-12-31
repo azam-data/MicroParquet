@@ -277,7 +277,7 @@ pub fn write_project(path: &Path, project: &Project) -> Result<()> {
     }
     keep_older_copy(path, &Formats::APP)?;
     let tmp = path.with_extension(format!("{}.tmp{}", PROJECT_EXT, std::process::id()));
-    std::fs::write(&tmp, text).with_context(|| format!("Could not write the project {}", path.display()))?;
+    crate::whole_file::write_through(&tmp, text).with_context(|| format!("Could not write the project {}", path.display()))?;
     std::fs::rename(&tmp, path).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
         anyhow!("Could not write the project {}: {}", path.display(), e)
@@ -949,11 +949,7 @@ pub fn chart_tab_source(base: &TabSource, steps: &[TransformStep], spec: &ChartS
         let df = crate::chart::chart_table(&data)?;
         (data, df)
     };
-    std::fs::create_dir_all(temp_dir)?;
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    let path = temp_dir.join(format!("chart_tab_{}_{}.parquet", std::process::id(), stamp));
-    let f = std::fs::File::create(&path)?;
-    polars::prelude::ParquetWriter::new(f).finish(&mut df)?;
+    let path = crate::fast_copies::write_table(temp_dir, "chart_tab", &mut df)?;
     Ok((data, TabSource::SingleFile { path, is_parquet: true, config: IngestionConfig::default() }))
 }
 
