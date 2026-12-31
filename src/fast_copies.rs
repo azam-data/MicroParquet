@@ -1,4 +1,4 @@
-//! Where the pivots' working copies (`fast_rows`) are on disk. They hold the user's data, so they last only as long as the app is open.
+//! Where the working copies of the opened files (`source_copy`) and of the pivots' tables (`fast_rows`) are on disk. They hold the user's data, so they last only as long as the app is open.
 //!
 //! Each run of the app has a folder of its own in the temp folder, with a file it keeps locked. Closing the app deletes the folder.
 //! After a crash the system lets the lock go, so the next start knows that nobody uses that folder and deletes it. The folder of
@@ -13,7 +13,7 @@ use std::time::{Duration, SystemTime};
 const NAME: &str = "pivotrows_";
 const LOCK: &str = "in_use";
 /// The most copies one run keeps.
-const COPIES_MAX: usize = 4;
+const COPIES_MAX: usize = 12;
 /// A folder that cannot be told to be free (no lock file yet, or a drive without locks) goes when it is this old.
 const KEEP_FOR: Duration = Duration::from_secs(7 * 24 * 3600);
 
@@ -65,11 +65,11 @@ fn new_run(temp_dir: &Path) -> Result<Run> {
             return Ok(Run { temp_dir: temp_dir.to_path_buf(), folder, _lock: lock });
         }
     }
-    bail!("A folder for the pivots could not be made in {}", temp_dir.display())
+    bail!("A folder for the working copies could not be made in {}", temp_dir.display())
 }
 
-/// Leaves room for one more copy: the ones read longest ago go.
-pub fn make_room(folder: &Path) {
+/// Leaves room for one more copy: the ones read longest ago go, but none of `in_use`.
+pub fn make_room(folder: &Path, in_use: &[PathBuf]) {
     let Ok(rd) = std::fs::read_dir(folder) else { return };
     let mut copies: Vec<(SystemTime, PathBuf)> = rd
         .flatten()
@@ -78,7 +78,7 @@ pub fn make_room(folder: &Path) {
         .collect();
     copies.sort();
     let extra = (copies.len() + 1).saturating_sub(COPIES_MAX);
-    for (_, p) in copies.into_iter().take(extra) {
+    for (_, p) in copies.into_iter().take(extra).filter(|(_, p)| !in_use.contains(p)) {
         let _ = std::fs::remove_file(p);
     }
 }

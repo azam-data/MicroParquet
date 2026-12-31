@@ -106,6 +106,20 @@ pub enum JobKind {
     Explore,
 }
 
+impl JobKind {
+    /// True for a job that only shows numbers in the app: it reads a big opened file from its working copy (`source_copy`).
+    /// Opening and saving a project, a new schema and everything that writes a file for the user read the files themselves.
+    pub fn is_for_the_screen(self) -> bool {
+        use JobKind as K;
+        match self {
+            K::Refresh | K::Stats | K::Quick | K::Summary | K::StepCounts | K::Profile | K::PivotPreview | K::PivotValues | K::PickerValues | K::Chart | K::SqlCheck | K::Dq | K::AutoOrder => true,
+            K::ChartTab | K::ShowRows | K::ChartPickerValues | K::NestedView | K::PivotReport | K::ModelCheck | K::ModelRows | K::DateInfo | K::DashItem | K::DashValues => true,
+            K::FormulaLive | K::ReportMeasures | K::MeasureValues | K::ReportTable | K::ChartsAbc | K::WindowPreview | K::Explore => true,
+            K::Load | K::TextCheck | K::Export | K::Batch | K::Schema | K::ProjectTab | K::ProjectCheck | K::ProjectSave | K::DashPrepare | K::ReportBurst | K::StepLog => false,
+        }
+    }
+}
+
 /// Identifies "the same job again". `scope` is usually a tab id; `None` means the job is never
 /// superseded (two exports can run one after the other).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -372,6 +386,7 @@ fn run_one<T: Send + 'static>(shared: &Shared<T>, job: Queued<T>) {
     let outcome = if ctx.is_cancelled() {
         Outcome::Cancelled
     } else {
+        let _screen = key.kind.is_for_the_screen().then(crate::fast_rows::on_screen);
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&ctx))) {
             Ok(Ok(v)) => Outcome::Done(v),
             Ok(Err(e)) if e.downcast_ref::<Cancelled>().is_some() => Outcome::Cancelled,

@@ -97,6 +97,7 @@ pub mod report_burst;
 pub mod report_marks;
 pub mod report_studio;
 pub mod report_text;
+pub mod source_copy;
 pub mod steps_lang;
 pub mod step_replay;
 pub mod split_tables;

@@ -349,6 +349,32 @@ pub fn write_xlsx_tabs_nested(
     rows_per_sheet: usize,
     scale: Option<XlsxScale>,
 ) -> Result<XlsxExportReport> {
+    excel_temp_check()?;
+    // the library stops the program's work when its temp file cannot take more rows
+    let write = || write_xlsx_tabs_inner(tabs, tab_charts, nested, errors, totals_errors, out_path, rows_per_sheet, scale);
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(write)).unwrap_or_else(|_| anyhow::bail!("Excel: the workbook could not be written. Its rows go through the temp folder ({}) first: check that this drive has free space, then export again.", std::env::temp_dir().display()))
+}
+
+/// Excel files are put together in the system's temp folder; says so when it cannot be used.
+pub fn excel_temp_check() -> Result<()> {
+    let dir = std::env::temp_dir();
+    let probe = dir.join(format!("mp_excel_{}_{:?}.tmp", std::process::id(), std::thread::current().id()));
+    std::fs::write(&probe, b"1").with_context(|| format!("Excel: the temp folder {} cannot be written to. Free some space on that drive, or ask IT for access to it", dir.display()))?;
+    let _ = std::fs::remove_file(probe);
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_xlsx_tabs_inner(
+    tabs: Vec<XlsxTab>,
+    tab_charts: Vec<TabCharts>,
+    nested: &[(String, crate::pivot_view::NestedView)],
+    errors: Vec<(String, String)>,
+    totals_errors: Vec<(String, String)>,
+    out_path: &Path,
+    rows_per_sheet: usize,
+    scale: Option<XlsxScale>,
+) -> Result<XlsxExportReport> {
     let rows_per_sheet = rows_per_sheet.max(1);
     let mut workbook = Workbook::new();
     let mut report = XlsxExportReport::default();
@@ -387,7 +413,9 @@ pub fn write_xlsx_tabs_nested(
         let sheet_count = if nested_view.is_some() { 1 } else { height.div_ceil(rows_per_sheet).max(1) };
 
         for part in 0..sheet_count {
-            let worksheet = workbook.add_worksheet();
+            // A sheet of data goes to a temp file row by row instead of staying in memory. A row that has been passed cannot be
+            // written any more (the library leaves such a cell out), so everything on it is written from the top down.
+            let worksheet = if nested_view.is_some() { workbook.add_worksheet() } else { workbook.add_worksheet_with_low_memory() };
             let name = if part == 0 {
                 base_name.clone()
             } else {
@@ -654,11 +682,12 @@ fn write_xlsx_totals(
     let blank_fmt = Format::new().set_background_color(bg);
     let label_row = (data_rows + 2) as u32;
     let value_row = (data_rows + 3) as u32;
+    let cell_of = |series: &Series| summary.iter().find(|c| c.column == series.name().as_str());
+    // the whole row of labels before the row under it
     for (c_idx, series) in cols.iter().enumerate() {
         let col = c_idx as u16;
-        let Some(cell) = summary.iter().find(|c| c.column == series.name().as_str()) else {
+        let Some(cell) = cell_of(series) else {
             worksheet.write_blank(label_row, col, &blank_fmt)?;
-            worksheet.write_blank(value_row, col, &blank_fmt)?;
             continue;
         };
         let label = match (&cell.agg, &cell.weight_col) {
@@ -667,6 +696,13 @@ fn write_xlsx_totals(
             (agg, _) => agg.label().to_string(),
         };
         worksheet.write_string_with_format(label_row, col, &label, &label_fmt)?;
+    }
+    for (c_idx, series) in cols.iter().enumerate() {
+        let col = c_idx as u16;
+        let Some(cell) = cell_of(series) else {
+            worksheet.write_blank(value_row, col, &blank_fmt)?;
+            continue;
+        };
         let decimals = col_formats
             .get(series.name().as_str())
             .map(|s| s.decimals)

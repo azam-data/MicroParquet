@@ -295,6 +295,7 @@ fn add_chart_sheet_scaled(wb: &mut Workbook, sheet_name: &str, data: &ChartData,
 
 /// A workbook with the one chart sheet.
 pub fn write_chart_xlsx(path: &Path, data: &ChartData, opts: &LayoutOpts) -> Result<SheetInfo> {
+    crate::exporters::excel_temp_check()?;
     let mut wb = Workbook::new();
     let info = add_chart_sheet(&mut wb, "Chart", data, opts)?;
     save(&mut wb, path, super::bullet::of(data).is_some()).map_err(|e| anyhow::anyhow!("Could not write {}: {}. Choose another folder, or close the file if it is open in Excel.", path.display(), e))?;
@@ -1511,6 +1512,7 @@ fn add_own_form_sheet(wb: &mut Workbook, sheet_name: &str, e: &super::extended::
 
 /// A workbook with the one extended chart sheet.
 pub fn write_extended_xlsx(path: &Path, e: &super::extended::ExtendedData) -> Result<SheetInfo> {
+    crate::exporters::excel_temp_check()?;
     let mut wb = Workbook::new();
     let info = add_extended_sheet(&mut wb, "Chart", e)?;
     wb.save(path).map_err(|err| anyhow::anyhow!("Could not write {}: {}. Choose another folder, or close the file if it is open in Excel.", path.display(), err))?;

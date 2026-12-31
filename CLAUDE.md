@@ -8,6 +8,7 @@ Desktop Parquet/CSV viewer, converter and editor (Rust, eframe/egui 0.29, Polars
 - `src/banking.rs`: maturity buckets, ΔNII shock, FTP, hygiene audit, reconcile, duration/ΔEVE, provisioning, limit utilisation
 - `src/macros.rs`: saved recipes and Python code generation
 - `src/main.rs`: egui UI (large, so grep it; don't read it whole)
+- `src/source_copy.rs`, `src/fast_copies.rs`: the working copy of an opened CSV that screen jobs read (exports read the file)
 - `src/exporters.rs`, `src/batch.rs`: exports and batch conversion
 - `vendor/polars-io`, `vendor/polars-sql`: Polars 0.43.1 with corrections (large Parquet files; SQL totals in HAVING and ORDER BY); why, and when to delete them: `vendor/README.md`
 - `portable_data/`: user presets and rule files, next to the executable

@@ -253,6 +253,7 @@ pub fn load_tab(req: LoadRequest, ctx: &JobCtx) -> Result<LoadedTab> {
 
 fn load_tab_staged(req: LoadRequest, ctx: &JobCtx) -> Result<LoadedTab> {
     let _screen = crate::fast_rows::on_screen();
+    let _shown_first = crate::source_copy::no_new_copies();
     let LoadRequest { tab_id, title, source, steps, col_formats, temp_dir, reconcile_rate_used } = req;
     // 1/3 Reading: open the source, the first page and the control totals.
     ctx.set_stages(&LOAD_STAGES);
