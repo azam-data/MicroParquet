@@ -43,7 +43,7 @@ fn said(id: &str) -> (String, String) {
 /// Every design draws its own sample, in both looks and at three sizes, with its words.
 #[test]
 fn every_design_draws_its_sample() {
-    assert_eq!((designs::all().len(), designs::pages().len()), (38, 8));
+    assert_eq!((designs::all().len(), designs::pages().len()), (50, 8));
     let out = std::env::var("DESIGNS_WRITE_SVG").ok();
     std::thread::scope(|s| {
         for part in designs::all().chunks(10) {
@@ -53,7 +53,7 @@ fn every_design_draws_its_sample() {
                     let mut data = run(samples::table(&d.table).unwrap(), sample_use(&d.id)).unwrap_or_else(|e| panic!("{}: {e}", d.id));
                     let (say, _) = words(&data);
                     assert!(!say.is_empty(), "{}", d.id);
-                    for (look, dark) in [(designs::LookKind::App, false), (designs::LookKind::App, true), (designs::LookKind::Blue, false)] {
+                    for (look, dark) in [(designs::LookKind::App, false), (designs::LookKind::App, true), (designs::LookKind::Blue, false), (designs::LookKind::Colourful, false), (designs::LookKind::Colourful, true)] {
                         if let Some(micro_parquet::charts::extended::Drawing::G(g)) = &mut data.own {
                             g.look = look;
                         }

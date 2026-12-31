@@ -98,11 +98,14 @@ pub fn deck_palette() -> Option<[u32; 8]> {
     DECK_PALETTE.with(|p| p.get())
 }
 
-/// Returns the series colour for `slot`. MicroParquet keeps the validated 8-colour palette until a custom theme is picked; Pivotry
+/// Returns the series colour for `slot`: the chart's own palette (`looks::with_palette`), else the slide deck's, else the app's. MicroParquet keeps the validated 8-colour palette until a custom theme is picked; Pivotry
 /// always follows its theme (R8), so its first series is the brand colour (teal by default) like the rest of the app.
 pub fn series_colour(slot: usize, dark: bool) -> Option<u32> {
     if slot >= SLOTS {
         return None;
+    }
+    if let Some(p) = super::looks::palette_now().colours(dark) {
+        return p.get(slot).copied();
     }
     if let Some(p) = deck_palette() {
         return Some(p[slot % p.len()]);
@@ -525,6 +528,9 @@ pub mod proto {
     pub const DONUT_R: f32 = 0.34;
     pub const DONUT_HOLE: f32 = 0.58;
     pub const DONUT_GAP: f32 = 2.0;
+    /// Not in the prototype: the most of the room beside its centre a half donut takes, and how far out a pie's shares stand.
+    pub const HALF_DONUT_W: f32 = 0.86;
+    pub const PIE_SHARE_AT: f32 = 0.66;
     pub const LEGEND_X: f32 = 0.67;
     pub const LEGEND_TOP: f32 = 42.0;
     pub const LEGEND_ROW: f32 = 26.0;

@@ -47,8 +47,12 @@ pub const GROUPS: &[(&str, &[Item])] = &[
         &[
             Item::Chart("bar"),
             Item::Chart("grouped"),
+            Item::Chart("grouped-bar"),
+            Item::Chart("rounded"),
             Item::Chart("stacked"),
             Item::Chart("percent"),
+            Item::Chart("stacked-bar"),
+            Item::Chart("percent-bar"),
             Item::Chart("sorted-bar"),
             Item::Form(Form::Radar),
             Item::Form(Form::Pareto),
@@ -63,7 +67,13 @@ pub const GROUPS: &[(&str, &[Item])] = &[
         "How did it move?",
         &[
             Item::Chart("line"),
+            Item::Chart("smooth-line"),
+            Item::Chart("stepped-line"),
+            Item::Chart("plain-line"),
             Item::Chart("area"),
+            Item::Chart("smooth-area"),
+            Item::Chart("stacked-area"),
+            Item::Chart("percent-area"),
             Item::Chart("column"),
             Item::Form(Form::Combo),
             Item::Form(Form::Candlestick),
@@ -76,7 +86,7 @@ pub const GROUPS: &[(&str, &[Item])] = &[
     ),
     (
         "What is it made of?",
-        &[Item::Chart("donut"), Item::Chart("treemap"), Item::Chart("waterfall"), Item::Form(Form::Sunburst), Item::Form(Form::Funnel), Item::Chart("sankey"), Item::Form(Form::Marimekko), Item::Form(Form::Arc)],
+        &[Item::Chart("donut"), Item::Chart("pie"), Item::Chart("half-donut"), Item::Chart("treemap"), Item::Chart("waterfall"), Item::Form(Form::Sunburst), Item::Form(Form::Funnel), Item::Chart("sankey"), Item::Form(Form::Marimekko), Item::Form(Form::Arc)],
     ),
     ("How are the values spread?", &[Item::Chart("histogram"), Item::Chart("box"), Item::Chart("heatmap"), Item::Form(Form::DotStrip), Item::Form(Form::Beeswarm)]),
     ("Do two things move together?", &[Item::Chart("scatter"), Item::Chart("bubble")]),
@@ -101,7 +111,7 @@ impl Item {
 }
 
 /// The picture drawn for a card: most have the card's own name.
-fn icon_of(name: &'static str) -> &'static str {
+pub(crate) fn icon_of(name: &'static str) -> &'static str {
     match name {
         "bar" => "Bar",
         "grouped" => "Grouped bars",
@@ -109,6 +119,18 @@ fn icon_of(name: &'static str) -> &'static str {
         "percent" => "100% stacked",
         "sorted-bar" => "Sorted bar",
         "line" => "Line",
+        "grouped-bar" => "Side-by-side bars",
+        "rounded" => "Rounded columns",
+        "stacked-bar" => "Stacked bar",
+        "percent-bar" => "100% stacked bar",
+        "smooth-line" => "Smoothed line",
+        "stepped-line" => "Stepped line",
+        "plain-line" => "Line without markers",
+        "smooth-area" => "Smoothed area",
+        "stacked-area" => "Stacked area",
+        "percent-area" => "100% stacked area",
+        "pie" => "Pie",
+        "half-donut" => "Half donut",
         "area" => "Area",
         "column" => "Column",
         "donut" => "Donut",

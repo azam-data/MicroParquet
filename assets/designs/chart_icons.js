@@ -36,7 +36,19 @@ const icon = (n, a, b) => {
     Spine: [30, 24, 36, 18]
       .map((v, i) => `<rect x="${49 - v}" y="${5 + i * 12}" width="${v}" height="8" fill="${a}"/><rect x="51" y="${5 + i * 12}" width="${44 - v}" height="8" fill="${b}"/>`)
       .join(''),
-    Line: L('M8 42L26 30L44 34L62 18L90 10'),
+    Line: L('M8 42L26 30L44 34L62 18L90 10') + D([[8, 42], [26, 30], [44, 34], [62, 18], [90, 10]]),
+    'Line without markers': L('M8 42L20 34L30 37L40 26L52 30L62 18L74 21L92 8'),
+    'Smoothed line': L('M8 42C18 42 20 24 32 24C44 24 46 38 58 38C74 38 74 10 92 10'),
+    'Stepped line': L('M8 44H28V32H46V38H62V20H78V10H92'),
+    'Smoothed area': `<path d="M8 50V42C18 42 20 24 32 24C44 24 46 34 58 34C74 34 74 10 92 10V50Z" fill="${a}" opacity=".45"/>` + L('M8 42C18 42 20 24 32 24C44 24 46 34 58 34C74 34 74 10 92 10'),
+    'Stacked area': `<path d="M8 50V40L30 34L52 36L74 26L92 28V50Z" fill="${a}"/><path d="M8 38.5V26L30 20L52 18L74 8L92 6V26.5L74 24.5L52 34.5L30 32.5Z" fill="${b}"/>`,
+    '100% stacked area': `<path d="M8 50V36L30 30L52 33L74 22L92 19V50Z" fill="${a}"/><path d="M8 6H92V17.5L74 20.5L52 31.5L30 28.5L8 34.5Z" fill="${b}"/>`,
+    'Side-by-side bars': [0, 1, 2].map((i) => `<rect x="8" y="${5 + i * 16}" width="${80 - i * 20}" height="6.5" fill="${a}"/><rect x="8" y="${12.5 + i * 16}" width="${60 - i * 12}" height="6.5" fill="${b}"/>`).join(''),
+    'Rounded columns': [36, 28, 42, 22, 16].map((v, i) => `<path d="M${10 + i * 16.5} 50V${56 - v}a6 6 0 0 1 12 0V50Z" fill="${a}"/>`).join(''),
+    'Stacked bar': [84, 68, 52, 36].map((v, i) => `<rect x="8" y="${5 + i * 12}" width="${v * 0.6}" height="8" fill="${a}"/><rect x="${9.5 + v * 0.6}" y="${5 + i * 12}" width="${v * 0.4 - 1.5}" height="8" fill="${b}"/>`).join(''),
+    '100% stacked bar': [56, 38, 62, 30].map((v, i) => `<rect x="8" y="${5 + i * 12}" width="${v}" height="8" fill="${a}"/><rect x="${9.5 + v}" y="${5 + i * 12}" width="${82.5 - v}" height="8" fill="${b}"/>`).join(''),
+    Pie: `<circle cx="50" cy="28" r="23" fill="${b}"/><path d="M50 28V5A23 23 0 1 1 28.1 35.1Z" fill="${a}"/>`,
+    'Half donut': `<path d="M24 45A26 26 0 0 1 76 45" fill="none" stroke="${b}" stroke-width="12"/><path d="M24 45A26 26 0 0 1 63 22.5" fill="none" stroke="${a}" stroke-width="12"/>`,
     Area: `<path d="M8 50V38L30 26L52 30L74 14L92 18V50Z" fill="${a}" opacity=".45"/>` + L('M8 38L30 26L52 30L74 14L92 18'),
     Combo: B([22, 30, 26, 34, 28]).replaceAll(a, b) + L('M15 22L31 14L47 18L63 8L79 12'),
     Candlestick: [0, 1, 2, 3, 4]

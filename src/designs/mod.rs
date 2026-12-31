@@ -2,6 +2,7 @@
 //!
 //! - `assets/designs/designs.json`: the list of designs and whole pages, and what each design asks for.
 //! - `assets/designs/designs.js`: how each one is drawn and what it says, run by the small script engine of `recipes::engine`.
+//! - `assets/designs/everyday.js`: the same for the everyday charts.
 //! - `data`: the numbers a design is given, worked out by the app's own rules (rates weighted, balances on their last date).
 //! - `fit`: which columns of a table a design can take.
 //! - `draw`: the drawing in a rectangle.
@@ -22,6 +23,8 @@ use std::sync::OnceLock;
 /// The form's name among the extended charts.
 pub const KIND: &str = "Design";
 pub(crate) const SCRIPT: &str = include_str!("../../assets/designs/designs.js");
+/// The everyday charts: smoothed lines, columns, a pie. It uses the helpers of `SCRIPT`, so it is read after it.
+pub(crate) const EVERYDAY: &str = include_str!("../../assets/designs/everyday.js");
 /// The small pictures of the plain charts in the gallery's list.
 pub(crate) const ICONS: &str = include_str!("../../assets/designs/chart_icons.js");
 /// The outlines of the 64 districts, for the design that draws them (credit in the file and in `THIRD_PARTY_NOTICES.md`).
@@ -221,13 +224,23 @@ pub enum LookKind {
     #[default]
     App,
     Blue,
+    /// The bright colours of `charts::looks::ChartPalette::Colourful`, on the app's own page, light or dark.
+    Colourful,
 }
 
 impl LookKind {
+    pub const ALL: [LookKind; 3] = [LookKind::App, LookKind::Blue, LookKind::Colourful];
+
+    /// The look of this name.
+    pub fn named(label: &str) -> Option<LookKind> {
+        LookKind::ALL.into_iter().find(|l| l.label() == label)
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             LookKind::App => "App colours",
             LookKind::Blue => "Pale blue",
+            LookKind::Colourful => "Colourful",
         }
     }
 }

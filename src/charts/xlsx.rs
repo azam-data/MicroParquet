@@ -10,6 +10,7 @@
 //! panel, stacked) and the heatmap (the data range under a 3-colour conditional format). Sankey and
 //! treemap are not written as charts; their data is, with a note on the sheet.
 
+use super::looks::{LineShape, RoundShape};
 use super::axis::{decimals_for_step, nice_ticks, ValueKind};
 use super::colours::ColourMap;
 use super::data::{heatmap, waterfall_from_data, waterfall_stack, ChartData, StepKind};
@@ -222,7 +223,7 @@ fn range(sheet: &str, r1: u32, c1: u16, r2: u32, c2: u16) -> ChartRange {
 
 /// Writes `data` to a new sheet of `wb`, with the chart(s) beside it.
 pub fn add_chart_sheet(wb: &mut Workbook, sheet_name: &str, data: &ChartData, opts: &LayoutOpts) -> Result<SheetInfo> {
-    t::with_text_scale(data.spec.text_size.factor(), || add_chart_sheet_scaled(wb, sheet_name, data, opts))
+    super::looks::with_palette(data.spec.palette, || t::with_text_scale(data.spec.text_size.factor(), || add_chart_sheet_scaled(wb, sheet_name, data, opts)))
 }
 
 fn add_chart_sheet_scaled(wb: &mut Workbook, sheet_name: &str, data: &ChartData, opts: &LayoutOpts) -> Result<SheetInfo> {
@@ -280,13 +281,14 @@ fn add_chart_sheet_scaled(wb: &mut Workbook, sheet_name: &str, data: &ChartData,
         ChartKind::Histogram => (histogram_sheet(&cx, &mut ws, top, &title)?, None),
         ChartKind::BoxPlot => (box_sheet(&cx, &mut ws, top, &title)?, None),
         ChartKind::Donut => (donut_sheet(&cx, &mut ws, top, &title)?, None),
-        ChartKind::Line if spec.stepped && data.facets.is_empty() => {
-            let n = grid_sheet(&cx, &mut ws, top, &title)?;
-            ws.write_string_with_format(top + data.categories.len() as u32 + 2, 0, NOTE_STEPPED, &cx.text).map_err(x)?;
-            (n, Some(NOTE_STEPPED.to_string()))
-        }
         _ => (grid_sheet(&cx, &mut ws, top, &title)?, None),
     };
+    // a look Excel can't draw is said under the table (small multiples have no one place for it)
+    let look = super::looks::excel_note(spec).filter(|_| data.facets.is_empty());
+    if let Some(n) = look {
+        ws.write_string_with_format(top + data.categories.len() as u32 + 2, 0, n, &cx.text).map_err(x)?;
+    }
+    let note = note.or(look.map(str::to_string));
     wb.push_worksheet(ws);
     Ok(SheetInfo { sheet: name, charts, note })
 }
@@ -456,9 +458,12 @@ fn cartesian_chart(cx: &Cx, g: &GridCols, kind: ChartKind, measure: usize, title
                 let mut none = ChartMarker::new();
                 none.set_none();
                 series.set_marker(&none);
+            } else if spec.marks.no_dots {
+                series.set_marker(ChartMarker::new().set_none());
             } else {
                 series.set_marker(&mk);
             }
+            series.set_smooth(spec.line_shape() == LineShape::Smooth);
         }
         if kind == ChartKind::Bar && n_series == 1 && !spec.bar_status.is_empty() {
             // a status bar is filled in its status colour (the words are in the "Status" column)
@@ -744,9 +749,16 @@ fn combo_chart(cx: &Cx, ws: &mut Worksheet, g: &GridCols, end: &GridEnd, top: u3
         let s = line.add_series();
         s.set_categories(&range(&cx.sheet, g.first_row, 0, g.last_row, 0)).set_values(&range(&cx.sheet, g.first_row, *col, g.last_row, *col));
         s.set_name(&t::tidy(&name)).set_secondary_axis(true).set_format(&mut format);
-        if let Some(m) = marker {
-            s.set_marker(&m);
+        match marker {
+            Some(_) if d.spec.marks.no_dots => {
+                s.set_marker(ChartMarker::new().set_none());
+            }
+            Some(m) => {
+                s.set_marker(&m);
+            }
+            None => {}
         }
+        s.set_smooth(d.spec.line_shape() == LineShape::Smooth);
         let (lo, hi) = with_zero(d.measure(1).map(|m| m.values.iter().flatten().flatten().map(|v| scaled(*v, vk, cx.opts)).collect::<Vec<_>>()).unwrap_or_default().into_iter());
         round_axis(line.y2_axis(), lo, hi, vk);
         chart.combine(&line);
@@ -1191,10 +1203,10 @@ fn donut_sheet(cx: &Cx, ws: &mut Worksheet, top: u32, title: &str) -> Result<usi
     let vk = value_kind(&d.spec, 0);
     let parts: Vec<(String, f64)> = d.categories.iter().enumerate().filter_map(|(i, c)| d.values.first().and_then(|r| r.get(i)).copied().flatten().map(|v| (c.clone(), v))).collect();
     if parts.len() < 2 {
-        bail!("A donut needs at least 2 parts, but this chart has {}. Choose another form.", parts.len());
+        bail!("A {} needs at least 2 parts, but this chart has {}. Choose another form.", d.spec.marks.round.word(), parts.len());
     }
     if parts.iter().any(|(_, v)| *v < 0.0) {
-        bail!("A donut cannot show negative values. Use a bar chart.");
+        bail!("A {} cannot show negative values. Use a bar chart.", d.spec.marks.round.word());
     }
     ws.write_string_with_format(top, 0, t::tidy(&d.spec.axis_word()), &cx.head).map_err(x)?;
     ws.write_string_with_format(top, 1, t::tidy(&d.measure_names.first().cloned().unwrap_or_else(|| "Value".to_string())), &cx.head).map_err(x)?;
@@ -1206,7 +1218,7 @@ fn donut_sheet(cx: &Cx, ws: &mut Worksheet, top: u32, title: &str) -> Result<usi
     let last = first + parts.len() as u32 - 1;
     ws.set_column_width(0, 24).map_err(x)?;
     ws.set_column_width(1, 16).map_err(x)?;
-    let mut chart = Chart::new(ChartType::Doughnut);
+    let mut chart = Chart::new(if d.spec.marks.round == RoundShape::Pie { ChartType::Pie } else { ChartType::Doughnut });
     chart.title().set_name(&t::tidy(title)).set_font(&font(t::TITLE_PT as f64 - 1.0, true, cx.ink.ink));
     chart.chart_area().set_format(ChartFormat::new().set_no_border().set_solid_fill(&ChartSolidFill::new().set_color(rgb(cx.ink.surface))));
     chart.plot_area().set_format(ChartFormat::new().set_no_border().set_no_fill());
@@ -1245,7 +1257,10 @@ fn donut_sheet(cx: &Cx, ws: &mut Worksheet, top: u32, title: &str) -> Result<usi
             .collect();
         s.set_custom_data_labels(&labels);
     }
-    chart.set_hole_size(60).set_width(560).set_height(360);
+    if d.spec.marks.round != RoundShape::Pie {
+        chart.set_hole_size(60);
+    }
+    chart.set_width(560).set_height(360);
     ws.insert_chart(top, 3, &chart).map_err(x)?;
     Ok(1)
 }
@@ -1257,6 +1272,10 @@ fn donut_sheet(cx: &Cx, ws: &mut Worksheet, top: u32, title: &str) -> Result<usi
 /// and a native, editable Excel chart that reads them. Funnel is ranked bars lying down (largest on top), Pareto is ranked columns
 /// with the running share in % on the right axis, Slope is one line per category from the first value to the second.
 pub fn add_extended_sheet(wb: &mut Workbook, sheet_name: &str, e: &super::extended::ExtendedData) -> Result<SheetInfo> {
+    super::looks::with_palette(e.chart.palette, || extended_sheet(wb, sheet_name, e))
+}
+
+fn extended_sheet(wb: &mut Workbook, sheet_name: &str, e: &super::extended::ExtendedData) -> Result<SheetInfo> {
     let (p, c) = (&e.pairs, &e.chart);
     super::extended::dashboard_form_check(&c.kind).map_err(anyhow::Error::msg)?;
     if e.own.is_some() {

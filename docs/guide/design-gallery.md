@@ -2,7 +2,7 @@
 
 ## 1. What it does
 
-38 ready-made chart designs and 8 whole dashboard pages that fill themselves with your own columns. The heading is written from the numbers and changes with them.
+50 ready-made chart designs and 8 whole dashboard pages that fill themselves with your own columns. The heading is written from the numbers and changes with them.
 
 ## 2. When to use it
 
@@ -11,9 +11,9 @@ When you want a finished-looking chart or page without building it.
 ## 3. How to use it
 
 1. Open a table. Open the gallery from **Visuals Studio ▸ + New Visual ▸ More charts…**, from **Dashboard Studio ▸ Templates ▸ Ready-made pages / Ready-made charts**, or with Ctrl+K ▸ "Design gallery".
-2. Tabs: **Designs**, **Whole pages**, **All charts** (plain charts) and **Recipes** ([Chart recipes](chart-recipes.md)). The small pictures show made-up numbers; the large one shows your table.
+2. Tabs: **Designs**, **Whole pages**, **All charts** (plain charts, with their variations: smooth line, stepped line, rounded columns, pie, half donut and more) and **Recipes** ([Chart recipes](chart-recipes.md)). The topic **Everyday charts** holds 12 finished versions of the usual line, column, bar, area, combo, donut and pie. The small pictures show made-up numbers; the large one shows your table.
 3. Press **Add to Visuals**, **Add to Dashboard** or **Add as a dashboard page**.
-4. To change a design later, open its card's settings: **Change design…** swaps it in the same place. **Look** is App colours or Pale blue.
+4. To change a design later, open its card's settings: **Change design…** swaps it in the same place. **Look** is App colours, Pale blue or Colourful.
 5. **Save as my design** keeps the columns and look in the `my_designs` folder next to the program. It holds no numbers.
 
 ## 4. Example

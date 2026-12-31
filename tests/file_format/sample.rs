@@ -8,6 +8,7 @@ use micro_parquet::dash_columns::CardSpan;
 use micro_parquet::dashboard::*;
 use micro_parquet::dates::{CalendarSettings, DateFieldRef, DatePart};
 use micro_parquet::kpi::*;
+use micro_parquet::charts::looks::{ChartPalette, Marks, RoundShape};
 use micro_parquet::designs::{DesignPick, DesignUse, LookKind, OnlyRows};
 use micro_parquet::measures::*;
 use micro_parquet::model::*;
@@ -111,6 +112,8 @@ pub fn charts() -> Vec<ChartSpec> {
     c.sort_ascending = true;
     c.order_descending = true;
     c.style = Some(StylePreset::DenseAnalytical);
+    c.palette = ChartPalette::Colourful;
+    c.marks = Marks { smooth: true, no_dots: true, round_bars: true, round: RoundShape::HalfDonut };
     c.filters = vec![FilterCondition { column: "Branch".into(), op: CondOp::InList, values: vec!["Dhaka".into()], ..Default::default() }];
     c.bullet = true;
     c.value_models = vec![region()];
@@ -132,13 +135,13 @@ fn chart_recipe() -> RecipeUse {
 }
 
 fn design() -> DesignUse {
-    DesignUse { id: "packed".into(), picks: vec![DesignPick { role: "n".into(), column: "Branch".into() }], only: Some(OnlyRows { column: "Wing".into(), value: "Main".into() }), look: LookKind::Blue }
+    DesignUse { id: "packed".into(), picks: vec![DesignPick { role: "n".into(), column: "Branch".into() }], only: Some(OnlyRows { column: "Wing".into(), value: "Main".into() }), look: LookKind::Colourful }
 }
 
 fn extended() -> SavedExtendedChart {
     SavedExtendedChart {
         id: "x1".into(), title: "Pace".into(), kind: "Gauge".into(), cat_col: "Branch".into(), val_col: "Balance".into(), val2_col: "Rate".into(), date_col: "Open Date".into(), end_col: "Maturity".into(),
-        level2_col: "Wing".into(), target_col: "Limit".into(), target: Some(7.5), rate_cols: vec!["Rate".into()], weight_col: "Balance".into(), top_n: Some(10), months_ahead: Some(9), map: "bangladesh_divisions".into(), tab: "loans".into(), recipe: Some(chart_recipe()), design: Some(design()),
+        level2_col: "Wing".into(), target_col: "Limit".into(), target: Some(7.5), rate_cols: vec!["Rate".into()], weight_col: "Balance".into(), top_n: Some(10), months_ahead: Some(9), map: "bangladesh_divisions".into(), tab: "loans".into(), recipe: Some(chart_recipe()), design: Some(design()), palette: ChartPalette::Colourful,
     }
 }
 

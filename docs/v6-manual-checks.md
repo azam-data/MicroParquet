@@ -166,6 +166,13 @@ Do them in Pivotry. Do the first one and the last two in MicroParquet too. Start
 - [ ] SQL editor and Python editor: + New, type a name, Save, Rename, Delete. None of them needs a run.
 - [ ] Open a CSV and type a nickname in Columns and types. In the SQL editor of another table: `SELECT * FROM nickname`.
 
+## Colourful palette and everyday charts
+- [ ] Visuals Studio ▸ Format ▸ Colour Palette ▸ Colourful, on a column chart, a line and a donut. Undo brings the usual colours back.
+- [ ] A line chart: Line Shape ▸ Smooth, then Stepped. Take the dots off. A column chart: Rounded bar ends. A donut: Pie, then Half donut.
+- [ ] More charts… ▸ Designs ▸ Everyday charts: open three on your own table, and try the look Colourful.
+- [ ] Export a smooth line, a pie and a half donut to Excel and PowerPoint. The numbers match, and the note says what the file can't draw.
+- [ ] Open a project saved with the released version. It looks as before.
+
 ## 9. MicroParquet
 - [ ] Parts 1, 2 and 5 again. Money shows in Crore.
 - [ ] Data ▸ Analyse: run the maturity ladder and one report you know. Compare with last month's own figures.

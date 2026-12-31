@@ -162,6 +162,7 @@ impl MicroParquetApp {
         spec.by_value = s.by_value;
         spec.order_descending = false;
         spec.stepped = false;
+        spec.marks = Default::default();
         spec.category = s.category.clone();
         spec.series = s.series.clone();
         spec.value = s.value.clone();
@@ -586,12 +587,7 @@ impl MicroParquetApp {
                     rects.fields.push(("Stack".to_string(), r.response.rect));
                     });
                 }
-                if spec.kind == ChartKind::Line {
-                    flow.cell(ui, "Line", |ui| {
-                        let r = crate::ui::kit::controls::checkbox(ui, &mut spec.stepped, "Stepped");
-                        rects.fields.push(("Stepped".to_string(), r.rect));
-                    });
-                }
+                crate::ui::chart_looks::shape_cells(ui, &mut flow, spec, &mut rects.fields);
                 if spec.kind == ChartKind::Histogram {
                     flow.cell(ui, "Bins", |ui| {
                         let mut bins = spec.bins.unwrap_or(micro_parquet::column_stats::HISTOGRAM_BINS);
@@ -659,6 +655,7 @@ impl MicroParquetApp {
                 });
                 rects.fields.push(("Text size".to_string(), r.response.rect));
                 });
+                crate::ui::chart_looks::palette_cell(ui, &mut flow, spec, &mut rects.fields);
                 // ---- colours: clear the stored colour map and give the names the slots in their current order
                 flow.cell(ui, "Colours", |ui| {
                     let r = ui.button("Reset colours").on_hover_text("Clears the stored colours and the colours you picked, and gives the names the colours 1, 2, 3\u{2026} in their current order. House colours stay.");
@@ -762,7 +759,7 @@ impl MicroParquetApp {
                     ui.horizontal(|ui| {
                         let colour = cm.get(n).unwrap_or(Colour::Slot(i.min(micro_parquet::charts::tokens::SLOTS - 1)));
                         let (rect, r) = ui.allocate_exact_size(egui::vec2(theme::SWATCH, theme::SWATCH_LIST_H), egui::Sense::click());
-                        ui.painter().rect_filled(rect, egui::epaint::CornerRadiusF32::same(theme::RADIUS_CONTROL), theme::hex(colour.hex(dark)));
+                        ui.painter().rect_filled(rect, egui::epaint::CornerRadiusF32::same(theme::RADIUS_CONTROL), theme::hex(micro_parquet::charts::looks::with_palette(spec.palette, || colour.hex(dark))));
                         ui.painter().rect_stroke(rect, egui::epaint::CornerRadiusF32::same(theme::RADIUS_CONTROL), theme::line(tk.border), egui::StrokeKind::Middle);
                         let r = r.on_hover_text("Pick the colour of this item");
                         rects.fields.push((format!("Colour of {}", n), r.rect));

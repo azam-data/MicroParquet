@@ -3,6 +3,7 @@
 //! loads unchanged; everything new has a default (`#[serde(default)]` on the struct covers each field).
 
 use super::colours::ColourMap;
+use super::looks::{ChartPalette, Marks};
 use crate::models::{CondOp, FilterCondition, MetricFormatType, MoneyScale};
 use crate::sort_lists::SortOrder;
 use serde::{Deserialize, Serialize};
@@ -703,6 +704,14 @@ pub struct ChartSpec {
     /// The linked tables' columns the values (or their weights) read: what `category_model` is for the category.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub value_models: Vec<crate::model::ModelFieldRef>,
+
+    // ---- format 31: both are written only when they are picked ----
+    /// The colours of the marks ("Colourful" in the Format options).
+    #[serde(skip_serializing_if = "ChartPalette::is_app")]
+    pub palette: ChartPalette,
+    /// Smoothed lines, no dots, rounded bars, pie and half donut.
+    #[serde(skip_serializing_if = "Marks::is_plain")]
+    pub marks: Marks,
 }
 
 /// The Style Preset of the prototype's Format tab.
@@ -853,6 +862,8 @@ impl Default for ChartSpec {
             style: None,
             bullet: false,
             value_models: Vec::new(),
+            palette: ChartPalette::App,
+            marks: Marks::PLAIN,
         }
     }
 }

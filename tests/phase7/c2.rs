@@ -73,13 +73,13 @@ fn c2_a_text_column_is_ordered_when_its_name_or_values_say_so() {
 #[test]
 fn c2_the_gallery_has_the_groups_and_cards_of_the_spec_each_with_a_use_and_an_avoid_line() {
     let names = |q: Question| cards_for(q).map(|c| c.name).collect::<Vec<_>>();
-    assert_eq!(names(Question::Compare), ["Bar", "Grouped bars", "Sorted bar"]);
-    assert_eq!(names(Question::Change), ["Line", "Area", "Column by month"]);
-    assert_eq!(names(Question::Composition), ["Stacked column", "100% stacked", "Donut", "Waterfall"]);
+    assert_eq!(names(Question::Compare), ["Bar", "Grouped bars", "Sorted bar", "Side-by-side bars", "Rounded columns"]);
+    assert_eq!(names(Question::Change), ["Line", "Smoothed line", "Stepped line", "Line without markers", "Area", "Smoothed area", "Stacked area", "100% stacked area", "Column by month"]);
+    assert_eq!(names(Question::Composition), ["Stacked column", "100% stacked", "Stacked bar", "100% stacked bar", "Donut", "Pie", "Half donut", "Waterfall"]);
     assert_eq!(names(Question::Distribution), ["Histogram", "Box plot"]);
     assert_eq!(names(Question::Relationship), ["Scatter", "Bubble", "Heatmap"]);
     assert_eq!(names(Question::FlowAndShare), ["Sankey", "Treemap"]);
-    assert_eq!(CARDS.len(), 17);
+    assert_eq!(CARDS.len(), 29);
     for c in CARDS {
         assert!(c.use_when.ends_with('.') && c.avoid_when.ends_with('.') && c.use_when.len() > 20 && c.avoid_when.len() > 20, "{}", c.id);
         assert_eq!(c.kind.html_only(), c.question == Question::FlowAndShare, "{}", c.id);

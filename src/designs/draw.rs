@@ -35,7 +35,8 @@ pub struct Palette {
     soft: &'static str,
     land: &'static str,
     edge: &'static str,
-    s: [&'static str; 8],
+    /// The eight colours of its marks, in order.
+    pub s: [&'static str; 8],
     bad: &'static str,
     hi: &'static str,
     seq: [&'static str; 5],
@@ -88,6 +89,21 @@ const BLUE: Palette = Palette {
     seq: ["#C5D9F1", "#9BBDE6", "#6C9FDB", "#2F72C3", "#123F7C"],
     on: "#FFFFFF",
 };
+/// The colourful palette of the charts (`charts::looks`), on the app's own page.
+const BRIGHT: Palette = Palette {
+    s: ["#7C3AED", "#4D9A0B", "#E8369A", "#C78500", "#2F6BF2", "#EA580C", "#0891B2", "#DC2645"],
+    bad: "#DC2645",
+    hi: "#EA580C",
+    seq: ["#EDE5FD", "#CDB5F9", "#A67DF3", "#7C3AED", "#4C1D95"],
+    ..LIGHT
+};
+const BRIGHT_DARK: Palette = Palette {
+    s: ["#8F63F7", "#5FA31A", "#E84BA6", "#C48F12", "#4A86F7", "#EC6A1C", "#0AA0C4", "#EF4763"],
+    bad: "#EF4763",
+    hi: "#EC6A1C",
+    seq: ["#2F2456", "#4F35A0", "#7A52E0", "#A98BFA", "#E0D5FF"],
+    ..DARK
+};
 
 thread_local! {
     static WIDTH: PdfMeasure = PdfMeasure::new();
@@ -105,6 +121,8 @@ impl Palette {
             (LookKind::Blue, _) => &BLUE,
             (LookKind::App, true) => &DARK,
             (LookKind::App, false) => &LIGHT,
+            (LookKind::Colourful, true) => &BRIGHT_DARK,
+            (LookKind::Colourful, false) => &BRIGHT,
         }
     }
 
@@ -197,7 +215,7 @@ impl DesignDrawing {
     fn picture(&self, look: LookKind, dark: bool, size: Vec2, mini: bool) -> Option<crate::recipes::draw::Done> {
         let p = Palette::of(look, dark);
         // a design that looks the same on a dark page is drawn once
-        let marked = (look, look == LookKind::App && dark);
+        let marked = (look, look != LookKind::Blue && dark);
         let mut h = std::collections::hash_map::DefaultHasher::new();
         (marked, mini).hash(&mut h);
         picture(Kind::Design, self.key ^ u64::from(mini), (h.finish(), marked.1), size, if self.figure { FIGURE_LEAST } else { LEAST }, &|w, h| {

@@ -7,6 +7,7 @@
 use crate::ui::prelude::*;
 use crate::ui::window_kit as kit;
 use micro_parquet::charts::colours::{colour_names_of, house, pick_warnings, resolved, Colour, ColourMap, ColourPick, HexColour};
+use micro_parquet::charts::looks::ChartPalette;
 use micro_parquet::charts::tokens as tok;
 
 /// The title of the picker.
@@ -66,8 +67,8 @@ fn rgb32(rgb: u32) -> egui::Color32 {
 }
 
 impl MicroParquetApp {
-    /// The colour map and the names of the chart a pick goes to, with what each name looks like now.
-    fn picker_chart(&self, target: PickTarget) -> Option<(ColourMap, Vec<(String, Colour)>)> {
+    /// The colour map and the names of the chart a pick goes to, with what each name looks like now, and the chart's palette.
+    fn picker_chart(&self, target: PickTarget) -> Option<(ColourMap, Vec<(String, Colour)>, ChartPalette)> {
         let data = match target {
             PickTarget::Studio => self.chart.data.as_ref()?,
             PickTarget::ChartTab(id) => &self.chart_tabs.get(&id)?.data,
@@ -75,8 +76,9 @@ impl MicroParquetApp {
         };
         let cm = data.spec.colour_map.clone();
         let names = colour_names_of(data);
-        let all = resolved(&cm, &names);
-        Some((cm, all))
+        let palette = data.spec.palette;
+        let all = micro_parquet::charts::looks::with_palette(palette, || resolved(&cm, &names));
+        Some((cm, all, palette))
     }
 
     pub(crate) fn open_colour_picker(&mut self, target: PickTarget, name: &str) {
@@ -84,7 +86,7 @@ impl MicroParquetApp {
             self.status_message = format!("{:#}", e);
             return;
         }
-        let hex = self.picker_chart(target).and_then(|(cm, _)| cm.get(name)).map(|c| tok::hex_text(c.hex(self.dark_mode))).unwrap_or_default();
+        let hex = self.picker_chart(target).and_then(|(cm, _, palette)| micro_parquet::charts::looks::with_palette(palette, || cm.get(name).map(|c| tok::hex_text(c.hex(self.dark_mode))))).unwrap_or_default();
         self.colour_picker = PickerState { target, name: name.to_string(), hex, hex_error: None, save_house: false, hovered: None, rects: PickerRects::default() };
         self.active_tool = ActiveToolModal::ColourPicker;
     }
@@ -170,11 +172,13 @@ impl MicroParquetApp {
     fn picker_warnings(&self, target: PickTarget, name: &str) -> Vec<String> {
         let pick = match target {
             PickTarget::House => house::lookup(name),
-            _ => self.picker_chart(target).and_then(|(cm, _)| cm.pick_of(name).copied().or_else(|| house::lookup(name))),
+            _ => self.picker_chart(target).and_then(|(cm, ..)| cm.pick_of(name).copied().or_else(|| house::lookup(name))),
         };
         let Some(pick) = pick else { return Vec::new() };
-        let others: Vec<(String, Colour)> = self.picker_chart(target).map(|(_, all)| all.into_iter().filter(|(n, _)| n != name).collect()).unwrap_or_default();
-        pick_warnings(&pick, &others)
+        let (all, palette) = self.picker_chart(target).map(|(_, all, p)| (all, p)).unwrap_or_default();
+        let others: Vec<(String, Colour)> = all.into_iter().filter(|(n, _)| n != name).collect();
+        // told apart as the chart draws them
+        micro_parquet::charts::looks::with_palette(palette, || pick_warnings(&pick, &others))
     }
 
     pub(crate) fn render_colour_picker_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
@@ -190,7 +194,7 @@ impl MicroParquetApp {
         let mut hex_text = self.colour_picker.hex.clone();
         let mut hex_error = self.colour_picker.hex_error.clone();
         let mut save_house = self.colour_picker.save_house;
-        let own = self.picker_chart(target).and_then(|(cm, _)| cm.pick_of(&name).copied());
+        let own = self.picker_chart(target).and_then(|(cm, ..)| cm.pick_of(&name).copied());
         let house_pick = house::lookup(&name);
         let shown = match target {
             PickTarget::House => house_pick,

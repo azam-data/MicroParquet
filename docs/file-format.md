@@ -16,7 +16,7 @@ Do this in the last pull request before the first tag, after the last format cha
 `FIRST_RELEASE` and the sample folder of that format never change after that.
 
 Set on 29 Dec 2026, just before the first tag: files from format **29** on open. The first release itself writes format 30 (descending
-orders), so the projects saved with the last test builds open in it too.
+orders), so the projects saved with the last test builds open in it too. Format 31 (31 Dec) adds a chart's palette and shapes.
 
 ## Changing the format before the first release
 

@@ -168,5 +168,5 @@ fn r14_the_chart_gallery_lists_the_extended_forms_and_a_click_opens_that_form() 
     // (the recipes have a tab of their own)
     assert_eq!(forms.len(), 23, "every extended form is in the gallery: {forms:?}");
     assert!(forms.iter().any(|f| f == "Combo") && forms.iter().any(|f| f == "Pareto"));
-    assert_eq!(rig.app.chart_gallery.rects.cards.len(), 17, "the 17 cards of the gallery are unchanged");
+    assert_eq!(rig.app.chart_gallery.rects.cards.len(), 29, "beside the 29 plain cards");
 }

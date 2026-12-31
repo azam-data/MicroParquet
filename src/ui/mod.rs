@@ -14,6 +14,7 @@ pub mod chart_filters;
 pub mod colour_picker;
 pub mod chart;
 pub mod chart_render;
+pub mod chart_looks;
 pub mod chart_studio;
 pub mod chart_builder;
 pub mod chart_tab;
@@ -291,6 +292,8 @@ mod v6_sw_tests;
 mod v6_u3_tests;
 #[cfg(test)]
 mod v6_q3_tests;
+#[cfg(test)]
+mod v6_everyday_tests;
 #[cfg(test)]
 mod v6_b1_tests;
 #[cfg(test)]

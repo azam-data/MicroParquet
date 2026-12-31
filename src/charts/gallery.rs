@@ -1,6 +1,7 @@
 //! The chart gallery (Phase 7 C2): every chart form grouped by the question it answers, each with one
 //! line of "use it when…" and one of "avoid it when…" (the same lines the guide of C8 teaches from).
 
+use super::looks::{Marks, RoundShape};
 use super::spec::{ChartAgg, ChartKind, ChartSpec, Stack};
 use super::suggest::{ColKind, SuggestCol};
 
@@ -52,12 +53,14 @@ pub struct Card {
     pub stepped: bool,
     /// Sorted largest first.
     pub by_value: bool,
+    /// A smoothed line, no dots, rounded ends, a pie or a half donut.
+    pub marks: Marks,
     pub use_when: &'static str,
     pub avoid_when: &'static str,
 }
 
 const fn card(id: &'static str, name: &'static str, question: Question, kind: ChartKind, use_when: &'static str, avoid_when: &'static str) -> Card {
-    Card { id, name, question, kind, stack: Stack::Grouped, horizontal: false, stepped: false, by_value: false, use_when, avoid_when }
+    Card { id, name, question, kind, stack: Stack::Grouped, horizontal: false, stepped: false, by_value: false, marks: Marks::PLAIN, use_when, avoid_when }
 }
 
 use ChartKind as K;
@@ -68,12 +71,24 @@ pub const CARDS: &[Card] = &[
     Card { horizontal: true, ..card("bar", "Bar", Q::Compare, K::Bar, "you rank a few to a few dozen named things by size.", "the categories have an order (months, buckets): use columns.") },
     card("grouped", "Grouped bars", Q::Compare, K::Bar, "you compare two to four series side by side for each category.", "there are more than four series, or the totals matter more than the parts.") ,
     Card { horizontal: true, by_value: true, ..card("sorted-bar", "Sorted bar", Q::Compare, K::Bar, "the ranking is the message: largest first, one bar each.", "you need to show change over time.") },
+    Card { horizontal: true, ..card("grouped-bar", "Side-by-side bars", Q::Compare, K::Bar, "you compare two to four series for each category, and the names are long.", "there are more than four series, or the totals matter more than the parts.") },
+    Card { marks: Marks { round_bars: true, ..Marks::PLAIN }, ..card("rounded", "Rounded columns", Q::Compare, K::Bar, "you want a softer look for a few amounts side by side.", "readers must read exact heights: the round end is harder to read against the grid.") },
     card("line", "Line", Q::Change, K::Line, "values follow a date or an ordered scale and the shape matters.", "there are only two points, or the categories have no order.") ,
+    Card { marks: Marks { smooth: true, ..Marks::PLAIN }, ..card("smooth-line", "Smoothed line", Q::Change, K::Line, "the general shape of the trend matters more than each single step.", "readers need the exact path between two dates, or a value jumps on one day: use a line or a stepped line.") },
+    Card { stepped: true, ..card("stepped-line", "Stepped line", Q::Change, K::Line, "a value stays the same until the day it changes (a rate, a limit, a price).", "the value moves a little every day: use a line.") },
+    Card { marks: Marks { no_dots: true, ..Marks::PLAIN }, ..card("plain-line", "Line without markers", Q::Change, K::Line, "there are many dates and the dots would crowd the line.", "there are only a few dates and each one matters: use a line.") },
     card("area", "Area", Q::Change, K::Area, "the total over time matters as much as the trend.", "series overlap and hide each other, or the values go negative.") ,
+    Card { marks: Marks { smooth: true, ..Marks::PLAIN }, ..card("smooth-area", "Smoothed area", Q::Change, K::Area, "you want a soft picture of how an amount grew.", "readers need the exact path between two dates, or the values go negative.") },
+    Card { stack: Stack::Stacked, ..card("stacked-area", "Stacked area", Q::Change, K::Area, "you show how a total and its parts moved over many dates.", "readers must follow one of the middle parts by itself: use lines.") },
+    Card { stack: Stack::Percent, ..card("percent-area", "100% stacked area", Q::Change, K::Area, "you show how the mix moved over many dates, not the size of the total.", "the total itself is the story.") },
     card("column", "Column by month", Q::Change, K::Bar, "you compare amounts month by month and want each month read on its own.", "there are more than about 24 periods: use a line.") ,
     Card { stack: Stack::Stacked, ..card("stacked", "Stacked column", Q::Composition, K::Bar, "you show a total and what it is made of, over months or buckets.", "readers must compare the middle segments with each other.") },
     Card { stack: Stack::Percent, ..card("percent", "100% stacked", Q::Composition, K::Bar, "the mix matters, not the size of the total.", "the totals differ a lot and that is the story.") },
+    Card { stack: Stack::Stacked, horizontal: true, ..card("stacked-bar", "Stacked bar", Q::Composition, K::Bar, "you show totals with long names and what each is made of.", "readers must compare the middle segments with each other.") },
+    Card { stack: Stack::Percent, horizontal: true, ..card("percent-bar", "100% stacked bar", Q::Composition, K::Bar, "you compare the mix of things with long names.", "the totals differ a lot and that is the story.") },
     card("donut", "Donut", Q::Composition, K::Donut, "two to five parts of one whole and one value to read.", "there are more than five parts or you compare several wholes: use a bar.") ,
+    Card { marks: Marks { round: RoundShape::Pie, ..Marks::PLAIN }, ..card("pie", "Pie", Q::Composition, K::Donut, "two to five parts of one whole, for readers who expect a pie.", "there are more than five parts, or the parts are close in size: use a bar.") },
+    Card { marks: Marks { round: RoundShape::HalfDonut, ..Marks::PLAIN }, ..card("half-donut", "Half donut", Q::Composition, K::Donut, "two to four parts of one whole, in a wide and low space.", "there are more than four parts, or some are very small.") },
     card("waterfall", "Waterfall", Q::Composition, K::Waterfall, "a start total reaches an end total through signed steps (a bridge).", "the steps do not add up to the end total.") ,
     card("histogram", "Histogram", Q::Distribution, K::Histogram, "you want to see how many rows fall in each range of a number.", "you need exact values: use a table.") ,
     card("box", "Box plot", Q::Distribution, K::BoxPlot, "you compare the spread of a number across a few groups.", "readers do not know quartiles: add a note, or use a histogram.") ,
@@ -99,6 +114,7 @@ pub fn apply_card(spec: &mut ChartSpec, c: &Card) {
     spec.horizontal = c.horizontal;
     spec.stepped = c.stepped;
     spec.by_value = c.by_value;
+    spec.marks = c.marks;
 }
 
 /// Fills the columns a form needs and the spec does not have yet, from the tab's columns; a column the

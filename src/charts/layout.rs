@@ -8,6 +8,7 @@
 pub use super::slice::SliceShape;
 use super::axis::{padded_floor, fit_text, nice_ticks, value_text, wrap_text, ValueKind, MINUS};
 use super::colours::{single_colour, Colour, ColourMap};
+use super::looks::{self, text_on as contrast_text, LineShape};
 use super::data::{collapse_series, heatmap, waterfall_from_data, ChartData, HeatFill, StepKind, WaterfallStep};
 use super::spec::{ChartAgg, ChartKind, ChartSpec, LabelMode, Stack, Transform};
 use super::tokens as t;
@@ -366,6 +367,8 @@ fn subtitle_base(data: &ChartData, opts: &LayoutOpts) -> String {
     }
 }
 
+#[path = "donut_form.rs"]
+mod donut_form;
 #[path = "label_spots.rs"]
 mod label_spots;
 
@@ -656,6 +659,10 @@ impl ChartLayout {
 
 /// Lays the chart out in `rect`.
 pub fn layout_chart(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn Measure) -> ChartLayout {
+    looks::with_palette(data.spec.palette, || layout_in_palette(data, rect, opts, m))
+}
+
+fn layout_in_palette(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn Measure) -> ChartLayout {
     if data.picture.is_some() {
         // v6 P3: a Python chart is its picture, under the typed title, with the notes (no analytics, labels or unit notes)
         return t::with_text_scale(t::view_box_factor(rect.width()), || layout_chart_inner(data, rect, opts, m, &[]));
@@ -822,7 +829,7 @@ fn layout_chart_inner(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn M
     match kind {
         ChartKind::Heatmap => heatmap_form(&mut b, data, body, opts),
         ChartKind::Scatter | ChartKind::Bubble => scatter_form(&mut b, data, body, opts, &cm),
-        ChartKind::Donut => donut_form(&mut b, data, body, opts, &mut cm),
+        ChartKind::Donut => donut_form::donut_form(&mut b, data, body, opts, &mut cm),
         _ => {
             // the panels: the spec's linked panels, one per measure when there are several, or one
             let mut plans: Vec<Plan> = Vec::new();
@@ -1692,7 +1699,8 @@ fn bars(b: &mut Builder, data: &ChartData, p: &Plan, g: &PanelLayout, band: f32,
             } else {
                 is_outer = true;
             }
-            let round = if is_outer && !touching { rounded(positive, horizontal, t::BAR_RADIUS_PX, if horizontal { r.width() } else { r.height() }) } else if touching { rounded(true, false, t::BAR_RADIUS_PX, r.height()) } else { [0.0; 4] };
+            let end = if spec.rounds_bars() { thick / 2.0 } else { t::BAR_RADIUS_PX };
+            let round = if is_outer && !touching { rounded(positive, horizontal, end, if horizontal { r.width() } else { r.height() }) } else if touching { rounded(true, false, t::BAR_RADIUS_PX, r.height()) } else { [0.0; 4] };
             b.rect(r, colour, round);
             let _ = surface;
             let tip = tip_text(data, p, si, c, Some(*v0), p.vk, opts);
@@ -1928,16 +1936,6 @@ fn segment_label(b: &mut Builder, key: (usize, usize, usize), r: Rect, text: &st
     b.out.segment_labels.push(SegmentLabel { panel: key.0, series: key.1, category: key.2, text: t::tidy(text), turned: !fits_straight, colour: col });
 }
 
-/// White text on a dark fill, the light theme's ink on a pale one.
-fn contrast_text(fill: Color32) -> Color32 {
-    let lin = |c: u8| {
-        let v = c as f32 / 255.0;
-        if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
-    };
-    let l = 0.2126 * lin(fill.r()) + 0.7152 * lin(fill.g()) + 0.0722 * lin(fill.b());
-    if l > 0.30 { rgb(t::INK_LIGHT.ink) } else { Color32::WHITE }
-}
-
 #[allow(clippy::too_many_arguments)]
 fn waterfall(b: &mut Builder, data: &ChartData, p: &Plan, steps: &[WaterfallStep], g: &PanelLayout, band: f32, centre: &dyn Fn(usize) -> f32, opts: &LayoutOpts, fmt: &dyn Fn(f64, bool) -> String, pidx: usize) {
     let ink = b.ink;
@@ -2027,25 +2025,15 @@ fn lines(b: &mut Builder, data: &ChartData, p: &Plan, g: &PanelLayout, band: f32
         // area fill under the line (a band between cumulative tops when stacked)
         if area {
             let fill = if stacked_area { alpha(colour, t::STACKED_AREA_OPACITY) } else { alpha(colour, t::AREA_OPACITY) };
-            let mut tris: Vec<[Pos2; 3]> = Vec::new();
-            for c in 0..n_cat.saturating_sub(1) {
-                if let (Some(a), Some(d)) = (pts[c], pts[c + 1]) {
-                    let (ba, bd) = if stacked_area {
-                        (pos2(a.x, g.coord(scaled(cum[si][c], p.vk, opts))), pos2(d.x, g.coord(scaled(cum[si][c + 1], p.vk, opts))))
-                    } else {
-                        (pos2(a.x, baseline_y), pos2(d.x, baseline_y))
-                    };
-                    tris.push([a, d, bd]);
-                    tris.push([a, bd, ba]);
-                }
-            }
+            let under: Vec<Pos2> = (0..n_cat).map(|c| pos2(centre(c), if stacked_area { g.coord(scaled(cum[si][c], p.vk, opts)) } else { baseline_y })).collect();
+            let tris = looks::band(&pts, &under, spec.line_shape());
             b.out.prims.push(Prim::Tris { tris, fill });
         }
         // DS3.2: when a series has far more points than plot pixels (> 2 points/px), decimate the drawn
         // polyline with min-max bucketing (preserving every peak & trough) and skip sub-pixel join/marker circles.
         // Full-resolution `crosshairs` below remain untouched so hover tooltips still inspect exact data.
         let max_buckets = (g.plot.width().ceil().max(100.0) as usize).max(200);
-        let dense = n_cat > max_buckets * 2 && !spec.stepped && !stacked_area;
+        let dense = n_cat > max_buckets * 2 && spec.line_shape() == LineShape::Straight && !stacked_area;
         let drawn_pts: Vec<Option<Pos2>> = if dense {
             let mut out: Vec<Option<Pos2>> = Vec::with_capacity(max_buckets * 2 + 2);
             let mut i = 0;
@@ -2106,18 +2094,9 @@ fn lines(b: &mut Builder, data: &ChartData, p: &Plan, g: &PanelLayout, band: f32
 
         // the line
         let w = t::LINE_PX;
-        let path = |b: &mut Builder, a: Pos2, d: Pos2| {
-            if spec.stepped {
-                let mid = pos2(d.x, a.y);
-                b.line(a, mid, w, colour);
-                b.line(mid, d, w, colour);
-            } else {
-                b.line(a, d, w, colour);
-            }
-        };
-        for c in 0..drawn_pts.len().saturating_sub(1) {
-            if let (Some(a), Some(d)) = (drawn_pts[c], drawn_pts[c + 1]) {
-                path(b, a, d);
+        for run in looks::runs(&drawn_pts) {
+            for d in looks::path(&run, spec.line_shape()).windows(2) {
+                b.line(d[0], d[1], w, colour);
             }
         }
         // round joins (skipped on pixel-dense decimated polylines where segments are <= 1 px apart)
@@ -2130,7 +2109,7 @@ fn lines(b: &mut Builder, data: &ChartData, p: &Plan, g: &PanelLayout, band: f32
             for (c, q) in pts.iter().enumerate() {
                 if let Some(q) = q {
                     // the layers of a stacked area carry no point markers: the point is there on hover only
-                    if !stacked_area {
+                    if !stacked_area && !spec.marks.no_dots {
                         b.out.prims.push(Prim::Circle { c: *q, r: t::MARKER_PX / 2.0, fill: colour, ring: Some((t::MARKER_RING_PX, surface)) });
                     }
                     let r = Rect::from_center_size(*q, vec2(t::MARKER_PX, t::MARKER_PX));
@@ -2434,175 +2413,6 @@ fn heatmap_form(b: &mut Builder, data: &ChartData, body: Rect, opts: &LayoutOpts
     let _ = ink2_c;
     b.out.panels.push(PanelLayout { kind: ChartKind::Heatmap, title: String::new(), plot: grid, lo, hi, horizontal: false, ticks: Vec::new() });
 }
-
-// -------------------------------------------------------------------------------------------- donut
-
-fn donut_form(b: &mut Builder, data: &ChartData, body: Rect, opts: &LayoutOpts, cm: &mut ColourMap) {
-    let ink = b.ink;
-    let ink_c = rgb(ink.ink);
-    let ink2_c = rgb(ink.ink2);
-    let vk = value_kind(&data.spec, 0);
-    let parts: Vec<(String, f64, u64)> = data
-        .categories
-        .iter()
-        .enumerate()
-        .filter_map(|(i, c)| data.values.first().and_then(|r| r.get(i)).copied().flatten().map(|v| (c.clone(), v, data.rows.first().and_then(|r| r.get(i)).copied().unwrap_or(0))))
-        .collect();
-    let refuse = |b: &mut Builder, msg: &str| {
-        let w = b.width_fn(t::SUBTITLE_PT, Face::Regular);
-        let lines = wrap_text(msg, body.width().min(520.0), &w);
-        let lh = b.size("Ag", t::SUBTITLE_PT, Face::Regular).y;
-        let top = body.center().y - lh * lines.len() as f32 / 2.0;
-        for (i, l) in lines.iter().enumerate() {
-            b.put(Role::Message, l, Anchor::TopCentre, pos2(body.center().x, top + lh * i as f32), t::SUBTITLE_PT, Face::Regular, ink2_c);
-        }
-        b.out.message = Some(msg.to_string());
-    };
-    if parts.len() < 2 {
-        refuse(b, "A donut needs at least 2 parts. Use a bar chart for a single value.");
-        return;
-    }
-    if parts.iter().any(|p| p.1 < 0.0) {
-        refuse(b, "A donut shows parts of a whole, so every part must be positive. Use a bar chart for values with negatives.");
-        return;
-    }
-    let total: f64 = parts.iter().map(|p| p.1).sum();
-    if total <= 0.0 {
-        refuse(b, "A donut needs parts that add up to more than zero.");
-        return;
-    }
-    cm.assign_all(&parts.iter().map(|p| p.0.clone()).collect::<Vec<_>>());
-    let value_labels = b.lp.kind_on(vk);
-    let legend_w = parts.iter().map(|p| b.size(&if value_labels { format!("{}  {} ({}%)", p.0, b.lp.text(p.1, vk, false), crate::models::format_with_commas(p.1 / total * 100.0, 0)) } else { p.0.clone() }, t::label_pt(), Face::Regular).x).fold(0.0, f32::max) + 40.0;
-    let ring_area = Rect::from_min_max(body.min, pos2((body.right() - legend_w - t::MIN_SPACE_PX).max(body.left() + 60.0), body.bottom()));
-    // labels outside the ring ("HC  64%"), with leader lines, when the ring area has room for them on both sides
-    let share_on = b.lp.mode != LabelMode::None && b.lp.percent;
-    let ring_texts: Vec<Option<String>> = parts
-        .iter()
-        .map(|(n, v, _)| {
-            let share = *v / total * 100.0;
-            // a part under 1% has no label on the ring (it is in the legend and the tooltip)
-            (share >= 1.0).then(|| if share_on { format!("{}  {}%", n, crate::models::format_with_commas(share, 0)) } else { n.clone() })
-        })
-        .collect();
-    let ring_label_w = ring_texts.iter().flatten().map(|x| b.size(x, t::label_pt(), Face::Regular).x).fold(0.0, f32::max);
-    let ring_lh = b.size("Ag", t::label_pt(), Face::Regular).y;
-    let with_labels = ring_texts.iter().any(|x| x.is_some()) && ring_area.width().min(ring_area.height() * 1.6) / 2.0 - ring_label_w - 3.0 * t::MIN_SPACE_PX >= 40.0;
-    let r_out = if with_labels {
-        (ring_area.width() / 2.0 - ring_label_w - 3.0 * t::MIN_SPACE_PX).min(ring_area.height() / 2.0 - ring_lh).max(10.0)
-    } else {
-        (ring_area.width().min(ring_area.height()) / 2.0 - t::MIN_SPACE_PX).max(10.0)
-    };
-    let c = ring_area.center();
-    let r_in = r_out * DONUT_HOLE;
-    let gap_angle = t::SEGMENT_GAP_PX / ((r_out + r_in) / 2.0);
-    let mut a = 0.0f32;
-    for (i, (name, v, rows)) in parts.iter().enumerate() {
-        let frac = (*v / total) as f32;
-        let (a0, a1) = (a, a + frac * std::f32::consts::TAU);
-        a = a1;
-        let colour = rgb(cm.get(name).unwrap_or(Colour::Slot(i)).hex(opts.dark));
-        let (s0, s1) = (a0 + gap_angle / 2.0, (a1 - gap_angle / 2.0).max(a0 + gap_angle / 2.0));
-        let steps = (((s1 - s0) / 0.05).ceil() as usize).max(1);
-        let pt = |ang: f32, r: f32| pos2(c.x + r * ang.sin(), c.y - r * ang.cos());
-        let mut tris = Vec::new();
-        for k in 0..steps {
-            let (x0, x1) = (s0 + (s1 - s0) * k as f32 / steps as f32, s0 + (s1 - s0) * (k + 1) as f32 / steps as f32);
-            tris.push([pt(x0, r_out), pt(x1, r_out), pt(x1, r_in)]);
-            tris.push([pt(x0, r_out), pt(x1, r_in), pt(x0, r_in)]);
-        }
-        b.out.prims.push(Prim::Tris { tris, fill: colour });
-        let mid = (a0 + a1) / 2.0;
-        let rect = Rect::from_center_size(pt(mid, (r_out + r_in) / 2.0), vec2(r_out - r_in, r_out - r_in));
-        let tip = format!("{}: {}\n{}: {}\n{}% of the total\n{} rows", data.spec.axis_word(), name, data.measure_names.first().cloned().unwrap_or_else(|| "Value".to_string()), value_text(scaled(*v, vk, opts), vk, opts.decimals, false), crate::models::format_with_commas(*v / total * 100.0, 1), crate::models::format_with_commas(*rows as f64, 0));
-        b.out.marks.push(Mark { rect, kind: MarkKind::Slice, panel: 0, series: 0, category: i, value: Some(*v), tip, slice: Some(SliceShape { centre: c, r_in, r_out, a0, a1 }) });
-    }
-    if with_labels {
-        // each label on its side of the ring, nudged apart vertically so none overlaps another; a label that finds no room stays out
-        let top = ring_area.top() + ring_lh / 2.0;
-        let bottom = ring_area.bottom() - ring_lh / 2.0;
-        let mut acc = 0.0f32;
-        let mut placed: Vec<(usize, f32, bool, Pos2, Pos2)> = Vec::new(); // (part, label y, right side, ring point, elbow)
-        for (i, (_, v, _)) in parts.iter().enumerate() {
-            let frac = (*v / total) as f32 * std::f32::consts::TAU;
-            let mid = acc + frac / 2.0;
-            acc += frac;
-            if ring_texts[i].is_none() {
-                continue;
-            }
-            let pt = |r: f32| pos2(c.x + r * mid.sin(), c.y - r * mid.cos());
-            let (p0, p1) = (pt(r_out + 2.0), pt(r_out + 12.0));
-            placed.push((i, p1.y.clamp(top, bottom), mid.sin() >= 0.0, p0, p1));
-        }
-        for right in [true, false] {
-            let mut side: Vec<&mut (usize, f32, bool, Pos2, Pos2)> = placed.iter_mut().filter(|p| p.2 == right).collect();
-            // in the order of the parts' own places on the ring (not of the clamped label heights), so leader lines never cross
-            side.sort_by(|a, c2| a.4.y.partial_cmp(&c2.4.y).unwrap_or(std::cmp::Ordering::Equal));
-            let gap = ring_lh + 2.0;
-            for k in 1..side.len() {
-                if side[k].1 < side[k - 1].1 + gap {
-                    side[k].1 = side[k - 1].1 + gap;
-                }
-            }
-            // the last ones pushed below the area are moved back up (and dropped if they still do not fit)
-            for k in (0..side.len()).rev() {
-                let limit = if k + 1 < side.len() { side[k + 1].1 - gap } else { bottom };
-                if side[k].1 > limit {
-                    side[k].1 = limit;
-                }
-            }
-        }
-        let leader = rgb(ink.muted);
-        let mut last_y: [f32; 2] = [f32::NEG_INFINITY; 2];
-        placed.sort_by(|a, c2| a.1.partial_cmp(&c2.1).unwrap_or(std::cmp::Ordering::Equal));
-        for (i, y, right, p0, p1) in placed {
-            let side_ix = right as usize;
-            if y < top - 0.5 || y < last_y[side_ix] + ring_lh {
-                continue;
-            }
-            let x = if right { c.x + r_out + 26.0 } else { c.x - r_out - 26.0 };
-            let text = ring_texts[i].clone().unwrap_or_default();
-            let anchor = if right { Anchor::MidLeft } else { Anchor::MidRight };
-            let end = pos2(if right { x - 3.0 } else { x + 3.0 }, y);
-            if b.try_put(Role::Label, &text, anchor, pos2(x, y), t::label_pt(), Face::Regular, ink_c).is_some() {
-                last_y[side_ix] = y;
-                b.out.prims.push(Prim::Line { a: p0, b: p1, w: t::GRID_PX, col: leader });
-                b.out.prims.push(Prim::Line { a: p1, b: end, w: t::GRID_PX, col: leader });
-            }
-        }
-    }
-    b.put(Role::Centre, &value_text(scaled(total, vk, opts), vk, opts.decimals, false), Anchor::Centre, pos2(c.x, c.y - 2.0), t::TITLE_PT, Face::Semibold, ink_c);
-    b.put(Role::Centre, "Total", Anchor::TopCentre, pos2(c.x, c.y + t::TITLE_PT * 0.6), t::label_pt(), Face::Regular, ink2_c);
-    // legend on the right with the values and shares
-    let line_h = b.size("Ag", t::label_pt(), Face::Regular).y;
-    // many parts: the legend lines close up, and the ones that still do not fit are named "and N more" (all are on the ring and in the tooltip)
-    let mut lh = line_h + 8.0;
-    if lh * parts.len() as f32 > body.height() {
-        lh = (body.height() / parts.len() as f32).max(line_h + 1.0);
-    }
-    let shown_parts = ((body.height() / lh).floor() as usize).clamp(1, parts.len());
-    let more = parts.len() - shown_parts;
-    let shown_parts = if more > 0 { shown_parts.saturating_sub(1).max(1) } else { shown_parts };
-    let more = parts.len() - shown_parts;
-    let top = body.center().y - lh * (shown_parts + usize::from(more > 0)) as f32 / 2.0;
-    let sw = t::MARKER_PX + 2.0;
-    if more > 0 {
-        let x = body.right() - legend_w;
-        b.put(Role::Legend, &format!("and {} more", more), Anchor::MidLeft, pos2(x + sw + 6.0, top + lh * shown_parts as f32 + lh / 2.0), t::label_pt(), Face::Regular, ink2_c);
-    }
-    for (i, (name, v, _)) in parts.iter().enumerate().take(shown_parts) {
-        let y = top + lh * i as f32;
-        let colour = rgb(cm.get(name).unwrap_or(Colour::Slot(i)).hex(opts.dark));
-        let x = body.right() - legend_w;
-        let swatch = Rect::from_min_size(pos2(x, y + (lh - sw) / 2.0), vec2(sw, sw));
-        b.rect(swatch, colour, [2.0; 4]);
-        let text = if value_labels { format!("{}  {} ({}%)", name, b.lp.text(*v, vk, false), crate::models::format_with_commas(*v / total * 100.0, 0)) } else { name.to_string() };
-        let tr = b.put(Role::Legend, &text, Anchor::MidLeft, pos2(x + sw + 6.0, y + lh / 2.0), t::label_pt(), Face::Regular, ink2_c);
-        b.out.legend.push(LegendItem { name: name.clone(), swatch, text: tr, colour });
-    }
-    b.out.panels.push(PanelLayout { kind: ChartKind::Donut, title: String::new(), plot: ring_area, lo: 0.0, hi: 1.0, horizontal: false, ticks: Vec::new() });
-}
-
 
 // ------------------------------------------------------------------------------------------ hover
 

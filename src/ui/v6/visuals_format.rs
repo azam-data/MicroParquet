@@ -32,7 +32,6 @@ pub(super) mod more {
     pub const LAYOUT: &str = "Series layout";
     pub const PANELS: &str = "Small multiples";
     pub const NONE: &str = "(none)";
-    pub const STEPPED: &str = "Stepped line";
     pub const STEPS: &str = "Waterfall steps";
     pub const SEGMENT: &str = "Segment labels";
     pub const HIDE_BELOW: &str = "Hide segment labels below (% of the bar)";
@@ -79,6 +78,7 @@ impl MicroParquetApp {
             }
             rects.push((words::STYLE.to_string(), r));
             ui.add_space(theme::VIS_FORM_GAP);
+            super::visuals_looks::rows(ui, m, spec, acts, rects);
             // Display units and Data Labels, side by side
             let half = (w - theme::VIS_TYPE_GAP * 1.6) / 2.0;
             form_label(ui, words::UNITS, c);
@@ -139,7 +139,7 @@ impl MicroParquetApp {
                 Some(d) if micro_parquet::charts::visual_draw::applies(d) => micro_parquet::charts::visual_draw::colour_rows(d, m.dark, &spec.colour_map),
                 Some(d) => {
                     let names = micro_parquet::charts::colours::colour_names_of(d);
-                    micro_parquet::charts::colours::resolved(&spec.colour_map, &names).into_iter().map(|(n, col)| (n.clone(), n, theme::hex(col.hex(m.dark)))).collect()
+                    micro_parquet::charts::looks::with_palette(spec.palette, || micro_parquet::charts::colours::resolved(&spec.colour_map, &names).into_iter().map(|(n, col)| (n.clone(), n, theme::hex(col.hex(m.dark)))).collect())
                 }
                 None => Vec::new(),
             };
@@ -172,7 +172,7 @@ impl MicroParquetApp {
 
 /// A full-width select under its caps label; returns the value picked.
 #[allow(clippy::too_many_arguments)]
-fn row_select<T: Clone + PartialEq>(ui: &mut egui::Ui, m: &Mc, label: &str, key: &str, shown: &str, list: &[(T, String)], cur: &T, off: Option<&str>, rects: &mut Vec<(String, egui::Rect)>) -> Option<T> {
+pub(super) fn row_select<T: Clone + PartialEq>(ui: &mut egui::Ui, m: &Mc, label: &str, key: &str, shown: &str, list: &[(T, String)], cur: &T, off: Option<&str>, rects: &mut Vec<(String, egui::Rect)>) -> Option<T> {
     form_label(ui, label, &m.c);
     let w = ui.available_width();
     let sel_h = line_h(theme::VIS_FORM_TEXT) + 2.0 * theme::VIS_FORM_SELECT_PAD.y + 2.0;
@@ -342,15 +342,6 @@ fn more_options(ui: &mut egui::Ui, m: &Mc, id: u64, spec: &ChartSpec, categories
             s.facet_part = None;
             s.facet_model = None;
         });
-    }
-    if ty == Some(VisualType::Line) {
-        let mut st = spec.stepped;
-        let r = proto_choice(ui, m, &mut st, more::STEPPED, true, egui::FontId::proportional(theme::VIS_FORM_TEXT), None);
-        rects.push((more::STEPPED.to_string(), r.rect));
-        if r.changed() {
-            set(acts, more::STEPPED.to_string(), &|s| s.stepped = st);
-        }
-        ui.add_space(theme::VIS_CARD_IN_GAP);
     }
     if ty == Some(VisualType::Waterfall) {
         let modes = [(WaterfallMode::StartSteps, "First = start, end calculated"), (WaterfallMode::StartStepsEnd, "First = start, last = end")];

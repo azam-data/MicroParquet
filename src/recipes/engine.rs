@@ -50,7 +50,7 @@ impl Kind {
     fn scripts(self) -> &'static [&'static str] {
         match self {
             Kind::Recipe => &[BOOT, VEGA, VEGA_LITE, INTERPRETER, HOST],
-            Kind::Design => &[crate::designs::DISTRICTS, crate::designs::ICONS, crate::designs::SCRIPT],
+            Kind::Design => &[crate::designs::DISTRICTS, crate::designs::ICONS, crate::designs::SCRIPT, crate::designs::EVERYDAY],
         }
     }
 
