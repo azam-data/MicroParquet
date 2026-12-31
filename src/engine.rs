@@ -388,6 +388,42 @@ fn clean_amount(
     }
 }
 
+/// What a plain number is made of.
+struct Plain {
+    commas: bool,
+    dot: bool,
+    digits: usize,
+}
+
+/// A number written plainly: a sign or none, then digits with at most one point and any thousands commas. Nearly every amount in
+/// a file is one, and none of the rules for currency, brackets or Dr/Cr touches it, so it is read straight from the file's text.
+fn plain_number(raw: &str) -> Option<Plain> {
+    let b = raw.as_bytes();
+    let body = match b.first()? {
+        b'-' | b'+' => &b[1..],
+        _ => b,
+    };
+    let mut p = Plain { commas: false, dot: false, digits: 0 };
+    for c in body {
+        match c {
+            b'0'..=b'9' => p.digits += 1,
+            b',' => p.commas = true,
+            b'.' if !p.dot => p.dot = true,
+            _ => return None,
+        }
+    }
+    // a number of hundreds of digits is too big to hold; the full rules say so
+    (p.digits > 0 && p.digits <= 300).then_some(p)
+}
+
+fn plain_text<'a>(raw: &'a str, p: &Plain) -> std::borrow::Cow<'a, str> {
+    if p.commas {
+        raw.replace(',', "").into()
+    } else {
+        raw.into()
+    }
+}
+
 /// Parses one amount: currency prefix (BDT, TK, Tk., ৳), thousands commas, brackets and a
 /// trailing minus (when `accounting_negatives`), Dr/Cr per `sign`, "-" = 0, and blank / NA /
 /// N/A / NULL = blank. Anything else is `Invalid`.
@@ -396,6 +432,9 @@ pub fn parse_banking_amount(
     sign: SignConvention,
     accounting_negatives: bool,
 ) -> AmountCell {
+    if let Some(v) = plain_number(raw).and_then(|p| plain_text(raw, &p).parse::<f64>().ok()) {
+        return AmountCell::Value(v);
+    }
     match clean_amount(raw, sign, accounting_negatives) {
         Ok((body, negative)) => match body.parse::<f64>() {
             Ok(v) if v.is_finite() => AmountCell::Value(if negative { -v } else { v }),
@@ -407,6 +446,9 @@ pub fn parse_banking_amount(
 
 /// Whole-number version of `parse_banking_amount` (a decimal point makes it `Invalid`).
 fn parse_banking_int(raw: &str, sign: SignConvention, accounting_negatives: bool) -> Option<i64> {
+    if let Some(p) = plain_number(raw).filter(|p| !p.dot && p.digits <= 18) {
+        return plain_text(raw, &p).parse().ok();
+    }
     let (body, negative) = clean_amount(raw, sign, accounting_negatives).ok()?;
     let v: i64 = body.parse().ok()?;
     Some(if negative { -v } else { v })
@@ -503,81 +545,82 @@ fn run_typed_scan(
 
     let accounting_negatives = config.parse_accounting_negatives;
     let mut exprs: Vec<Expr> = Vec::new();
+    let looks: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<(usize, &'static str), ColumnLook>>> = Default::default();
     for (i, (c, raw, text)) in entries.iter().enumerate() {
-        if c.dtype == ColDataType::Float64 && c.sign_convention == SignConvention::Unset {
-            exprs.push(
-                raw.clone()
-                    .map(
-                        |s: Series| {
-                            let ca = s.str()?;
-                            let flags: BooleanChunked = ca
-                                .into_iter()
-                                .map(|v| Some(v.is_some_and(amount_has_dr_cr)))
-                                .collect();
-                            Ok(Some(flags.into_series()))
-                        },
-                        GetOutput::from_type(DataType::Boolean),
-                    )
-                    .any(true)
-                    .alias(format!("__dc_{i}")),
-            );
+        if c.dtype == ColDataType::Utf8 {
+            continue;
         }
-        if c.dtype != ColDataType::Utf8 {
-            let (dtype, sign) = (c.dtype, c.sign_convention);
-            let mask = text.clone().map(
-                move |s: Series| {
-                    let ca = s.str()?;
-                    let flags: BooleanChunked = ca
-                        .into_iter()
-                        .map(|v| Some(v.is_some_and(|v| is_parse_failure(v, dtype, sign, accounting_negatives))))
-                        .collect();
-                    Ok(Some(flags.into_series()))
-                },
-                GetOutput::from_type(DataType::Boolean),
-            );
-            exprs.push(mask.clone().sum().cast(DataType::UInt64).alias(format!("__pf_n_{i}")));
-            exprs.push(text.clone().filter(mask).head(Some(5)).implode().alias(format!("__pf_x_{i}")));
+        let (dtype, sign) = (c.dtype, c.sign_convention);
+        let find_dr_cr = dtype == ColDataType::Float64 && sign == SignConvention::Unset;
+        // one look at each value answers everything; a masked or cleaned column is looked at as it is in the file too
+        let same = raw == text;
+        let mut look = |e: &Expr, what: &'static str, of: fn(&StringChunked, &LookFor) -> ColumnLook, want: LookFor| {
+            let looks = looks.clone();
+            let run = move |s: Series| {
+                let found = of(s.str()?, &want);
+                looks.lock().unwrap_or_else(|e| e.into_inner()).insert((i, what), found);
+                Ok(Some(Series::new(s.name().clone(), [true])))
+            };
+            exprs.push(e.clone().apply(run, GetOutput::from_type(DataType::Boolean)).alias(format!("__{what}_{i}")));
+        };
+        let want = LookFor { dtype, sign, accounting_negatives, dr_cr: find_dr_cr && same };
+        look(text, "pf", look_at_column, want.clone());
+        if find_dr_cr && !same {
+            look(raw, "dc", |ca, _| ColumnLook { dr_cr: ca.into_iter().flatten().any(amount_has_dr_cr), ..Default::default() }, want);
         }
     }
     if exprs.is_empty() {
         return Ok(TypedScan::default());
     }
-    let df = lf
-        .select(exprs)
-        .collect()
-        .context("Failed to scan the file's amount and date columns")?;
+    lf.select(exprs).collect().context("Failed to scan the file's amount and date columns")?;
 
+    let mut looks = std::mem::take(&mut *looks.lock().unwrap_or_else(|e| e.into_inner()));
     let mut out = TypedScan::default();
-    for (i, (c, _, _)) in entries.iter().enumerate() {
-        let found_dr_cr = df
-            .column(&format!("__dc_{i}"))
-            .ok()
-            .and_then(|s| s.bool().ok().and_then(|b| b.get(0)))
-            .unwrap_or(false);
-        if found_dr_cr {
+    for (i, (c, _, _)) in entries.iter().enumerate().filter(|(_, e)| e.0.dtype != ColDataType::Utf8) {
+        let found = looks.remove(&(i, "pf")).with_context(|| format!("Column '{}' could not be checked for values that do not convert", c.name))?;
+        if found.dr_cr || looks.remove(&(i, "dc")).is_some_and(|d| d.dr_cr) {
             out.dr_cr_columns.push(c.name.clone());
         }
-        let count = df
-            .column(&format!("__pf_n_{i}"))
-            .ok()
-            .and_then(|s| s.u64().ok().and_then(|ca| ca.get(0)))
-            .unwrap_or(0) as usize;
-        if count == 0 {
-            continue;
+        if found.failures > 0 {
+            out.failures.push(ParseFailure { column: c.final_name(), count: found.failures, examples: found.examples });
         }
-        let mut examples = Vec::new();
-        if let Some(list) = df
-            .column(&format!("__pf_x_{i}"))
-            .ok()
-            .and_then(|s| s.list().ok().and_then(|l| l.get_as_series(0)))
-        {
-            if let Ok(ca) = list.str() {
-                examples = ca.into_iter().flatten().map(|v| v.to_string()).collect();
-            }
-        }
-        out.failures.push(ParseFailure { column: c.final_name(), count, examples });
     }
     Ok(out)
+}
+
+#[derive(Clone)]
+struct LookFor {
+    dtype: ColDataType,
+    sign: SignConvention,
+    accounting_negatives: bool,
+    dr_cr: bool,
+}
+
+/// What one look at the values of a typed column found.
+#[derive(Default)]
+struct ColumnLook {
+    dr_cr: bool,
+    failures: usize,
+    /// The first five values that do not convert.
+    examples: Vec<String>,
+}
+
+fn look_at_column(ca: &StringChunked, want: &LookFor) -> ColumnLook {
+    let mut out = ColumnLook::default();
+    for v in ca.into_iter().flatten() {
+        // a plain amount has no Dr/Cr and converts
+        if want.dtype == ColDataType::Float64 && plain_number(v).is_some() {
+            continue;
+        }
+        out.dr_cr |= want.dr_cr && amount_has_dr_cr(v);
+        if is_parse_failure(v, want.dtype, want.sign, want.accounting_negatives) {
+            out.failures += 1;
+            if out.examples.len() < 5 {
+                out.examples.push(v.to_string());
+            }
+        }
+    }
+    out
 }
 
 /// Fails when a Float64 column with no sign convention carries Dr/Cr values.
@@ -994,6 +1037,10 @@ fn classify_date_value(raw: &str) -> DateFit {
 }
 
 fn parse_month_name(s: &str) -> Option<u32> {
+    // a month as a number, in most files
+    if s.as_bytes().first().is_none_or(|b| b.is_ascii_digit()) {
+        return None;
+    }
     match s.to_lowercase().as_str() {
         "jan" | "january" => Some(1),
         "feb" | "february" => Some(2),
