@@ -12,6 +12,7 @@ pub fn command_icon(id: CommandId) -> &'static str {
         CommandId::OpenFile => ph::FOLDER_OPEN,
         CommandId::DirectConvert => ph::LIGHTNING,
         CommandId::Batch => ph::ARROWS_CLOCKWISE,
+        #[cfg(feature = "banking")]
         CommandId::BbReports => ph::BANK,
         CommandId::Stack => ph::STACK,
         CommandId::SplitTables => ph::TREE_STRUCTURE,
@@ -330,6 +331,7 @@ impl MicroParquetApp {
             CommandId::OpenFile => self.initiate_file_open(false),
             CommandId::DirectConvert => self.initiate_file_open(true),
             CommandId::Batch => self.batch_modal.open = true,
+            #[cfg(feature = "banking")]
             CommandId::BbReports => self.open_bb_fetch(),
             CommandId::Stack => self.active_tool = ActiveToolModal::StackFiles,
             CommandId::SaveMacro => self.active_tool = ActiveToolModal::SaveMacro,

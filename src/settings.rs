@@ -46,6 +46,7 @@ pub struct Settings {
     pub calendar: crate::dates::CalendarSettings,
     /// The folder Bangladesh Bank's reports were last fetched into.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg(feature = "banking")]
     pub bb_folder: Option<String>,
     /// File ▸ Open recent project (Phase 8 W4): the last 8 project files, newest first.
     #[serde(default)]

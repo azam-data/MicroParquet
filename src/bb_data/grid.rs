@@ -35,6 +35,8 @@ pub enum Num {
 /// Reads a whole cell as a number. `None`: it is words.
 pub fn number(text: &str) -> Option<Num> {
     let t = text.trim().replace(['\u{2212}', '\u{2013}', '\u{2014}'], "-");
+    // A small raised R or P printed right behind a figure.
+    let t = t.trim_end_matches(['\u{1D3F}', '\u{1D3E}']).to_string();
     if t.is_empty() {
         return None;
     }

@@ -26,7 +26,7 @@ pub enum Report {
 impl Report {
     pub const ALL: [Report; 5] = [Report::Auctions, Report::Remittance, Report::Weekly, Report::Major, Report::Borrowing];
 
-    pub fn name(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
             Report::Auctions => "Government securities auctions",
             Report::Remittance => "Workers' remittance",
@@ -126,6 +126,20 @@ pub fn fetch(site: &dyn Source, ask: &Ask, today: NaiveDate, ctx: &JobCtx) -> Re
     }
     write_atomic(&ask.folder.join(NOTES_FILE), ctx, |p| Ok(std::fs::write(p, notes(&out, today))?))?;
     Ok(out)
+}
+
+/// A fetch with what came after it: the ready project over the master file, or why it could not be made.
+#[derive(Debug, Clone)]
+pub struct Fetched {
+    pub done: Vec<Done>,
+    pub analysis: Option<std::result::Result<PathBuf, String>>,
+}
+
+/// `fetch`, then the master file and the project, when any report came in.
+pub fn fetch_and_renew(site: &dyn Source, ask: &Ask, today: NaiveDate, ctx: &JobCtx) -> Result<Fetched> {
+    let done = fetch(site, ask, today, ctx)?;
+    let analysis = if done.iter().any(|d| d.file.is_some()) { super::suite::renew(&ask.folder, ctx).map_err(|e| format!("{e:#}")).transpose() } else { None };
+    Ok(Fetched { done, analysis })
 }
 
 fn notes(all: &[Done], today: NaiveDate) -> String {

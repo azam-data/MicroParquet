@@ -79,6 +79,7 @@ pub mod step_editor_helper;
 pub mod step_editor_pages;
 pub mod step_editor_records;
 pub mod top_bar;
+#[cfg(feature = "banking")]
 pub mod bb_fetch;
 pub mod project_data_save;
 pub mod viewer_file_page;
@@ -339,9 +340,14 @@ pub mod words {
     }
 
     /// "Bangladesh Bank reports": the window that fetches them.
+    #[cfg(feature = "banking")]
     pub mod bb_fetch {
         pub const TITLE: &str = "Bangladesh Bank reports";
-        pub const LEAD: &str = "Fetches published reports from www.bb.org.bd into one table for each report. Nothing of yours is sent.";
+        pub const LEAD: &str = "Fetches published reports from www.bb.org.bd into tables in your folder: one for each report, and a master with all of them that grows with every fetch. Nothing of yours is sent.";
+        pub const ANALYSIS: &str = "Bangladesh Bank analysis";
+        pub const ANALYSIS_NOTE: &str = "A project with pivots, charts, a dashboard and a report over the master file. Once you save it with changes of your own, the next fetch renews only its data.";
+        pub const READY: &str = "Ready";
+        pub const NO_ANALYSIS: &str = "The reports were fetched, but the master file or the analysis could not be made.";
         pub const REPORTS: &str = "Reports";
         pub const BACK: &str = "How far back";
         pub const NEWEST: &str = "Only the newest issue";
@@ -488,7 +494,10 @@ pub mod words {
         pub const EDITION_OTHER_TIP: &str = "This is the other program: install it to use it";
         pub const EDITION_MP_NOTE: &str = "MicroParquet adds the Analyse tab to Data with all banking tools and uses Crore by default.";
         pub const EDITION_PIVOTRY_NOTE: &str = "Pivotry has no banking tools and shows plain numbers by default.";
+        #[cfg(feature = "banking")]
         pub const ABOUT_OFFLINE: &str = "Works fully offline. Assistant uses a local model. Only \"Bangladesh Bank reports\" goes online, when you press Fetch.";
+        #[cfg(not(feature = "banking"))]
+        pub const ABOUT_OFFLINE: &str = "Works fully offline. Assistant uses a local model.";
     }
 
     /// The Home page (v6 S2): wording as in the prototype's renderHomeWorkspace.
@@ -521,7 +530,9 @@ pub mod words {
         pub const PILL_HTML_TIP: &str = "Open the first table of an HTML file";
         pub const PILL_PDF: &str = "PDF publication";
         pub const PILL_PDF_TIP: &str = "Read a table or values from a PDF publication";
+        #[cfg(feature = "banking")]
         pub const PILL_BB: &str = "BB reports";
+        #[cfg(feature = "banking")]
         pub const PILL_BB_TIP: &str = "Fetch Bangladesh Bank's published reports from its website into tables";
         pub const PILL_PASTE: &str = "Paste clipboard";
         pub const PILL_PASTE_TIP: &str = "Paste a table from the clipboard";

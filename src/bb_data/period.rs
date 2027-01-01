@@ -143,7 +143,7 @@ pub struct Heading {
 
 /// Reads a heading. `None` when it is not a period, or has words this does not know.
 pub fn heading(text: &str) -> Option<Heading> {
-    let lower = text.replace(['\u{2019}', '\u{2018}', '`'], "'");
+    let lower = without_of(&text.replace(['\u{2019}', '\u{2018}', '`'], "'"));
     if let Some((a, b)) = split_over(&lower) {
         let (pa, sa) = one(&a)?;
         let (pb, _) = one(&b)?;
@@ -151,6 +151,19 @@ pub fn heading(text: &str) -> Option<Heading> {
     }
     let (period, status) = one(&lower)?;
     Some(Heading { period, over: None, status })
+}
+
+/// "Flow of July-April, Flow of July-April, FY25": headings side by side run together, each saying the same months.
+fn without_of(text: &str) -> String {
+    let text = text.replace("Flow of", " of ");
+    let mut out: Vec<&str> = Vec::new();
+    for part in text.split(" of ").map(|p| p.trim().trim_end_matches(',').trim_end()).filter(|p| !p.is_empty()) {
+        if out.last().is_some_and(|o| part.replace(' ', "").starts_with(&o.replace(' ', ""))) {
+            out.pop();
+        }
+        out.push(part);
+    }
+    out.join(" ")
 }
 
 fn split_over(text: &str) -> Option<(String, String)> {
@@ -216,6 +229,12 @@ fn one(text: &str) -> Option<(Period, Status)> {
         [Num(d), Month(m), Num(y)] if (1..=31).contains(d) => Period::day(NaiveDate::from_ymd_opt(two_digit(*y), *m, *d as u32)?),
         [Month(m), Num(y)] | [Month(m), Dash, Num(y)] => Period::month(two_digit(*y), *m)?,
         [Month(a), Dash, Month(b), Fy(y)] => Period::months_of_fy(*y, *a, *b)?,
+        // "July'2025 - October'2025": months of one fiscal year, each with its own.
+        [Month(a), Num(ya), Dash, Month(b), Num(yb)] => {
+            let (a, b) = (Period::month(two_digit(*ya), *a)?, Period::month(two_digit(*yb), *b)?);
+            let fy = |p: &Period| if p.end.month() >= 7 { p.end.year() + 1 } else { p.end.year() };
+            (fy(&a) == fy(&b)).then(|| Period::months_of_fy(fy(&a), a.end.month(), b.end.month())).flatten()?
+        }
         [Month(m), Fy(y)] => Period::month_of_fy(*y, *m)?,
         [Fy(y)] => Period::fiscal_year(*y)?,
         // "2026-27": a fiscal year written in full.
@@ -251,6 +270,9 @@ mod tests {
             ("July-October, FY27 P", "Jul-Oct FY27||Provisional"),
             ("October,'25", "Oct 2025||As printed"),
             ("FY25 R", "FY25||Revised"),
+            ("Flow of July-April, Flow of July-April, FY25 R", "Jul-Apr FY25||Revised"),
+            ("Flow of July- December, FY25 R", "Jul-Dec FY25||Revised"),
+            ("July-December of July-December of FY25 R", "Jul-Dec FY25||Revised"),
             ("FY 26", "FY26||As printed"),
             ("Apr.-Jun., FY26", "Apr-Jun FY26||As printed"),
             ("July-June FY26", "FY26||As printed"),
@@ -267,6 +289,9 @@ mod tests {
             ("31 June 2026", "?"),
             ("11 August, 201", "?"),
             ("2026-29", "?"),
+            ("July'2025 - October'2025", "Jul-Oct FY26||As printed"),
+            ("Nov 26 - Jan 27", "Nov-Jan FY27||As printed"),
+            ("May 26 - Aug 26", "?"),
         ] {
             assert_eq!(says(text), want, "{text}");
         }

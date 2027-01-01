@@ -78,17 +78,36 @@ fn bb_the_window_fetches_says_how_it_went_and_opens_a_table() {
     let d = &r.app.shell6.bb_fetch;
     assert_eq!(d.done.iter().map(|d| (d.report, d.error.is_none())).collect::<Vec<_>>(), [(Report::Auctions, true), (Report::Remittance, false), (Report::Weekly, false), (Report::Major, false)]);
     assert_eq!(r.app.settings.bb_folder, Some(folder.display().to_string()), "the folder is kept for next time");
-    assert!(r.app.status_message.starts_with("3 of 4"), "{}", r.app.status_message);
+    // nothing was open, so the ready project opens by itself, behind the window with the result
+    opened(&mut r);
+    let analysis = folder.join("Bangladesh Bank analysis").with_extension(micro_parquet::edition::PROJECT_EXT);
+    assert_eq!(r.app.project.path.as_deref(), Some(analysis.as_path()));
+    assert_eq!(r.app.shell6.active_panel, Panel6::DashboardStudio);
+    assert!(r.app.shell6.bb_fetch.open && r.app.project.dashboard.is_some());
     assert_dialog_fits(&r.ctx, w::TITLE, "with its result");
     both(&mut r, "bb-fetch-result");
     press(&mut r, &format!("Open {}", Report::Auctions.name()));
     wait(&mut r);
     assert!(!r.app.shell6.bb_fetch.open);
-    assert_eq!(r.app.tabs.len(), 1, "{}", r.app.status_message);
-    // fetched again while the table is open: the status line says to refresh it
+    let tabs = r.app.tabs.len();
+    // fetched again with the table added to the project: the work is not closed, and the status line says to refresh the table
     r.app.open_bb_fetch();
     r.draw(3);
     press(&mut r, "Main");
     wait(&mut r);
     assert!(r.app.status_message.contains(w::STALE), "{}", r.app.status_message);
+    assert_eq!(r.app.tabs.len(), tabs);
+    // the button for the project asks first
+    press(&mut r, &format!("Open {}", w::ANALYSIS));
+    assert!(r.app.project.prompt.is_some(), "{}", r.app.status_message);
+}
+
+fn opened(r: &mut Rig) {
+    for _ in 0..50 {
+        wait(r);
+        if r.app.status_message.contains("opened") {
+            return;
+        }
+    }
+    panic!("the project did not open: {}", r.app.status_message);
 }

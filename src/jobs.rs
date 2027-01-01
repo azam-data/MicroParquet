@@ -49,6 +49,7 @@ pub enum JobKind {
     /// Folder batch conversion.
     Batch,
     /// Bangladesh Bank's reports fetched into their tables.
+    #[cfg(feature = "banking")]
     BbFetch,
     /// Applies a schema to an open tab.
     Schema,
@@ -122,7 +123,9 @@ impl JobKind {
             K::Refresh | K::Stats | K::Quick | K::Summary | K::StepCounts | K::Profile | K::PivotPreview | K::PivotValues | K::PickerValues | K::Chart | K::SqlCheck | K::Dq | K::AutoOrder => true,
             K::ChartTab | K::ShowRows | K::ChartPickerValues | K::NestedView | K::PivotReport | K::ModelCheck | K::ModelRows | K::DateInfo | K::DashItem | K::DashValues => true,
             K::FormulaLive | K::ReportMeasures | K::MeasureValues | K::ReportTable | K::ChartsAbc | K::WindowPreview | K::Explore => true,
-            K::Load | K::TextCheck | K::Export | K::Batch | K::BbFetch | K::Schema | K::ProjectTab | K::ProjectCheck | K::ProjectSave | K::DashPrepare | K::ReportBurst | K::StepLog | K::ViewerFile | K::OpenFile => false,
+            K::Load | K::TextCheck | K::Export | K::Batch | K::Schema | K::ProjectTab | K::ProjectCheck | K::ProjectSave | K::DashPrepare | K::ReportBurst | K::StepLog | K::ViewerFile | K::OpenFile => false,
+            #[cfg(feature = "banking")]
+            K::BbFetch => false,
         }
     }
 }
@@ -134,7 +137,11 @@ impl JobKind {
     /// True for a job that only writes a file or a folder for the user. It reads the files itself and changes nothing on screen, so it
     /// runs beside the screen's jobs. Jobs of this kind still run one after the other.
     pub fn writes_files(self) -> bool {
-        matches!(self, JobKind::Export | JobKind::Batch | JobKind::BbFetch | JobKind::ReportBurst | JobKind::ViewerFile)
+        #[cfg(feature = "banking")]
+        if self == JobKind::BbFetch {
+            return true;
+        }
+        matches!(self, JobKind::Export | JobKind::Batch | JobKind::ReportBurst | JobKind::ViewerFile)
     }
 
     fn lane(self) -> usize {

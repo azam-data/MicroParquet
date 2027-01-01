@@ -1,4 +1,5 @@
-//! Government Domestic Borrowing (Research Department): Table 1, outstanding and flow of net borrowing by source.
+//! Government Domestic Borrowing (Research Department): Table 1, outstanding and flow of net borrowing by source. The annexes are
+//! in `borrowing_annexes`.
 
 use anyhow::{bail, Context, Result};
 use chrono::{Datelike, NaiveDate};
@@ -25,8 +26,15 @@ pub fn read(boxes: &[PdfTextBox]) -> Result<Reading> {
     let Some(issue) = issue_date(boxes) else {
         bail!("This is not a Government Domestic Borrowing report, or the month on its cover was not found.")
     };
-    let figures = table_1(boxes, issue).map_err(|e| anyhow::anyhow!("Table 1: {e}."))?;
-    Ok(Reading { figures, problems: Vec::new() })
+    let mut out = super::borrowing_annexes::read(boxes, issue);
+    match table_1(boxes, issue) {
+        Ok(f) => out.figures.extend(f),
+        Err(e) => out.problems.push(format!("Table 1: {e}.")),
+    }
+    if out.figures.is_empty() {
+        bail!("The layout of this issue is different and nothing could be read. {}", out.problems.join(" "));
+    }
+    Ok(out)
 }
 
 fn table_1(boxes: &[PdfTextBox], issue: NaiveDate) -> Result<Vec<Figure>> {

@@ -456,6 +456,22 @@ fn table_frame(req: &KpiRequest) -> Result<(polars::prelude::LazyFrame, crate::f
     Ok((lf, last))
 }
 
+/// The column a table of one row may have beside a figure, with the words for the period the figure is for ("Nov 2026").
+pub fn period_column(figure: &str) -> String {
+    format!("{figure}, period")
+}
+
+fn its_period(lf: &polars::prelude::LazyFrame, figure: &str) -> Result<Option<String>> {
+    use polars::prelude::*;
+    let name = period_column(figure);
+    let mut lf = lf.clone();
+    if lf.collect_schema().context("Could not read the column types of the card's table")?.get(&name) != Some(&DataType::String) {
+        return Ok(None);
+    }
+    let df = lf.select([col(&name)]).collect().context("Could not read the period of the card's figure")?;
+    Ok(df.column(&name)?.str()?.get(0).filter(|t| !t.is_empty()).map(str::to_string))
+}
+
 fn first_u64(df: &polars::prelude::DataFrame, name: &str) -> Result<u64> {
     let c = df.column(name)?.cast(&polars::prelude::DataType::UInt64)?;
     Ok(c.u64()?.get(0).unwrap_or(0))
@@ -498,6 +514,11 @@ fn compute_table_kpi(req: &KpiRequest, stat: &TableStat) -> Result<KpiValue> {
         None => format!("All {} rows", format_with_commas(rows as f64, 0)),
     };
     let mut out = KpiValue { period: rows_text, ..Default::default() };
+    if rows == 1 {
+        if let Some(p) = its_period(&lf, &value.field)? {
+            out.period = p;
+        }
+    }
     match stat {
         TableStat::Rows => out.current = Some(rows as f64),
         // R11: a formula measure: worked out by the formula engine on these rows (its links followed, a Stock measure on its last

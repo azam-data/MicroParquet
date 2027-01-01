@@ -11,6 +11,7 @@ pub enum CommandId {
     DirectConvert,
     Batch,
     /// Bangladesh Bank's published reports fetched from its website.
+    #[cfg(feature = "banking")]
     BbReports,
     Stack,
     ProjectNew,
@@ -279,6 +280,7 @@ pub const COMMANDS: &[Command] = &[
     c(I::OpenFile, "Open CSV or Parquet file\u{2026}", G::File, "load import browse", N::Nothing),
     c(I::DirectConvert, "Convert CSV to Parquet directly\u{2026}", G::File, "converter transform file", N::Nothing),
     c(I::Batch, "Recursive batch folder mirror\u{2026}", G::File, "folder convert many files", N::Nothing),
+    #[cfg(feature = "banking")]
     c(I::BbReports, "Bangladesh Bank reports\u{2026}", G::File, "fetch download website web scraper bb treasury bill bond auction yield remittance selected major economic indicators government borrowing update", N::Nothing),
     c(I::Stack, "Stack / merge several files\u{2026}", G::File, "append union combine vertical", N::Nothing),
     c(I::ProjectNew, "New project", G::File, "workspace session clear start fresh mpbi pvbi mpproj pvproj", N::Nothing),

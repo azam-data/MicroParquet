@@ -7,8 +7,11 @@ use crate::ui::kit::controls::checkbox;
 use crate::ui::prelude::*;
 use crate::ui::window_kit as kit;
 use micro_parquet::bb_data::net::{Site, Source};
-use micro_parquet::bb_data::run::{fetch, first_month, Ask, Done, Report, CHANGES_FILE};
+use micro_parquet::bb_data::run::{fetch_and_renew, first_month, Ask, Done, Fetched, Report, CHANGES_FILE};
 use micro_parquet::jobs::JobKey;
+use micro_parquet::project::SourceStatus;
+use micro_parquet::shell6::Panel6;
+use crate::ui::project::AfterPrompt;
 
 /// How far back a fetch goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -40,6 +43,8 @@ pub struct BbFetchDlg {
     pub folder: Option<PathBuf>,
     pub done: Vec<Done>,
     pub error: Option<String>,
+    /// The ready project, or why there is none.
+    pub analysis: Option<Result<PathBuf, String>>,
     /// What a test reads in place of the bank's website.
     pub site: Option<fn() -> Box<dyn Source>>,
     /// The controls drawn in the last frame.
@@ -95,7 +100,7 @@ impl MicroParquetApp {
         let busy = self.jobs.kind_busy(JobKind::BbFetch);
         let mut d = std::mem::take(&mut self.shell6.bb_fetch);
         let (mut open, mut go, mut close) = (true, false, small_window::esc_closes(ctx));
-        let mut show: Option<PathBuf> = None;
+        let (mut show, mut analysis): (Option<PathBuf>, Option<PathBuf>) = (None, None);
         let mut rects: Vec<(String, egui::Rect)> = Vec::new();
         theme::modal(w::TITLE).medium().open(&mut open).show(ctx, |m| {
             m.body(|ui| {
@@ -133,6 +138,19 @@ impl MicroParquetApp {
                 }
                 if let Some(e) = &d.error {
                     kit::strip(ui, kit::Tone::Stopped, e);
+                }
+                match &d.analysis {
+                    Some(Ok(p)) => {
+                        kit::file_row(ui, w::ANALYSIS, w::ANALYSIS_NOTE, kit::Tone::Good, w::READY, |ui, _| {
+                            let b = kit::small_button(ui, w::OPEN, !busy, w::BUSY);
+                            rects.push((format!("Open {}", w::ANALYSIS), b.rect));
+                            if b.clicked() {
+                                analysis = Some(p.clone());
+                            }
+                        });
+                    }
+                    None => {}
+                    Some(Err(e)) => kit::strip(ui, kit::Tone::Stopped, &format!("{} {e}", w::NO_ANALYSIS)),
                 }
                 for r in &d.done {
                     let (tone, state, about) = told(r);
@@ -177,10 +195,13 @@ impl MicroParquetApp {
             });
         });
         d.rects = rects;
-        d.open = open && !close && show.is_none();
+        d.open = open && !close && show.is_none() && analysis.is_none();
         self.shell6.bb_fetch = d;
         if go {
             self.start_bb_fetch();
+        }
+        if let Some(p) = analysis {
+            self.project_request(AfterPrompt::OpenPath(p));
         }
         if let Some(f) = show {
             self.open_data_file(f, false);
@@ -193,15 +214,17 @@ impl MicroParquetApp {
         let d = &mut self.shell6.bb_fetch;
         let Some(folder) = d.folder.clone() else { return };
         d.done.clear();
+        d.analysis = None;
         d.error = None;
         let ask = Ask { reports: d.picked(), since: d.back.since(today), folder };
         let site = d.site.unwrap_or(|| Box::new(Site::default()));
         self.settings.bb_folder = Some(ask.folder.display().to_string());
         self.save_settings();
-        self.jobs.submit(JobKey::unique(JobKind::BbFetch), w::TITLE, true, move |ctx| fetch(site().as_ref(), &ask, today, ctx).map(JobOutput::BbFetched));
+        self.jobs.submit(JobKey::unique(JobKind::BbFetch), w::TITLE, true, move |ctx| fetch_and_renew(site().as_ref(), &ask, today, ctx).map(JobOutput::BbFetched));
     }
 
-    pub(crate) fn apply_bb_fetched(&mut self, done: Vec<Done>) {
+    pub(crate) fn apply_bb_fetched(&mut self, fetched: Fetched) {
+        let Fetched { done, analysis } = fetched;
         let bad = done.iter().filter(|d| d.error.is_some()).count();
         let mut line = if bad == 0 { w::ALL_DONE.to_string() } else { format!("{bad} of {} Bangladesh Bank reports could not be fetched.", done.len()) };
         // a table that is open shows its old rows until it is refreshed
@@ -211,6 +234,24 @@ impl MicroParquetApp {
         }
         self.status_message = line;
         self.shell6.bb_fetch.done = done;
+        // opened by itself only when nothing of the user's is in the way
+        if let Some(Ok(path)) = &analysis {
+            let is_open = self.project.active && self.project.path.as_ref() == Some(path);
+            if (self.tabs.is_empty() && !self.project.active) || (is_open && !self.project_unsaved()) {
+                self.open_bb_analysis(path.clone());
+            }
+        }
+        self.shell6.bb_fetch.analysis = analysis;
+    }
+
+    fn open_bb_analysis(&mut self, path: PathBuf) {
+        self.project_open_path(path);
+        // the files are beside the project, so there is nothing to choose
+        if let Some(draft) = self.project.sources.take_if(|s| s.rows.iter().all(|r| r.status != SourceStatus::Missing)) {
+            self.active_tool = ActiveToolModal::None;
+            self.project_open_or_ask(draft);
+            self.activate_panel6(Panel6::DashboardStudio);
+        }
     }
 
     pub(crate) fn bb_fetch_failed(&mut self, why: String) {

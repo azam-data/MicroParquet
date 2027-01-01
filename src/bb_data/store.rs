@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use anyhow::{bail, Context, Result};
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use polars::prelude::*;
 
 use super::period::{Period, Span, Status};
@@ -120,8 +120,61 @@ fn words(name: &str, v: impl Iterator<Item = String>) -> Series {
     Series::new(name.into(), v.collect::<Vec<_>>())
 }
 
+/// A figure of the master file: with the report it is from and, for an auction, the ISIN.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Filed {
+    pub report: String,
+    pub detail: String,
+    pub figure: Figure,
+}
+
+/// An auction's figures with the names of their columns.
+pub fn auction_numbers(a: &Auction) -> Vec<(&'static str, Option<f64>)> {
+    AUCTION_NUMBERS.iter().map(|(name, get)| (*name, get(a))).collect()
+}
+
+/// How many months before the newest month of the table a line is, so that a chart can keep to the last years as the table grows.
+pub const MONTHS_BACK: &str = "Months back";
+
+fn months_back(days: &[NaiveDate], newest: Option<NaiveDate>) -> Series {
+    let month = |d: &NaiveDate| d.year() * 12 + d.month() as i32;
+    let last = newest.as_ref().map_or(0, month);
+    Series::new(MONTHS_BACK.into(), days.iter().map(|d| last - month(d)).collect::<Vec<_>>())
+}
+
+pub fn save_filed(path: &Path, all: &[Filed], ctx: &JobCtx) -> Result<()> {
+    let f: Vec<&Figure> = all.iter().map(|f| &f.figure).collect();
+    let mut cols = vec![words("Report", all.iter().map(|f| f.report.clone()))];
+    cols.extend(figure_columns(&f));
+    cols.push(words("Detail", all.iter().map(|f| f.detail.clone())));
+    // for a chart or a pivot of the newest figures only, which then moves on by itself
+    let mut newest: HashMap<(&str, &str, &str, Span), NaiveDate> = HashMap::new();
+    for f in all {
+        let end = f.figure.period.end;
+        newest.entry((&f.report, &f.figure.table, &f.figure.measure, f.figure.period.span)).and_modify(|d| *d = end.max(*d)).or_insert(end);
+    }
+    let is_new = |f: &Filed| newest.get(&(f.report.as_str(), f.figure.table.as_str(), f.figure.measure.as_str(), f.figure.period.span)) == Some(&f.figure.period.end);
+    cols.push(words("Newest", all.iter().map(|f| if is_new(f) { "Yes" } else { "No" }.to_string())));
+    // what is still to come (a projection, a fiscal year under way) does not count as the newest month
+    let ends: Vec<NaiveDate> = f.iter().map(|f| f.period.end).collect();
+    let newest = f.iter().filter(|f| f.period.end <= f.issue).map(|f| f.period.end).max();
+    cols.push(months_back(&ends, newest));
+    write(path, DataFrame::new(cols)?, ctx)
+}
+
+pub fn load_filed(path: &Path) -> Result<Vec<Filed>> {
+    let Some(df) = open(path)? else { return Ok(Vec::new()) };
+    let t = Table(&df, path);
+    let (report, detail) = (t.words("Report")?, t.words("Detail")?);
+    Ok(figures_of(&t)?.into_iter().zip(report).zip(detail).map(|((figure, report), detail)| Filed { report, detail, figure }).collect())
+}
+
 pub fn save_figures(path: &Path, f: &[Figure], ctx: &JobCtx) -> Result<()> {
-    let df = DataFrame::new(vec![
+    write(path, DataFrame::new(figure_columns(&f.iter().collect::<Vec<_>>()))?, ctx)
+}
+
+fn figure_columns(f: &[&Figure]) -> Vec<Series> {
+    vec![
         words("Table", f.iter().map(|f| f.table.clone())),
         words("Indicator", f.iter().map(|f| f.indicator.clone())),
         words("Measure", f.iter().map(|f| f.measure.clone())),
@@ -134,11 +187,10 @@ pub fn save_figures(path: &Path, f: &[Figure], ctx: &JobCtx) -> Result<()> {
         words("Mark", f.iter().map(|f| f.status.words().to_string())),
         dates("Issue", f.iter().map(|f| f.issue)),
         Series::new("Decimals".into(), f.iter().map(|f| f.decimals).collect::<Vec<_>>()),
-    ])?;
-    write(path, df, ctx)
+    ]
 }
 
-fn write(path: &Path, mut df: DataFrame, ctx: &JobCtx) -> Result<()> {
+pub(super) fn write(path: &Path, mut df: DataFrame, ctx: &JobCtx) -> Result<()> {
     write_atomic(path, ctx, |p| Ok(ParquetWriter::new(std::fs::File::create(p)?).finish(&mut df)?))
         .with_context(|| format!("{} could not be written. Close any other program that has it open, and fetch again", path.display()))?;
     Ok(())
@@ -174,7 +226,11 @@ impl Table<'_> {
 
 pub fn load_figures(path: &Path) -> Result<Vec<Figure>> {
     let Some(df) = open(path)? else { return Ok(Vec::new()) };
-    let t = Table(&df, path);
+    figures_of(&Table(&df, path))
+}
+
+fn figures_of(t: &Table) -> Result<Vec<Figure>> {
+    let df = t.0;
     let (table, indicator, measure, kind, unit, mark) = (t.words("Table")?, t.words("Indicator")?, t.words("Measure")?, t.words("Period type")?, t.words("Unit")?, t.words("Mark")?);
     let (start, end, issue, value) = (t.dates("Period start")?, t.dates("Period end")?, t.dates("Issue")?, t.numbers("Value")?);
     let decimals: Vec<Option<i32>> = df.column("Decimals").with_context(|| t.bad("Decimals"))?.i32().with_context(|| t.bad("Decimals"))?.into_iter().collect();
@@ -194,6 +250,8 @@ pub fn save_auctions(path: &Path, a: &[Auction], ctx: &JobCtx) -> Result<()> {
     let mut cols = vec![dates("Issue date", a.iter().map(|a| a.issue_date))];
     cols.extend(AUCTION_WORDS.iter().zip(text).map(|(n, get)| words(n, a.iter().map(|a| get(a).clone()))));
     cols.extend(AUCTION_NUMBERS.iter().map(|(n, get)| Series::new((*n).into(), a.iter().map(get).collect::<Vec<_>>())));
+    let days: Vec<NaiveDate> = a.iter().map(|a| a.issue_date).collect();
+    cols.push(months_back(&days, days.iter().max().copied()));
     write(path, DataFrame::new(cols)?, ctx)
 }
 
@@ -212,7 +270,7 @@ pub fn load_auctions(path: &Path) -> Result<Vec<Auction>> {
                 bail!("{}", t.bad("ISIN"));
             }
             Ok(Auction {
-                issue_date, isin: w(0), kind: w(1), security: w(2), maturity: w(3), reissue_years: n(0), bids_received: n(1), received_crore: n(2), received_low: n(3),
+                issue_date, isin: w(0), kind: w(1), security: w(2).trim_start_matches('0').to_string(), maturity: w(3), reissue_years: n(0), bids_received: n(1), received_crore: n(2), received_low: n(3),
                 received_high: n(4), bids_accepted: n(5), accepted_crore: n(6), sale_crore: n(7), accepted_low: n(8), accepted_high: n(9), average_price: n(10),
                 cut_off_yield: n(11), standard_yield: n(12), devolved_bb_crore: n(13), devolved_pd_crore: n(14),
             })

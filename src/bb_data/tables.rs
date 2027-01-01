@@ -5,7 +5,7 @@
 //! A line, a heading or a column that is not as expected stops that table with a reason. Nothing is filled in.
 
 use anyhow::{bail, Result};
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 
 use super::grid::{number, plain, Cell, Num, Row};
 use super::period::{heading, month_number, Heading, Period, Span, Status};
@@ -93,11 +93,11 @@ struct Heads {
     used: bool,
 }
 
-fn is_status(text: &str) -> bool {
+pub(super) fn is_status(text: &str) -> bool {
     matches!(text.trim(), "P" | "p" | "R" | "r") || matches!(text.trim(), "R1" | "R2" | "P1" | "P2")
 }
 
-fn is_year(text: &str) -> bool {
+pub(super) fn is_year(text: &str) -> bool {
     text.len() == 4 && (text.starts_with("20") || text.starts_with("19")) && text.chars().all(|c| c.is_ascii_digit())
 }
 
@@ -159,7 +159,7 @@ fn parts(row: &Row, at: Across) -> (String, Vec<Cell>, Option<Vec<(Cell, Num)>>)
 }
 
 /// A label without its serial number ("15. a) % of ..." and "2 Interbank ...").
-fn without_serial(label: &str) -> &str {
+pub(super) fn without_serial(label: &str) -> &str {
     let t = label.trim_start();
     let digits = t.chars().take_while(|c| c.is_ascii_digit()).count();
     if digits == 0 || digits > 2 {
@@ -307,7 +307,7 @@ pub fn read_lines(t: &LinesTable, rows: &[Row]) -> Result<Reading> {
 
 /// Adds a figure. The same one printed twice with two values (a misprinted heading, usually) is left out and told:
 /// which of the two is right cannot be known from the page.
-fn add_once(out: &mut Reading, f: Figure) {
+pub(super) fn add_once(out: &mut Reading, f: Figure) {
     let same = |o: &Figure| (&o.indicator, &o.measure, o.period) == (&f.indicator, &f.measure, f.period);
     let Some(i) = out.figures.iter().position(same) else {
         out.figures.push(f);
@@ -337,7 +337,7 @@ fn take_bpm6(row: &Row) -> (Row, Vec<f64>) {
     (r, at)
 }
 
-fn find(lines: &[Line], label: &str) -> Option<usize> {
+pub(super) fn find(lines: &[Line], label: &str) -> Option<usize> {
     let have = plain(without_letter(label));
     lines.iter().position(|l| l.label.split('|').any(|a| have.starts_with(&plain(without_letter(a)))))
 }
@@ -351,7 +351,7 @@ fn head(heads: &Heads, c: &Cell, t: &LinesTable) -> Result<Heading> {
     }
 }
 
-fn figure(table: &str, indicator: &str, measure: &str, h: Heading, value: f64, unit: &str, issue: NaiveDate, printed: &str) -> Figure {
+pub(super) fn figure(table: &str, indicator: &str, measure: &str, h: Heading, value: f64, unit: &str, issue: NaiveDate, printed: &str) -> Figure {
     Figure { table: table.into(), indicator: indicator.into(), measure: measure.into(), period: h.period, value, unit: unit.into(), status: h.status, issue, decimals: decimals(printed, value) }
 }
 
@@ -397,6 +397,13 @@ pub fn read_months(t: &MonthsTable, rows: &[Row]) -> Result<Reading> {
                 // "FY27" on a line of its own: the year of the months below it.
                 if h.period.span == Span::FiscalYear {
                     fy = Some((year_of(&h.period), h.status));
+                }
+            } else if let (false, true, [year], Some(h)) = (t.year_over_column, label.is_empty(), right.as_slice(), right.first().and_then(|c| heading(&c.text)).filter(|h| h.period.span == Span::FiscalYear)) {
+                // The same, printed in the middle of the page (not a heading over one column: it is over none of its own).
+                if checked {
+                    fy = Some((year_of(&h.period), h.status));
+                } else {
+                    heads.add(vec![year.clone()]);
                 }
             } else if !right.is_empty() {
                 // A month among figures: the row's name stands where figures were expected, and must not pass for a heading.
@@ -465,6 +472,14 @@ pub fn read_months(t: &MonthsTable, rows: &[Row]) -> Result<Reading> {
                 out.figures.push(figure(t.table, t.cols[k].name, VALUE, h, *v, t.cols[k].unit, t.issue, &c.text));
             }
         }
+        // The bank has printed "FY27" beside "FY25" over figures of FY26.
+        if t.year_over_column {
+            let mut fy: Vec<i32> = done.iter().map(|(_, h)| fiscal_year_of(h.period.end)).collect();
+            fy.sort_unstable();
+            if let Some([a, b]) = fy.windows(2).find(|w| w[1] - w[0] > 1) {
+                bail!("the years over its columns skip one (FY{:02} and FY{:02})", a % 100, b % 100);
+            }
+        }
         last = Some(done);
     }
     if out.figures.is_empty() {
@@ -473,7 +488,11 @@ pub fn read_months(t: &MonthsTable, rows: &[Row]) -> Result<Reading> {
     Ok(out)
 }
 
-fn year_of(p: &Period) -> i32 {
+fn fiscal_year_of(d: NaiveDate) -> i32 {
+    if d.month() >= 7 { d.year() + 1 } else { d.year() }
+}
+
+pub(super) fn year_of(p: &Period) -> i32 {
     use chrono::Datelike;
     p.end.year()
 }
@@ -520,7 +539,7 @@ fn row_period(label: &str, t: &MonthsTable, heads: &Heads, x: f64, fy: Option<(i
 }
 
 /// "September" or "July-November" in a fiscal year.
-fn in_year(label: &str, fy: i32) -> Option<Period> {
+pub(super) fn in_year(label: &str, fy: i32) -> Option<Period> {
     let parts: Vec<&str> = label.split(['-', '\u{2013}']).map(str::trim).filter(|s| !s.is_empty()).collect();
     match parts.as_slice() {
         [m] => Period::month_of_fy(fy, month_number(m)?),

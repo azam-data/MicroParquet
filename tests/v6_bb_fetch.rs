@@ -1,4 +1,5 @@
 //! Bangladesh Bank reports: the readers on real PDFs of the bank, and a whole fetch from a made-up website (no network).
+#![cfg(feature = "banking")]
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -6,15 +7,16 @@ use std::path::{Path, PathBuf};
 use anyhow::{bail, Result};
 use chrono::NaiveDate;
 use micro_parquet::bb_data::net::{check, Source, Unreachable, Want};
-use micro_parquet::bb_data::run::{fetch, Ask, Done, Report, CHANGES_FILE, NOTES_FILE};
-use micro_parquet::bb_data::store::{load_auctions, load_figures, merge_figures};
+use micro_parquet::bb_data::run::{fetch, fetch_and_renew, Ask, Done, Report, CHANGES_FILE, NOTES_FILE};
+use micro_parquet::bb_data::store::{load_auctions, load_figures, load_filed, merge_figures};
 use micro_parquet::bb_data::tables::{Figure, Reading, VALUE};
-use micro_parquet::bb_data::{mei, remit_pdf, weekly};
+use micro_parquet::bb_data::{borrowing, master, mei, remit_pdf, suite, weekly};
 use micro_parquet::jobs::JobCtx;
 use micro_parquet::pdf_publications::extract_pdf_text_boxes;
 
 const WEEKLY: &str = "22 november 2026.pdf";
 const MAJOR: &str = "10.Oct2026.pdf";
+const BORROWING: &str = "7.Jul26.pdf";
 const REMIT: &str = "21Nov2026.pdf";
 
 fn day(y: i32, m: u32, d: u32) -> NaiveDate {
@@ -64,17 +66,106 @@ fn bb_the_weekly_report_gives_its_printed_figures() {
 #[test]
 fn bb_the_major_indicators_give_their_printed_figures() {
     let r = read(MAJOR, mei::read);
-    assert_eq!(r.problems, Vec::<String>::new());
+    // the bank's own slip in one year's column
+    assert!(r.problems.len() == 1 && r.problems[0].contains("FY23 does not add up"), "{:?}", r.problems);
+    let tables: std::collections::BTreeSet<&str> = r.figures.iter().map(|f| f.table.as_str()).collect();
+    assert_eq!((tables.len(), r.figures.len()), (33, 2077), "every table is read: {tables:?}");
     for (indicator, measure, period, want) in [
         ("Services", VALUE, "FY26", -5741.0),
         ("Services", VALUE, "Jul-Sep FY26", -1371.0),
         ("Demand deposits", VALUE, "Sep 2026", 221419.0),
         ("Demand deposits", "Yearly % change", "Sep 2026", 12.87),
         ("DSE broad index (DSEX)", VALUE, "Aug 2026", 5598.08),
+        ("Exports, knitwear", VALUE, "Jul-Oct FY27", 7708.0),
+        ("Exports, knitwear", "Yearly % change", "Jul-Oct FY27", 6.99),
+        ("Imports, customs-based, intermediate goods: crude petroleum", VALUE, "Jul-Sep FY26", 234.0),
+        ("Workers' remittances, Saudi Arabia", "% of total", "Jul-Oct FY27", 19.17),
+        ("Tax revenue, NBR, customs duties", VALUE, "Jul-Sep FY27", 8860.0),
+        ("Liquid assets, balance with Bangladesh Bank, foreign currency, all banks", VALUE, "Aug 2026", 17978.0),
+        ("Liquid assets, total, all banks", VALUE, "Aug 2026", 781214.0),
     ] {
         assert_eq!(get(&r.figures, indicator, measure, period), want, "{indicator} {period}");
     }
     assert!(r.figures.len() > 800, "{}", r.figures.len());
+}
+
+#[test]
+fn bb_the_borrowing_report_gives_its_annexes() {
+    let r = read(BORROWING, borrowing::read);
+    for (indicator, measure, period, want) in [
+        ("Bangladesh Bank, devolvement: treasury bonds", VALUE, "Jul 2026", 67201.44),
+        ("Banks, treasury bonds, 20-year", "Change in the period", "Jul 2026", 1734.6),
+        ("3-month interest bearing savings certificate, sale", VALUE, "Jul 2026", 2882.8),
+        ("3-month interest bearing savings certificate, net sale", VALUE, "Jul 2025", 614.9),
+    ] {
+        assert_eq!(get(&r.figures, indicator, measure, period), want, "{indicator} {period}");
+    }
+    // the bank printed two changes that do not fit their amounts: said, and left out
+    assert!(r.problems.len() == 2 && r.problems.iter().all(|p| p.contains("does not fit its amounts")), "{:?}", r.problems);
+}
+
+// ---- the master file and the ready project
+
+#[test]
+fn bb_the_master_grows_and_the_project_over_it_works_until_it_is_the_users() {
+    let dir = temp("suite");
+    let old_bill = BILL.replace("28/12/2026", "30/11/2026").replace("BD0909127278", "BD0909126999").replace("|8.9602|", "|8.5000|");
+    let site = Fake::default()
+        .put(&format!("{LIST}5/27"), list(&[("22 November 2026", "w.pdf")]))
+        .put("https://www.bb.org.bd/pub/w.pdf", pdf(WEEKLY))
+        .put(AUCTIONS, auctions(&[BILL, BOND]))
+        .put(&format!("{AUCTIONS}?November, 2026"), auctions(&[&old_bill]))
+        .put(&format!("{AUCTIONS}?December, 2026"), auctions(&[BILL]));
+    let ask = Ask { reports: vec![Report::Auctions, Report::Weekly], since: None, folder: dir.clone() };
+    let go = |ask: &Ask| {
+        let f = fetch_and_renew(&site, ask, day(2026, 12, 29), &JobCtx::inert()).unwrap();
+        assert!(f.done.iter().all(|d| d.error.is_none()), "{:?}", f.done);
+        f.analysis.expect("a project").expect("no error")
+    };
+    let path = go(&ask);
+
+    // every figure of every report is in the master, the auctions too
+    let all = load_filed(&dir.join(master::MASTER_FILE)).unwrap();
+    assert_eq!(all.iter().filter(|f| f.report == Report::Weekly.name()).count(), 384);
+    let yields: Vec<(&str, f64)> = all.iter().filter(|f| f.figure.measure == master::CUT_OFF).map(|f| (f.figure.indicator.as_str(), f.figure.value)).collect();
+    assert_eq!(yields.iter().filter(|(n, _)| *n == "91-day bill").map(|(_, v)| *v).collect::<Vec<_>>(), [8.5, 8.9602]);
+    let m2 = all.iter().find(|f| f.figure.indicator == "Broad money (M2)" && f.figure.measure == "Yearly % change" && f.figure.period.label() == "Sep 2026");
+    assert!(m2.is_some(), "a change over the same month a year before has one name");
+    let latest = master::latest(&all);
+    let bill = latest.iter().find(|l| l.name == "91-day bill, cut-off yield").unwrap();
+    assert_eq!((bill.now.map(|x| x.1), bill.before.map(|x| x.1)), (Some(8.9602), Some(8.5)));
+    let reserves = latest.iter().find(|l| l.name == "Reserves (BPM6)").unwrap();
+    assert!(reserves.now.is_some_and(|(_, v)| v > 20_000.0), "billions come to the millions the key figure is in: {reserves:?}");
+
+    // every tab of the project can be worked out
+    let p = micro_parquet::project::load_project(&path).unwrap();
+    assert!(p.tabs.iter().any(|t| t.key == "a_bills") && p.tabs.iter().any(|t| t.key == "p_money"), "{:?}", p.tabs.iter().map(|t| &t.key).collect::<Vec<_>>());
+    let keys: std::collections::HashSet<&str> = p.tabs.iter().map(|t| t.key.as_str()).collect();
+    use micro_parquet::dashboard::DashItemKind as K;
+    for i in p.dashboard.as_ref().unwrap().pages.iter().flat_map(|p| &p.items) {
+        if let K::Chart(k) | K::Pivot(k) = &i.kind {
+            assert!(keys.contains(k.as_str()), "the dashboard shows {k}, which is not there");
+        }
+    }
+    let paths = micro_parquet::models::PortablePaths::init();
+    let out = dir.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let files = micro_parquet::project::export_project_headless(&path, &out, &paths).unwrap();
+    assert_eq!(files.len(), p.tabs.len());
+
+    // a report whose table is gone keeps its rows
+    std::fs::remove_file(dir.join(Report::Auctions.file())).unwrap();
+    go(&Ask { reports: vec![Report::Weekly], ..ask.clone() });
+    assert_eq!(load_filed(&dir.join(master::MASTER_FILE)).unwrap().len(), all.len());
+
+    // saved in the app, the project is the user's: a fetch leaves it alone
+    let mine = micro_parquet::project::Project { saved_at: "2027-01-02T10:00:00+06:00".into(), dashboard: None, ..p };
+    micro_parquet::project::write_project(&path, &mine).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    assert_eq!(go(&ask), path);
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    assert_eq!(path, suite::path_in(&dir));
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]

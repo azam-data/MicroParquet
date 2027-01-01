@@ -100,6 +100,21 @@ const TABLES: &[Table] = &[
             col("Standing deposit facility rate (SDF)", "%", "SDF"),
             col("Call money rate", "%", "Call"),
         ],
+        &[
+            col("Treasury bill, 91-day", "%", "91-Day"),
+            col("Treasury bill, 182-day", "%", "182-Day"),
+            col("Treasury bill, 364-day", "%", "364-Day"),
+            col("Treasury bond (BGTB), 2-year", "%", "2-Year"),
+            col("Treasury bond (BGTB), 5-year", "%", "5-Year"),
+            col("Treasury bond (BGTB), 10-year", "%", "10-Year"),
+            col("Treasury bond (BGTB), 15-year", "%", "15-Year"),
+            col("Treasury bond (BGTB), 20-year", "%", "20-Year"),
+            col("Floating rate treasury bond (FRTB), 3-year", "%", "FRTB|3-Year"),
+            col("Policy rate (repo)", "%", "Policy"),
+            col("Standing lending facility rate (SLF)", "%", "SLF"),
+            col("Standing deposit facility rate (SDF)", "%", "SDF"),
+            col("Call money rate", "%", "Call"),
+        ],
     ] } },
     Table { title: "4.2. Interest Rate Spread", name: "Interest rate spread", at: &[across(30.0, 100.0)], shape: Shape::Months { year_over_column: false, cols: &[&[
         col("All banks, deposit rate", "%", "Deposits"),
@@ -120,8 +135,15 @@ const TABLES: &[Table] = &[
         col("DSE traded value", CRORE, "Traded"),
         col("DSE broad index (DSEX)", "Index", "DSEX"),
         col("DSE market capitalisation to GDP", "%", "as % GDP"),
+    ], &[
+        col("DSE listed securities", "Number", "Enlisted issues"),
+        col("DSE issued capital and debentures", CRORE, "Issued"),
+        col("DSE market capitalisation", CRORE, "Market|capitalisation"),
+        col("DSE traded value", CRORE, "traded"),
+        col("DSE broad index (DSEX)", "Index", "DSEX"),
+        col("DSE market capitalisation to GDP", "%", "as % GDP"),
     ]] } },
-    Table { title: "6.3. Government Deficit Financing", name: "Government deficit financing", at: &[across(28.0, 120.0)], shape: Shape::Months { year_over_column: false, cols: &[&[
+    Table { title: "6.3. Government Deficit Financing", name: "Government deficit financing", at: &[across(28.0, 120.0), across(28.0, 104.0)], shape: Shape::Months { year_over_column: false, cols: &[&[
         col("Net borrowing from the banking system", CRORE, "Banking System"),
         col("Net non-bank borrowing", CRORE, "Net Non-bank"),
         col("Total net domestic financing", CRORE, "Domestic|Financing"),
@@ -227,6 +249,14 @@ const TABLES: &[Table] = &[
     ] } },
 ];
 
+/// The lines of a table in the order the report prints them; empty for a table that is not read line by line.
+pub fn printed_order(table: &str) -> Vec<String> {
+    TABLES.iter().filter(|t| t.name == table).find_map(|t| match &t.shape {
+        Shape::Lines { lines, .. } => Some(lines.iter().map(|l| l.name.to_string()).collect()),
+        _ => None,
+    }).unwrap_or_default()
+}
+
 /// The month on the cover, as its last day.
 pub fn issue_date(boxes: &[PdfTextBox]) -> Option<NaiveDate> {
     let mut pages: Vec<usize> = boxes.iter().map(|b| b.page).filter(|p| *p <= 4).collect();
@@ -256,6 +286,29 @@ pub fn read(boxes: &[PdfTextBox]) -> Result<Reading> {
             }
             Err(e) => out.problems.push(format!("{}: {e}.", t.name)),
         }
+    }
+    for t in super::mei_more::MORE {
+        let Some(rows) = nth_table(boxes, t.title, t.nth) else {
+            out.problems.push(format!("{}: not found in this issue.", t.name));
+            continue;
+        };
+        match (t.read)(t.name, &rows, issue) {
+            Ok(r) => {
+                out.figures.extend(r.figures);
+                out.problems.extend(r.problems);
+            }
+            Err(e) => out.problems.push(format!("{}: {e}.", t.name)),
+        }
+    }
+    // Issues up to July 2026 have an older layout: one line names what could not be read, not one for each table.
+    if NaiveDate::from_ymd_opt(2026, 8, 1).is_some_and(|d| issue < d) && !out.problems.is_empty() {
+        let mut names: Vec<&str> = Vec::new();
+        for n in out.problems.iter().filter_map(|p| p.split(": ").next()) {
+            if !names.contains(&n) {
+                names.push(n);
+            }
+        }
+        out.problems = vec![format!("older layout, so these tables were read only in part or not at all: {}.", names.join(", "))];
     }
     if out.figures.is_empty() {
         bail!("The layout of this issue is different and nothing could be read.");
@@ -288,16 +341,55 @@ fn read_table(t: &Table, rows: &[Row], issue: NaiveDate) -> Result<Reading> {
 
 /// The rows of a table: from under its title to its "Source" line. The contents page names the same titles, so it is passed over.
 fn table_rows(boxes: &[PdfTextBox], titles: &str) -> Option<Vec<Row>> {
+    nth_table(boxes, titles, 0)
+}
+
+/// What the same tables were called up to the issue of July 2026.
+const OLD_TITLES: &[(&str, &str)] = &[
+    ("3.1.", "A. Bank group-wise liquid assets"),
+    ("3.2.", "B. Liquidity indicators of the scheduled banks"),
+    ("4.1.", "A. Monthly weighted average yields on bills"),
+    ("4.2.", "B. Interest rate spread of banks"),
+    ("4.3.", "C. Sector-wise breakdown of interest rate spread"),
+    ("6. Public", "A. Government tax revenue collections"),
+    ("6.2.", "B. Sale and repayments of national savings certificate"),
+    ("6.3.", "C. Government deficit financing"),
+    ("7.1.", "Consumer price index (CPI) and rate of inflation"),
+    ("7.1.", "A. Consumer price index (CPI) and rate of inflation"),
+    ("7.2.", "B. Wage Rate Index (WRI)"),
+    ("7.2.", "A. Wage Rate Index (WRI)"),
+    ("8.1.", "A. Industrial production of manufacturing industry"),
+    ("10.1.", "A. Agricultural credit"),
+    ("11.1.", "A. Industrial term loans"),
+    ("11.2.", "B. Disbursement, recovery and outstanding situation of CMSME"),
+    ("12.1.", "A. Monthly Exports"),
+    ("12.1.", "12. a. Monthly exports"),
+    ("13.1.", "A. Custom-based import"),
+    ("13.2.", "B. Category-wise breakdown of custom-based import"),
+    ("13.3.", "C. Item-wise fresh opening"),
+    ("14.1.", "Monthly workers' remittances"),
+    ("14.1.", "A. Monthly workers' remittances"),
+    ("14.2.", "B. Remittance inflow from top ten"),
+    ("15.1.", "A. Gross foreign exchange reserves of Bangladesh Bank"),
+];
+
+/// The same, for a title that stands over each page of a long table.
+fn nth_table(boxes: &[PdfTextBox], titles: &str, nth: usize) -> Option<Vec<Row>> {
     let last = boxes.iter().map(|b| b.page).max()?;
-    let wants: Vec<String> = titles.split('|').map(plain).collect();
-    (4..=last).find_map(|p| {
+    let old = OLD_TITLES.iter().filter(|(new, _)| titles.starts_with(new)).map(|(_, old)| *old);
+    let wants: Vec<String> = titles.split('|').chain(old).map(plain).collect();
+    (4..=last).filter_map(|p| {
         let mut all = rows(boxes, p, f64::MAX, f64::MIN, 4.0);
         // "(Crore Taka)" at the right edge is no part of the heading under it.
         for r in &mut all {
-            r.cells.retain(|c| !["croretaka", "millionusd", "usdinmillion", "percent"].contains(&plain(&c.text).as_str()));
+            r.cells.retain(|c| !(["croretaka", "bdtincrore", "usdinmillion", "percent"].contains(&plain(&c.text).as_str()) || (c.text.trim_start().starts_with('(') && plain(&c.text) == "millionusd")));
         }
-        let at = all.iter().position(|r| r.cells.first().is_some_and(|c| wants.iter().any(|w| plain(&c.text).starts_with(w))))?;
+        let at = all.iter().position(|r| {
+            // "12.2." and its name may be two pieces.
+            let text: String = r.cells.iter().map(|c| plain(&c.text)).collect();
+            wants.iter().any(|w| text.starts_with(w))
+        })?;
         let body: Vec<Row> = all.into_iter().skip(at + 1).take_while(|r| !r.cells.iter().any(|c| c.text.starts_with("Source"))).collect();
         (!body.is_empty()).then_some(body)
-    })
+    }).nth(nth)
 }

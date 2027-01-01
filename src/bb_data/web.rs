@@ -256,7 +256,8 @@ pub fn auctions(html: &str) -> Result<(Vec<Auction>, Vec<String>)> {
             issue_date,
             isin: isin.clone(),
             kind: kind.to_string(),
-            security: c[3].clone(),
+            // "05yr T.Bond" and "5yr T.Bond" are one security
+            security: c[3].trim_start_matches('0').to_string(),
             maturity: c[2].clone(),
             reissue_years,
             bids_received: get(4, "bids received"),
