@@ -14,7 +14,7 @@ pub const APP_NAME: &str = "Pivotry";
 #[cfg(feature = "banking")]
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 #[cfg(not(feature = "banking"))]
-pub const APP_VERSION: &str = "0.2.0";
+pub const APP_VERSION: &str = "0.3.0";
 
 #[cfg(feature = "banking")]
 pub const APP_ABOUT: &str = "Portable CSV/Parquet & Banking Analytics Engine";

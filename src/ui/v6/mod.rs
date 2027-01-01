@@ -526,14 +526,14 @@ pub mod words {
         pub const SAMPLES: &str = "Try sample projects";
         pub const SAMPLE_TIP: &str = "Load this sample table (offline)";
         pub const WHATS_NEW_TITLE: &str = "What's new in this version";
-        pub const WHATS_NEW_HEAD: &str = "What this version does";
+        pub const WHATS_NEW_HEAD: &str = "The main changes";
         pub const ADDED: [(&str, &str); 6] = [
-            ("Ten pages", "Home, Data, Model, Measures, Pivots, Visuals, KPIs, Dashboard, Report and Slides, in the order the work goes."),
-            ("Bring data in", "CSV, Parquet, Excel, JSON, web tables, PDF publications, the clipboard or a whole folder. Your files are never changed."),
-            ("Rates are averaged, not added", "A rate column is a balance-weighted average in every pivot, chart, card and report."),
-            ("Every change is a step", "Each one can be undone, edited and replayed on next month's file. The step log shows them all."),
-            ("Send your work on", "Dashboards go to PowerPoint, PDF, Excel or one offline web page; reports to PDF; slide decks to PowerPoint or PDF."),
-            ("Everything stays on this computer", "Nothing is sent anywhere, and Python is only needed for Python features."),
+            ("Slicers", "Put lists, buttons and number or date ranges on a dashboard page. Every card that reads the same table follows."),
+            ("A project with its data", "One locked file with the project and its data files. A colleague opens it with the password and keeps working."),
+            ("A protected viewer file", "One locked file for readers: your dashboard pages and the totals they need, without the rows."),
+            ("Less waiting", "A change in a pivot shows at once, big files open faster, and an export no longer holds up the screen."),
+            ("Everyday charts", "Smooth and stepped lines, rounded bars, pies and half donuts, and a colourful palette you can choose per chart."),
+            ("Closing balances", "Charts, cards and pivots now read a balance on the same date. A pivot filtered by month shows that month's balance."),
         ];
     }
 

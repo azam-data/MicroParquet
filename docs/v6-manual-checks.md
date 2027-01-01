@@ -7,7 +7,20 @@ check: the real Windows app, real Microsoft Office, and your own eyes.
 Use `synthetic_2000_rows.csv`, one Excel file with two sheets, and one PDF table. Keep them off GitHub.
 Projects saved by build 51839135584 or earlier are refused with a plain message. Projects saved by the final build keep opening in every later version.
 
-## New since build 52537278144: only this
+## Pivotry 0.3.0 and MicroParquet 1.16.0: only this
+About 30 minutes on the office laptop. What you ticked for the last release stays ticked. Unzip into a **new** folder and keep the released app beside it.
+
+- [ ] Settings ▸ About shows **MicroParquet 1.16.0** and **Pivotry 0.3.0**.
+- [ ] **Your folder of 16 CSV files** (MicroParquet): Home ▸ Batch folder converter, to Parquet. Write down the time: ____ minutes. Open two of the results: rows and total are those of the CSV.
+- [ ] While it runs, open another file and make a pivot. The app stays usable.
+- [ ] **Old project.** Open a copy of a project saved with the released app. One chart, one pivot and one card show the numbers you know. Save: the old file is kept beside it as "(before update)".
+- [ ] **Closing balance.** Filter a pivot by an earlier month that is not in Rows or Columns. It shows that month's balance.
+- [ ] **Slicers:** the section "Slicers" below.
+- [ ] **Project with its data:** the section of that name below. Try it with your largest file.
+- [ ] **Protected viewer file:** the section of that name below.
+- [ ] **Python,** only if you use it: your present pack still works. Then try the new, smaller pack in place of it.
+
+## New since build 52537278144 (the last release, done)
 You finished the list on that build, and it stays finished. Do these in Pivotry, and the first and last ones in MicroParquet too.
 
 - [ ] **Project file.** New Project and Save project as give a `.pvbi` file (Pivotry) or `.mpbi` (MicroParquet). Save, close, open again: everything is there.
