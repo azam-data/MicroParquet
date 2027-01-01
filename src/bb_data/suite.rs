@@ -220,7 +220,7 @@ fn plain(field: &str, agg: PivotAgg, decimals: Option<u8>) -> PivotValue {
     PivotValue { field: field.into(), agg, look: ValueLook { scale: PivotScale::Plain, decimals, ..Default::default() }, ..Default::default() }
 }
 
-fn conditions(lists: Vec<(&'static str, Vec<String>)>) -> Vec<FilterCondition> {
+fn conditions(lists: impl IntoIterator<Item = (&'static str, Vec<String>)>) -> Vec<FilterCondition> {
     lists.into_iter().map(|(column, values)| FilterCondition { column: column.into(), op: CondOp::InList, value: values.join(", "), values, ..Default::default() }).collect()
 }
 
@@ -323,7 +323,7 @@ impl Maker<'_> {
         for (key, title, kind) in [("a_bills", "Treasury bills, cut-off yield (%)", "Treasury bill"), ("a_bonds", "Treasury bonds, cut-off yield (%)", "Treasury bond")] {
             let spec = ChartSpec {
                 series: Some("Security".into()), value: Some(master::CUT_OFF.into()), weight: Some(SOLD.into()), agg: ChartAgg::WeightedAvg, kind: ChartKind::Line, title: title.into(),
-                filters: conditions(vec![("Type", vec![kind.to_string()])]), ..base.clone()
+                filters: conditions([("Type", vec![kind.to_string()])]), ..base.clone()
             };
             self.add(key, title, Recipe::Chart(ChartRecipe { source: AUCTIONS.into(), spec }));
         }
@@ -362,7 +362,7 @@ fn build(folder: &Path, all: &[Filed]) -> Result<Project> {
         values.dedup();
         SortOrder::List { name: String::new(), values, case_insensitive: true }
     };
-    let field_orders = vec![
+    let field_orders = [
         PivotFieldOrder { field: "Group".into(), order: names(|l| l.group), descending: false },
         PivotFieldOrder { field: "Key figure".into(), order: names(|l| l.name), descending: false },
     ];
