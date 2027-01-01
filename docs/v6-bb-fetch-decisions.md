@@ -19,7 +19,8 @@ Economic Indicators, Major Economic Indicators and government domestic borrowing
   own sums or changes do not fit, the line or year is left out and named.
 - **"BB master.parquet"** has every figure of every report in one long table, auctions too, and is put together again after each fetch from
   the reports' tables, which only grow. A report whose table was moved away keeps its rows. Two columns are there for charts that move on
-  by themselves: "Newest" (Yes for the newest period of a table) and "Months back". A change over the same month a year before is always "Yearly % change".
+  by themselves: "Newest" (Yes for the newest period of a table) and "Months back". "Item" is the line's name without what its
+  whole table shares ("Saudi Arabia", "Knitwear"): charts and pivots of remittance by country, exports and imports by product use it (owner, 1 Jan 2027). A change over the same month a year before is always "Yearly % change".
 - "BB latest figures.parquet" holds 25 key figures with the one before and a year ago; "BB headline figures.parquet" the same in one row, because a
   KPI card reads a column. A card on a one-row table shows the period when the table has a column "<figure>, period" (`kpi::period_column`).
 - **"Bangladesh Bank analysis.mpbi"**: pivots, charts, a dashboard of up to 7 pages and a report (`src/bb_data/suite.rs`). A chart is made only when its figures are

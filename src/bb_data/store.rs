@@ -133,6 +133,20 @@ pub fn auction_numbers(a: &Auction) -> Vec<(&'static str, Option<f64>)> {
     AUCTION_NUMBERS.iter().map(|(name, get)| (*name, get(a))).collect()
 }
 
+/// The line's name without what all lines of its table share ("Saudi Arabia", not "Workers' remittances, Saudi Arabia"), for a chart or a
+/// pivot of that one table, whose title says the rest.
+pub const ITEM: &str = "Item";
+
+/// The tables whose lines are all named "<this>, <line>".
+pub(super) const SHARED_NAMES: [(&str, &str); 3] = [("Exports by category", "Exports"), ("Imports by category", "Imports, customs-based"), ("Workers' remittances by country", "Workers' remittances")];
+
+fn item(f: &Figure) -> String {
+    let shared = SHARED_NAMES.iter().find(|(table, _)| *table == f.table);
+    let Some(own) = shared.and_then(|(_, name)| f.indicator.strip_prefix(name)?.strip_prefix(", ")) else { return f.indicator.clone() };
+    let mut letters = own.chars();
+    letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
+}
+
 /// How many months before the newest month of the table a line is, so that a chart can keep to the last years as the table grows.
 pub const MONTHS_BACK: &str = "Months back";
 
@@ -147,6 +161,7 @@ pub fn save_filed(path: &Path, all: &[Filed], ctx: &JobCtx) -> Result<()> {
     let mut cols = vec![words("Report", all.iter().map(|f| f.report.clone()))];
     cols.extend(figure_columns(&f));
     cols.push(words("Detail", all.iter().map(|f| f.detail.clone())));
+    cols.push(words(ITEM, f.iter().map(|f| item(f))));
     // for a chart or a pivot of the newest figures only, which then moves on by itself
     let mut newest: HashMap<(&str, &str, &str, Span), NaiveDate> = HashMap::new();
     for f in all {

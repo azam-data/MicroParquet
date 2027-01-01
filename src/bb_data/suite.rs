@@ -110,6 +110,14 @@ impl Rows {
         out
     }
 
+    /// The column that names the lines: the short name where the title says the rest.
+    fn names(&self) -> &'static str {
+        match self.tables {
+            [table] if store::SHARED_NAMES.iter().any(|(t, _)| t == table) => store::ITEM,
+            _ => "Indicator",
+        }
+    }
+
     fn take<'a>(&self, all: &'a [Filed]) -> Vec<&'a Filed> {
         let has = |l: &[&str], v: &str| l.is_empty() || l.contains(&v);
         all.iter()
@@ -271,7 +279,7 @@ impl Maker<'_> {
         let mut spec = ChartSpec { value: Some("Value".into()), agg: ChartAgg::Average, kind: c.kind, scale: ChartScale::Plain, title: c.title.into(), subtitle: format!("Bangladesh Bank, {}", c.rows.report), filters: conditions(c.rows.lists()), data_tab: MASTER.into(), top_n: EVERY, ..Default::default() };
         if c.rows.newest {
             // the legend says which months the figures are for
-            spec.category = "Indicator".into();
+            spec.category = c.rows.names().into();
             spec.series = Some("Period".into());
             spec.horizontal = true;
             spec.by_value = true;
@@ -280,7 +288,7 @@ impl Maker<'_> {
             spec.category = month.name.clone();
             spec.order = by_month();
             spec.category_part = Some(month);
-            spec.series = Some("Indicator".into());
+            spec.series = Some(c.rows.names().into());
         }
         if c.kind == ChartKind::Bar && !c.rows.newest {
             spec.filters.push(recent());
@@ -298,11 +306,11 @@ impl Maker<'_> {
         let mut field_orders = vec![PivotFieldOrder { field: month.name.clone(), order: by_month(), descending: true }];
         let values = super::mei::printed_order(&first.figure.table);
         if !values.is_empty() {
-            field_orders.push(PivotFieldOrder { field: "Indicator".into(), order: SortOrder::List { name: String::new(), values, case_insensitive: true }, descending: false });
+            field_orders.push(PivotFieldOrder { field: p.rows.names().into(), order: SortOrder::List { name: String::new(), values, case_insensitive: true }, descending: false });
         }
         let decimals = if rows.iter().all(|f| f.figure.value.fract() == 0.0) { 0 } else { 2 };
         self.pivot(p.key, p.title, MASTER, PivotSpec {
-            rows: vec!["Indicator".into(), "Unit".into()],
+            rows: vec![p.rows.names().into(), "Unit".into()],
             columns: vec![month.name.clone()],
             values: vec![plain("Value", PivotAgg::Average, Some(decimals))],
             filters: p.rows.lists().into_iter().map(|(field, v)| PivotFilter { field: field.into(), values: v.into_iter().map(Some).collect() }).collect(),

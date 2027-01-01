@@ -8,11 +8,13 @@ use anyhow::{bail, Result};
 use chrono::NaiveDate;
 use micro_parquet::bb_data::net::{check, Source, Unreachable, Want};
 use micro_parquet::bb_data::run::{fetch, fetch_and_renew, Ask, Done, Report, CHANGES_FILE, NOTES_FILE};
-use micro_parquet::bb_data::store::{load_auctions, load_figures, load_filed, merge_figures};
+use micro_parquet::bb_data::store::{load_auctions, load_figures, load_filed, merge_figures, save_filed, Filed};
 use micro_parquet::bb_data::tables::{Figure, Reading, VALUE};
+use micro_parquet::bb_data::period::{Period, Span, Status};
 use micro_parquet::bb_data::{borrowing, master, mei, remit_pdf, suite, weekly};
 use micro_parquet::jobs::JobCtx;
 use micro_parquet::pdf_publications::extract_pdf_text_boxes;
+use polars::prelude::{ParquetReader, SerReader};
 
 const WEEKLY: &str = "22 november 2026.pdf";
 const MAJOR: &str = "10.Oct2026.pdf";
@@ -165,6 +167,36 @@ fn bb_the_master_grows_and_the_project_over_it_works_until_it_is_the_users() {
     assert_eq!(go(&ask), path);
     assert_eq!(std::fs::read(&path).unwrap(), bytes);
     assert_eq!(path, suite::path_in(&dir));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn bb_charts_of_one_table_show_the_short_names() {
+    let dir = temp("names");
+    std::fs::create_dir_all(&dir).unwrap();
+    let end = day(2026, 11, 30);
+    let figure = |table: &str, indicator: &str| Filed {
+        report: Report::Major.name().into(),
+        detail: String::new(),
+        figure: Figure {
+            table: table.into(), indicator: indicator.into(), measure: "Value".into(), period: Period { start: day(2026, 7, 1), end, span: Span::Months }, value: 1.0,
+            unit: "million US$".into(), status: Status::Final, issue: end, decimals: None,
+        },
+    };
+    let all = [
+        figure("Workers' remittances by country", "Workers' remittances, Saudi Arabia"),
+        figure("Workers' remittances by country", "Workers' remittances, other countries"),
+        figure("Imports by category", "Imports, customs-based, food grains: rice"),
+        figure("Exchange rates", "US dollar, month end"),
+    ];
+    save_filed(&dir.join(master::MASTER_FILE), &all, &JobCtx::inert()).unwrap();
+    let df = ParquetReader::new(std::fs::File::open(dir.join(master::MASTER_FILE)).unwrap()).finish().unwrap();
+    let names: Vec<&str> = df.column("Item").unwrap().str().unwrap().into_no_null_iter().collect();
+    assert_eq!(names, ["Saudi Arabia", "Other countries", "Food grains: rice", "US dollar, month end"]);
+
+    let p = micro_parquet::project::load_project(&suite::prepare(&dir).unwrap().unwrap()).unwrap();
+    let chart = p.tabs.iter().find(|t| t.key == "c_remit_country").unwrap();
+    assert!(matches!(&chart.recipe, micro_parquet::project::Recipe::Chart(c) if c.spec.category == "Item"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
