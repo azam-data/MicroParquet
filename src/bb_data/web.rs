@@ -1,0 +1,291 @@
+//! The web pages: lists of issues, the auctions of Treasury bills and bonds, and remittance by month.
+
+use anyhow::{bail, Context, Result};
+use chrono::NaiveDate;
+
+use super::grid::{number, plain, Num};
+use super::period::{month_end, month_number, Period, Status};
+use super::remit_pdf::{fiscal_year, ALL_BANKS, BY_MONTH, MUSD};
+use super::tables::{Figure, VALUE};
+
+/// The only site this app reads.
+pub const HOST: &str = "www.bb.org.bd";
+
+/// An issue of a report, as its list page names it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Issue {
+    pub name: String,
+    /// The day, or the last day of the month, in its name.
+    pub date: NaiveDate,
+    pub url: String,
+}
+
+/// The issues on a list page, newest first, and how many entries have a name that is not a date.
+pub fn issues(html: &str) -> Result<(Vec<Issue>, usize)> {
+    let mut out: Vec<Issue> = Vec::new();
+    let mut unnamed = 0;
+    for row in between(html, "<tr", "</tr>") {
+        let Some(url) = attribute(row, "pdf-link").or_else(|| attribute(row, "href")).filter(|u| u.to_lowercase().ends_with(".pdf")) else { continue };
+        let name = text(row.split("<a").next().unwrap_or("").split_once('>').map_or("", |(_, t)| t));
+        let Some(date) = name_date(&name) else {
+            unnamed += 1;
+            continue;
+        };
+        out.push(Issue { name, date, url: full_address(&url)? });
+    }
+    if out.is_empty() {
+        bail!("no issues were found on its list page");
+    }
+    out.sort_by(|a, b| b.date.cmp(&a.date));
+    out.dedup_by(|a, b| a.url == b.url);
+    Ok((out, unnamed))
+}
+
+/// The date in the name of an issue: "27 December 2026", "January 07, 2021", "GB January, 2026", "July-May, 2017" (its last
+/// month). It only chooses which issues to fetch; the date of the figures is read from the issue itself.
+fn name_date(name: &str) -> Option<NaiveDate> {
+    let words: Vec<&str> = name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    // "09 ONovember, 2025": a stray letter in front.
+    let month = words.iter().rev().find_map(|w| month_number(w).or_else(|| w.get(1..).filter(|r| r.len() > 3).and_then(month_number)))?;
+    let numbers: Vec<u32> = words.iter().filter_map(|w| w.parse().ok()).collect();
+    let year = *numbers.iter().find(|n| (1990..=2100).contains(*n))? as i32;
+    match numbers.iter().find(|n| (1..=31).contains(*n)) {
+        Some(day) => NaiveDate::from_ymd_opt(year, month, *day),
+        None => month_end(year, month),
+    }
+}
+
+/// A link on the site as a full address, or a refusal when it leads anywhere else.
+pub fn full_address(link: &str) -> Result<String> {
+    let link = link.trim().replace("&amp;", "&").replace(' ', "%20");
+    let url = match link.strip_prefix('/') {
+        Some(path) if !path.starts_with('/') => format!("https://{HOST}/{path}"),
+        _ => link,
+    };
+    let rest = url.strip_prefix(&format!("https://{HOST}/")).or_else(|| url.strip_prefix(&format!("http://{HOST}/")));
+    let Some(rest) = rest else { bail!("a link leads away from {HOST} and was not followed") };
+    if rest.chars().any(|c| c.is_control() || c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | '\\')) {
+        bail!("a link on the page is not a proper address");
+    }
+    Ok(format!("https://{HOST}/{rest}"))
+}
+
+fn between<'a>(html: &'a str, open: &str, close: &str) -> Vec<&'a str> {
+    let mut out = Vec::new();
+    let mut rest = html;
+    while let Some(a) = rest.find(open) {
+        let from = &rest[a..];
+        let Some(b) = from.find(close) else { break };
+        out.push(&from[..b]);
+        rest = &from[b + close.len()..];
+    }
+    out
+}
+
+fn attribute(tag: &str, name: &str) -> Option<String> {
+    let after = tag[tag.find(name)? + name.len()..].trim_start().strip_prefix('=')?.trim_start();
+    let quote = after.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+    after[1..].split(quote).next().map(str::to_string)
+}
+
+/// The words of a piece of HTML, without its tags.
+fn text(html: &str) -> String {
+    let mut out = String::new();
+    let mut inside = false;
+    for c in html.chars() {
+        match c {
+            '<' => inside = true,
+            '>' if inside => {
+                inside = false;
+                out.push(' ');
+            }
+            _ if !inside => out.push(c),
+            _ => {}
+        }
+    }
+    let out = out.replace("&nbsp;", " ").replace("&amp;", "&").replace("&#39;", "'");
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The rows of a table as text. A cell that spans columns is followed by empty cells.
+fn table_rows(table: &str) -> Vec<Vec<String>> {
+    between(table, "<tr", "</tr>")
+        .into_iter()
+        .map(|row| {
+            let mut cells = Vec::new();
+            let mut rest = row;
+            while let Some(a) = rest.find("<td").into_iter().chain(rest.find("<th")).min() {
+                let from = &rest[a..];
+                let Some(start) = from.find('>') else { break };
+                let body = &from[start + 1..];
+                let end = body.find("</td>").into_iter().chain(body.find("</th>")).min().unwrap_or(body.len());
+                let span: usize = attribute(&from[..start], "colspan").and_then(|s| s.trim().parse().ok()).unwrap_or(1);
+                cells.push(text(&body[..end]));
+                cells.extend(std::iter::repeat_n(String::new(), span.clamp(1, 20) - 1));
+                rest = &body[end..];
+            }
+            cells
+        })
+        .collect()
+}
+
+/// One auction of a Treasury bill or bond.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Auction {
+    pub issue_date: NaiveDate,
+    pub isin: String,
+    /// "Treasury bill", "Treasury bond" or the page's own word.
+    pub kind: String,
+    /// The security as printed ("5yr T.Bond").
+    pub security: String,
+    /// The time to maturity as printed ("2yr"); empty in older months.
+    pub maturity: String,
+    /// Years left, for a security sold again.
+    pub reissue_years: Option<f64>,
+    pub bids_received: Option<f64>,
+    pub received_crore: Option<f64>,
+    pub received_low: Option<f64>,
+    pub received_high: Option<f64>,
+    pub bids_accepted: Option<f64>,
+    pub accepted_crore: Option<f64>,
+    pub sale_crore: Option<f64>,
+    pub accepted_low: Option<f64>,
+    pub accepted_high: Option<f64>,
+    pub average_price: Option<f64>,
+    pub cut_off_yield: Option<f64>,
+    pub standard_yield: Option<f64>,
+    /// Face value taken by Bangladesh Bank, and by the primary dealers, when the bids fell short (older months).
+    pub devolved_bb_crore: Option<f64>,
+    pub devolved_pd_crore: Option<f64>,
+}
+
+const AUCTION_HEADINGS: [&str; 16] = [
+    "Issue date", "ISIN", "Remaining Maturity", "Tenor and name", "Bids received", "Bids accepted", "No of bids", "Face value (Cr.Tk.)",
+    "Range of yields", "No of bids", "Face value (Cr.Tk.)", "Sale value (Cr.Tk.)", "Range of yields", "Weighted average Price", "Cut off yield",
+    "Standard/ Devolvement Yield",
+];
+
+/// The auctions on the page of one month. An empty month gives an empty list.
+pub fn auctions(html: &str) -> Result<Vec<Auction>> {
+    let table = between(html, "<table", "</table>").into_iter().find(|t| t.contains("ISIN")).context("the table of auctions was not found")?;
+    let rows = table_rows(table);
+    let heads: Vec<String> = rows.iter().take(2).flatten().filter(|c| !c.is_empty()).cloned().collect();
+    if heads.len() != AUCTION_HEADINGS.len() || !heads.iter().zip(AUCTION_HEADINGS).all(|(h, w)| plain(h).starts_with(&plain(w))) {
+        bail!("the columns of the table of auctions have changed");
+    }
+    let mut out: Vec<Auction> = Vec::new();
+    for r in rows.iter().skip(2).filter(|r| r.iter().any(|c| !c.is_empty())) {
+        let Ok(c) = <&[String; 14]>::try_from(r.as_slice()) else {
+            // A single wide cell says that there is no data.
+            if r.iter().filter(|c| !c.is_empty()).count() == 1 {
+                continue;
+            }
+            bail!("a row of the table of auctions has {} cells, not 14", r.len());
+        };
+        if c[0].is_empty() {
+            let who = plain(&c[7]);
+            let taken = amount(&c[8], "devolvement")?;
+            let Some(a) = out.last_mut() else { bail!("a devolvement row has no auction above it") };
+            match who.as_str() {
+                "devolvementonbangladeshbank" => a.devolved_bb_crore = taken,
+                "devolvementonpds" => a.devolved_pd_crore = taken,
+                _ => bail!("a row of the table of auctions has no date"),
+            }
+            continue;
+        }
+        let issue_date = NaiveDate::parse_from_str(&c[0], "%d/%m/%Y").with_context(|| format!("\"{}\" is not a date", c[0]))?;
+        let (isin, note) = c[1].split_once('(').map_or((c[1].as_str(), ""), |(a, b)| (a, b));
+        let isin = isin.trim().to_string();
+        if isin.is_empty() || !isin.chars().all(|c| c.is_ascii_alphanumeric()) {
+            bail!("the auction of {} has no proper ISIN", c[0]);
+        }
+        let reissue_years = match note.split_once(':') {
+            Some((_, y)) => amount(y.trim().trim_end_matches(')').trim().trim_end_matches('.').trim_end_matches("Yr").trim(), "re-issue")?,
+            None => None,
+        };
+        let kind = match plain(&c[3]) {
+            s if s.contains("frt") => "Floating rate Treasury bond",
+            s if s.contains("bill") => "Treasury bill",
+            s if s.contains("bond") => "Treasury bond",
+            _ => c[3].as_str(),
+        };
+        let (received_low, received_high) = range(&c[6])?;
+        let (accepted_low, accepted_high) = range(&c[10])?;
+        out.push(Auction {
+            issue_date,
+            isin,
+            kind: kind.to_string(),
+            security: c[3].clone(),
+            maturity: c[2].clone(),
+            reissue_years,
+            bids_received: amount(&c[4], "bids received")?,
+            received_crore: amount(&c[5], "face value received")?,
+            received_low,
+            received_high,
+            bids_accepted: amount(&c[7], "bids accepted")?,
+            accepted_crore: amount(&c[8], "face value accepted")?,
+            sale_crore: amount(&c[9], "sale value")?,
+            accepted_low,
+            accepted_high,
+            average_price: amount(&c[11], "average price")?,
+            cut_off_yield: amount(&c[12], "cut-off yield")?,
+            standard_yield: amount(&c[13], "standard yield")?,
+            devolved_bb_crore: None,
+            devolved_pd_crore: None,
+        });
+    }
+    Ok(out)
+}
+
+/// An empty cell or a dash is no figure; anything else that is not a figure is refused.
+fn amount(cell: &str, what: &str) -> Result<Option<f64>> {
+    match number(cell) {
+        Some(Num::Value(v)) => Ok(Some(v)),
+        Some(Num::Blank) => Ok(None),
+        _ if cell.trim().is_empty() => Ok(None),
+        _ => bail!("\"{cell}\" under {what} is not a figure"),
+    }
+}
+
+/// "8.2489-10.4994", or one yield for both ends.
+fn range(cell: &str) -> Result<(Option<f64>, Option<f64>)> {
+    let t = cell.trim().replace('\u{2013}', "-");
+    match t.split_once('-').filter(|(a, _)| !a.trim().is_empty()) {
+        Some((a, b)) => Ok((amount(a.trim(), "range of yields")?, amount(b.trim(), "range of yields")?)),
+        None => amount(&t, "range of yields").map(|v| (v, v)),
+    }
+}
+
+/// Remittance by month, in US dollars and taka.
+pub fn remittance(html: &str, today: NaiveDate) -> Result<Vec<Figure>> {
+    let table = between(html, "<table", "</table>").into_iter().find(|t| t.contains("Year/Month")).context("the table of remittances was not found")?;
+    let rows: Vec<Vec<String>> = table_rows(table).into_iter().map(|r| r.into_iter().filter(|c| !c.is_empty()).collect()).filter(|r: &Vec<String>| !r.is_empty()).collect();
+    let heads = plain(&rows.iter().take(2).flatten().cloned().collect::<String>());
+    if heads != plain("Year/Month Remittances In million US dollar In billion Taka") {
+        bail!("the columns of the table of remittances have changed");
+    }
+    let mut fy = None;
+    let mut out = Vec::new();
+    for r in rows.iter().skip(2) {
+        match r.as_slice() {
+            [year] => fy = Some(fiscal_year(year).with_context(|| format!("\"{year}\" is not a fiscal year"))?),
+            [month, usd, taka] => {
+                let m = month_number(month).with_context(|| format!("\"{month}\" is not a month"))?;
+                let period = fy.and_then(|y| Period::month_of_fy(y, m)).with_context(|| format!("the month {month} has no year above it"))?;
+                for (value, unit) in [(usd, MUSD), (taka, "billion BDT")] {
+                    if let Some(value) = amount(value, "remittances")? {
+                        out.push(Figure {
+                            table: BY_MONTH.into(), indicator: ALL_BANKS.into(), measure: if unit == MUSD { VALUE.into() } else { "Value in taka".into() },
+                            period, value, unit: unit.into(), status: Status::Final, issue: today,
+                        });
+                    }
+                }
+            }
+            _ => bail!("a row of the table of remittances has {} cells", r.len()),
+        }
+    }
+    if out.is_empty() {
+        bail!("the table of remittances is empty");
+    }
+    Ok(out)
+}
