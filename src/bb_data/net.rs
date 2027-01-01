@@ -125,7 +125,7 @@ fn one(r: Request, got: &mut Vec<u8>, stop: &dyn Fn() -> bool) -> Result<Option<
             Ok(Msg::Status(s)) => {
                 status = s;
                 match s {
-                    200 => got.truncate(0),
+                    200 => got.clear(),
                     206 if from > 0 => {}
                     407 => bail!("The office proxy asked for a sign-in that this app cannot give. Ask IT to allow {HOST} for it."),
                     403 => bail!("{HOST} refused the request."),

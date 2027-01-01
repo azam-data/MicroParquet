@@ -36,7 +36,7 @@ pub fn issues(html: &str) -> Result<(Vec<Issue>, usize)> {
     if out.is_empty() {
         bail!("no issues were found on its list page");
     }
-    out.sort_by(|a, b| b.date.cmp(&a.date));
+    out.sort_by_key(|i| std::cmp::Reverse(i.date));
     out.dedup_by(|a, b| a.url == b.url);
     Ok((out, unnamed))
 }
