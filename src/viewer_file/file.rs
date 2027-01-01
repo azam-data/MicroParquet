@@ -144,7 +144,7 @@ fn own_text(t: &DataFrame) -> Result<DataFrame> {
 /// Writes `inside` (a [`Pack::to_bytes`]) to `path`, locked. A file already there is replaced only when the new one is complete.
 pub fn save(path: &Path, inside: &[u8], password: &str, ctx: &crate::jobs::JobCtx) -> Result<u64> {
     let locked = crypt::lock(inside, password)?;
-    let write = |p: &Path| std::fs::write(p, &locked).with_context(|| format!("'{}' could not be written. Check that the folder is there and that you may save in it.", path.display()));
+    let write = |p: &Path| crate::whole_file::write_through(p, &locked).with_context(|| format!("'{}' could not be written. Check that the folder is there and that you may save in it.", path.display()));
     crate::jobs::write_atomic(path, ctx, write)?;
     Ok(locked.len() as u64)
 }

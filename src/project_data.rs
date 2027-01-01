@@ -193,6 +193,8 @@ pub fn save(path: &Path, project: &Project, password: &str, ctx: &JobCtx) -> Res
         let mut out = zip.finish().with_context(no_room)?.into_inner().and_then(|w| w.finish()).with_context(no_room)?;
         out.flush().with_context(no_room)?;
         let f = out.into_inner().map_err(|e| anyhow!("{}: {e}", no_room()))?;
+        // on the disk before it takes the place of an older save
+        f.sync_all().with_context(no_room)?;
         Ok(f.metadata().with_context(no_room)?.len())
     })?;
     Ok(Saved { bytes, missing })

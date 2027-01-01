@@ -390,7 +390,7 @@ pub fn save_behaviour(dir: &Path, file: &BehaviourFile) -> Result<std::path::Pat
     std::fs::create_dir_all(dir).with_context(|| format!("Could not create the folder {}", dir.display()))?;
     let path = dir.join(format!("{}.json", date.format("%Y-%m-%d")));
     let text = serde_json::to_string_pretty(file)?;
-    std::fs::write(&path, text).with_context(|| format!("Could not write the behaviour file {}", path.display()))?;
+    crate::whole_file::save(&path, text).with_context(|| format!("Could not write the behaviour file {}", path.display()))?;
     Ok(path)
 }
 

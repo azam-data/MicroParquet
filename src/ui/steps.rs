@@ -175,7 +175,7 @@ impl MicroParquetApp {
         }
         if save {
             if let Some(p) = crate::ui::save_dialog::choose_save_path(&crate::ui::save_dialog::SaveSpec::new("Python script (*.py)", "py", "micro_parquet_pipeline.py")) {
-                self.status_message = match std::fs::write(&p, &self.macros.python_code) {
+                self.status_message = match micro_parquet::whole_file::save(&p, &self.macros.python_code) {
                     Ok(()) => format!("Saved Python script to {:?}{}", p, self.macros.python_warning),
                     Err(e) => format!("Could not save Python script to {:?}: {}", p, e),
                 };

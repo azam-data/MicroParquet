@@ -1,6 +1,7 @@
 //! The small windows of bringing data in: which sheet of an Excel file, what the import noticed, and pasting a table.
 //! Drawn in the shared window frame (`theme::modal`), sized as the prototype's small window (`#small-dialog`).
 
+use micro_parquet::file_open::OpenAsk;
 use crate::ui::prelude::*;
 use crate::ui::theme;
 use crate::ui::v6::nicknames::nickname_row;
@@ -60,7 +61,7 @@ impl MicroParquetApp {
         if let Some(sheet) = chosen {
             self.pending_xlsx_sheet_pick = None;
             let nick = pick.nick.nick();
-            self.import_xlsx_sheet(pick.path, Some(&sheet), nick);
+            self.open_on_worker(OpenAsk::Sheet { path: pick.path, sheet: Some(sheet), nick });
         } else if cancel || !open {
             self.pending_xlsx_sheet_pick = None;
             self.status_message = words::SHEETS_CANCELLED.to_string();

@@ -781,68 +781,19 @@ impl MicroParquetApp {
             HomeAction::OpenExcel => {
                 #[cfg(not(test))]
                 if let Some(p) = rfd::FileDialog::new().add_filter("Excel Workbook", &["xlsx"]).pick_file() {
-                    self.initiate_xlsx_open(p);
+                    self.open_on_worker(micro_parquet::file_open::OpenAsk::Workbook(p));
                 }
             }
             HomeAction::OpenJson => {
                 #[cfg(not(test))]
                 if let Some(p) = rfd::FileDialog::new().add_filter("JSON / NDJSON", &["json", "ndjson", "jsonl"]).pick_file() {
-                    let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
-                    let res = if ext == "ndjson" || ext == "jsonl" {
-                        micro_parquet::connectors::read_ndjson_file(&p)
-                    } else {
-                        micro_parquet::connectors::read_json_file(&p)
-                    };
-                    match res {
-                        Ok(tbl) => {
-                            let label = p.file_stem().and_then(|s| s.to_str()).unwrap_or("json_data").to_string();
-                            let warnings = tbl.warnings;
-                            if let Err(e) = self.open_in_memory_df_with_source(&label, tbl.df, Some(p), None) {
-                                self.status_message = e;
-                            } else {
-                                let msg = format!("Loaded JSON '{label}'.");
-                                self.shell6.connector_status = Some(msg.clone());
-                                self.status_message = msg;
-                                if !warnings.is_empty() {
-                                    self.import_warnings_modal = Some(crate::app::ImportWarningsModal {
-                                        source_label: label,
-                                        warnings,
-                                    });
-                                }
-                            }
-                        }
-                        Err(e) => self.status_message = format!("JSON import failed: {e}"),
-                    }
+                    self.open_on_worker(micro_parquet::file_open::OpenAsk::Table(p));
                 }
             }
             HomeAction::OpenHtml => {
                 #[cfg(not(test))]
                 if let Some(p) = rfd::FileDialog::new().add_filter("HTML Document", &["html", "htm"]).pick_file() {
-                    match std::fs::read_to_string(&p)
-                        .map_err(|e| anyhow::anyhow!(e))
-                        .and_then(|html| micro_parquet::connectors::read_html_tables(&html))
-                        .map(micro_parquet::connectors::largest_table)
-                    {
-                        Ok(Some((tbl, n))) => {
-                            let label = p.file_stem().and_then(|s| s.to_str()).unwrap_or("html_table").to_string();
-                            let warnings = tbl.warnings;
-                            if let Err(e) = self.open_in_memory_df_with_source(&label, tbl.df, Some(p.clone()), None) {
-                                self.status_message = e;
-                            } else {
-                                let msg = if n > 1 { format!("Loaded the largest of the {n} tables in {}.", p.display()) } else { format!("Loaded HTML table from {}.", p.display()) };
-                                self.shell6.connector_status = Some(msg.clone());
-                                self.status_message = msg;
-                                if !warnings.is_empty() {
-                                    self.import_warnings_modal = Some(crate::app::ImportWarningsModal {
-                                        source_label: label,
-                                        warnings,
-                                    });
-                                }
-                            }
-                        }
-                        Ok(None) => self.status_message = "No HTML <table> found in file.".to_string(),
-                        Err(e) => self.status_message = format!("HTML import failed: {e}"),
-                    }
+                    self.open_on_worker(micro_parquet::file_open::OpenAsk::Table(p));
                 }
             }
             HomeAction::PasteClipboard => {
@@ -852,23 +803,7 @@ impl MicroParquetApp {
             HomeAction::AppendFolder => {
                 #[cfg(not(test))]
                 if let Some(dir) = rfd::FileDialog::new().pick_folder() {
-                    match micro_parquet::connectors::append_folder_tables(&dir) {
-                        Ok(rep) => {
-                            let label = dir.file_name().and_then(|s| s.to_str()).unwrap_or("folder_append").to_string();
-                            if let Err(e) = self.open_in_memory_df(&label, rep.df) {
-                                self.status_message = e;
-                            } else {
-                                let msg = format!("Appended {} file(s) from {}.", rep.files_loaded.len(), dir.display());
-                                self.shell6.connector_status = Some(msg.clone());
-                                self.status_message = msg;
-                                // a file that could not be read is missing from the table, so it is said
-                                if !rep.warnings.is_empty() {
-                                    self.import_warnings_modal = Some(crate::app::ImportWarningsModal { source_label: label, warnings: rep.warnings });
-                                }
-                            }
-                        }
-                        Err(e) => self.status_message = format!("Folder append failed: {e}"),
-                    }
+                    self.open_on_worker(micro_parquet::file_open::OpenAsk::Folder(dir));
                 }
             }
             HomeAction::LoadSample { dataset, auto_explore } => {

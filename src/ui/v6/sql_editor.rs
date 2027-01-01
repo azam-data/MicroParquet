@@ -258,7 +258,7 @@ impl MicroParquetApp {
         let name = format!("{}_query.sql", micro_parquet::edition::APP_NAME.to_lowercase());
         let spec = crate::ui::save_dialog::SaveSpec::new("SQL (*.sql)", "sql", &name);
         if let Some(p) = crate::ui::save_dialog::choose_save_path(&spec) {
-            match std::fs::write(&p, text) {
+            match micro_parquet::whole_file::save(&p, text) {
                 Ok(()) => self.step_editor_say(true, w::exported(&p.display().to_string())),
                 Err(e) => self.step_editor_say(false, format!("Could not write {}: {e}", p.display())),
             }

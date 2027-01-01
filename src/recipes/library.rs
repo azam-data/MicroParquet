@@ -101,7 +101,7 @@ pub fn keep(dir: &Path, info: &RecipeInfo) -> Result<PathBuf, String> {
         }
         n += 1;
     };
-    std::fs::write(&path, &info.text).map_err(no)?;
+    crate::whole_file::save(&path, &info.text).map_err(no)?;
     Ok(path)
 }
 

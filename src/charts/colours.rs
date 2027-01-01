@@ -270,7 +270,7 @@ pub mod house {
             std::fs::create_dir_all(dir).map_err(|e| format!("The folder {} could not be made: {}.", dir.display(), e))?;
         }
         let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, text).map_err(|e| format!("The house colours could not be written to {}: {}.", tmp.display(), e))?;
+        crate::whole_file::write_through(&tmp, text).map_err(|e| format!("The house colours could not be written to {}: {}.", tmp.display(), e))?;
         std::fs::rename(&tmp, path).map_err(|e| format!("The house colours could not be saved to {}: {}.", path.display(), e))?;
         invalidate();
         Ok(())

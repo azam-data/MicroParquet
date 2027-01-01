@@ -3,6 +3,7 @@
 //!   Measures panel, Visuals shelf bar (with 5 Rows fields), and Report studio panel in light & dark
 //!   at 800x560 and 1320x740.
 
+use micro_parquet::file_open::OpenAsk;
 use super::r15_tests::numbers_for;
 use crate::ui::prelude::*;
 use crate::ui::render_tests::screen;
@@ -489,6 +490,7 @@ fn group_e_sheet_picker_warnings_clipboard_and_two_sales_xlsx() {
     let multi = base.join("multi_sheet.xlsx");
     write_xlsx(&multi, &[("Summary", "Dhaka"), ("Detail", "Chattogram")], true);
     app.open_data_file(multi.clone(), false);
+    pump(&mut app, &ctx, &|a| a.pending_xlsx_sheet_pick.is_some());
     // Render one frame with the sheet picker modal open to verify zero UI panics
     let _ = ctx.run_ui(
         egui::RawInput {
@@ -508,7 +510,7 @@ fn group_e_sheet_picker_warnings_clipboard_and_two_sales_xlsx() {
 
     // Pick second sheet ("Detail") — also triggers merged-cell warning modal
     app.pending_xlsx_sheet_pick = None;
-    app.import_xlsx_sheet(multi.clone(), Some("Detail"), None);
+    app.open_on_worker(OpenAsk::Sheet { path: multi.clone(), sheet: Some("Detail".into()), nick: None });
     pump(&mut app, &ctx, &|a| a.tabs.len() == 1);
     assert_eq!(app.tabs.len(), 1);
     assert_eq!(app.tabs[0].import_source_path.as_deref(), Some(multi.as_path()));

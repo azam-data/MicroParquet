@@ -141,7 +141,7 @@ pub fn keep(dir: &Path, name: &str, design: &DesignUse) -> Result<Mine> {
     let text = write_stamped(&MineFile { name: name.clone(), chart: as_chart(design.clone(), String::new()) })?;
     // through a temporary file, so a crash never leaves half a design
     let tmp = file.with_extension(format!("json.tmp{}", std::process::id()));
-    std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &file)).map_err(|e| {
+    crate::whole_file::write_through(&tmp, text).and_then(|_| std::fs::rename(&tmp, &file)).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
         anyhow::anyhow!("The design could not be saved to {}: {e}", file.display())
     })?;

@@ -73,7 +73,6 @@ pub struct ModelState {
     pub rects: ModelRects,
     /// The open line waiting for the key checks: "9 tabs opened."
     pub open_base: Option<String>,
-    pub file_stamp: u64,
     /// What Copy list put on the clipboard last (tests read it).
     pub last_copied: String,
     /// The model the workers read (Phase 9 M1), and what it was made from.
@@ -461,8 +460,7 @@ impl MicroParquetApp {
             self.status_message = "Both tabs of the link have to be open to list the rows.".to_string();
             return;
         };
-        self.project.model_ui.file_stamp += 1;
-        let req = ModelRowsRequest { list, link: l, data: d, lookup: k, temp_dir: self.paths.temp_dir.clone(), file_stamp: self.project.model_ui.file_stamp };
+        let req = ModelRowsRequest { list, link: l, data: d, lookup: k, temp_dir: self.paths.temp_dir.clone() };
         self.jobs.submit(JobKey::unique(JobKind::ModelRows), "Listing the rows", false, move |ctx| compute_model_rows(req, ctx).map(|r| JobOutput::ModelRows(Box::new(r))));
     }
 

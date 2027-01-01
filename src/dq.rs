@@ -254,7 +254,7 @@ pub fn save_ruleset(dir: &Path, set: &DqRuleSet) -> Result<PathBuf> {
     std::fs::create_dir_all(dir).with_context(|| format!("Could not create the folder {}", dir.display()))?;
     let path = dir.join(format!("{}.json", s));
     let tmp = path.with_extension(format!("json.tmp{}", std::process::id()));
-    std::fs::write(&tmp, serde_json::to_string_pretty(set)?).with_context(|| format!("Could not write {}", path.display()))?;
+    crate::whole_file::write_through(&tmp, serde_json::to_string_pretty(set)?).with_context(|| format!("Could not write {}", path.display()))?;
     std::fs::rename(&tmp, &path).with_context(|| format!("Could not write {}", path.display()))?;
     Ok(path)
 }

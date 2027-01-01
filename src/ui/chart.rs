@@ -371,10 +371,7 @@ impl MicroParquetApp {
         data.spec = self.chart.spec.clone();
         let result = (|| -> anyhow::Result<TabSource> {
             let mut df = chart_table(&data)?;
-            std::fs::create_dir_all(&self.paths.temp_dir)?;
-            let path = self.paths.temp_dir.join(format!("chart_data_{}_{}.parquet", std::process::id(), self.chart.token));
-            let f = std::fs::File::create(&path)?;
-            polars::prelude::ParquetWriter::new(f).finish(&mut df)?;
+            let path = micro_parquet::fast_copies::write_table(&self.paths.temp_dir, "chart_data", &mut df)?;
             Ok(TabSource::SingleFile { path, is_parquet: true, config: IngestionConfig::default() })
         })();
         match result {
@@ -401,10 +398,7 @@ impl MicroParquetApp {
         let info = ChartTabInfo::linked(data.clone(), scale.map(|s| s.divisor).unwrap_or(1.0), self.global_decimals, scale.as_ref().map(scale_word).unwrap_or_default(), self.chart.tab_id, sig);
         let result = (|| -> anyhow::Result<TabSource> {
             let mut df = chart_table(&data)?;
-            std::fs::create_dir_all(&self.paths.temp_dir)?;
-            let path = self.paths.temp_dir.join(format!("chart_tab_{}_{}.parquet", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
-            let f = std::fs::File::create(&path)?;
-            polars::prelude::ParquetWriter::new(f).finish(&mut df)?;
+            let path = micro_parquet::fast_copies::write_table(&self.paths.temp_dir, "chart_tab", &mut df)?;
             Ok(TabSource::SingleFile { path, is_parquet: true, config: IngestionConfig::default() })
         })();
         match result {
@@ -1253,10 +1247,7 @@ impl MicroParquetApp {
     fn chart_open_prepared(&mut self, prepared: micro_parquet::charts::templates::Prepared) -> Result<(), String> {
         match prepared.table {
             Some(mut df) => {
-                std::fs::create_dir_all(&self.paths.temp_dir).map_err(|e| format!("The chart table could not be written: {}", e))?;
-                let path = self.paths.temp_dir.join(format!("chart_template_{}_{}.parquet", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
-                let f = std::fs::File::create(&path).map_err(|e| format!("The chart table could not be written: {}", e))?;
-                polars::prelude::ParquetWriter::new(f).finish(&mut df).map_err(|e| format!("The chart table could not be written: {}", e))?;
+                let path = micro_parquet::fast_copies::write_table(&self.paths.temp_dir, "chart_template", &mut df).map_err(|e| format!("{e:#}"))?;
                 let src = TabSource::SingleFile { path, is_parquet: true, config: IngestionConfig::default() };
                 // the columns that keep their name keep their display format (Crore, Lakh, …)
                 let formats: HashMap<String, ColumnFormatSpec> = self.tabs.get(self.active_tab).map(|tab| tab.col_formats.iter().filter(|(k, _)| df.get_column_names().iter().any(|n| n.as_str() == k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();

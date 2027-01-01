@@ -979,7 +979,7 @@ pub fn save_run_with(dir: &Path, name: &str, run: &ToolRun, sources: Vec<SourceI
     let saved = SavedRun { name: run_file_stem(name)?, app_version: crate::edition::APP_VERSION.to_string(), run: run.clone(), sources, files };
     let text = crate::file_format::write_stamped(&saved)?;
     let tmp = path.with_extension(format!("json.tmp{}", std::process::id()));
-    std::fs::write(&tmp, text).with_context(|| format!("Could not write the run {}", path.display()))?;
+    crate::whole_file::write_through(&tmp, text).with_context(|| format!("Could not write the run {}", path.display()))?;
     std::fs::rename(&tmp, &path).with_context(|| format!("Could not write the run {}", path.display()))?;
     Ok(path)
 }

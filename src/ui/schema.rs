@@ -984,19 +984,21 @@ impl MicroParquetApp {
                 if let Some(save_path) = crate::ui::save_dialog::choose_save_path(
                     &crate::ui::save_dialog::SaveSpec::new("Schema template (*.schema.json)", "json", "wb_schema.schema.json").in_dir(&self.paths.schemas_dir),
                 ) {
-                    if let Ok(json) = serde_json::to_string_pretty(&modal.config) {
-                        let _ = std::fs::write(save_path, json);
-                        self.status_message = "Saved schema template.".to_string();
-                    }
+                    let saved = serde_json::to_string_pretty(&modal.config).map_err(|e| e.to_string()).and_then(|json| micro_parquet::whole_file::save(&save_path, json).map_err(|e| e.to_string()));
+                    self.status_message = match saved {
+                        Ok(()) => "Saved schema template.".to_string(),
+                        Err(e) => format!("The schema template could not be saved to {}: {e}", save_path.display()),
+                    };
                 }
             }
             if theme::xs_button(ui, words::LOAD_TEMPLATE).on_hover_text("Load Saved Schema Template").clicked() {
                 if let Some(load_path) = rfd::FileDialog::new().set_directory(&self.paths.schemas_dir).add_filter("Schema JSON", &["json"]).pick_file() {
-                    if let Ok(txt) = std::fs::read_to_string(load_path) {
-                        if let Ok(loaded) = serde_json::from_str::<IngestionConfig>(&txt) {
+                    match std::fs::read_to_string(&load_path).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str::<IngestionConfig>(&t).map_err(|e| e.to_string())) {
+                        Ok(loaded) => {
                             modal.config = loaded;
                             modal.applied = None;
                         }
+                        Err(e) => self.status_message = format!("{} is not a schema template that can be read: {e}", load_path.display()),
                     }
                 }
             }

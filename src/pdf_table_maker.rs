@@ -2073,7 +2073,7 @@ pub fn save_recipe_over(dir: &std::path::Path, recipe: &PdfTableRecipe, replaces
         bail!("A recipe called \"{}\" already exists in {}. Give the table another name.", recipe.id, dir.display());
     }
     let json = serde_json::to_string_pretty(recipe)?;
-    std::fs::write(&path, json).map_err(|e| anyhow::anyhow!("Could not write {}: {e}", path.display()))?;
+    crate::whole_file::save(&path, json).map_err(|e| anyhow::anyhow!("Could not write {}: {e}", path.display()))?;
     if let Some(old) = replaces.filter(|_| !same) {
         std::fs::remove_file(old).map_err(|e| anyhow::anyhow!("Saved {}, but could not remove the old recipe {}: {e}", path.display(), old.display()))?;
     }

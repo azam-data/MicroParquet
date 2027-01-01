@@ -5,13 +5,16 @@
 //! another open window, or of the other app, is still locked and is left alone.
 
 use anyhow::{bail, Context, Result};
+use polars::prelude::{DataFrame, ParquetWriter};
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
 const NAME: &str = "pivotrows_";
 const LOCK: &str = "in_use";
+const TABLES: &str = "tables";
 /// The most copies one run keeps.
 const COPIES_MAX: usize = 12;
 /// A folder that cannot be told to be free (no lock file yet, or a drive without locks) goes when it is this old.
@@ -68,6 +71,22 @@ fn new_run(temp_dir: &Path) -> Result<Run> {
     bail!("A folder for the working copies could not be made in {}", temp_dir.display())
 }
 
+/// Writes a table that is in no file the engine reads (an Excel sheet, a chart's numbers, a list of rows) for a tab to read, as
+/// `<stem>_<process>_<number>.parquet` in this run's folder. Like the working copies it goes when the app closes.
+pub fn write_table(temp_dir: &Path, stem: &str, df: &mut DataFrame) -> Result<PathBuf> {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    std::fs::create_dir_all(temp_dir).with_context(|| format!("The folder {} could not be made", temp_dir.display()))?;
+    // not among the working copies, which make room for each other
+    let folder = folder(temp_dir)?.join(TABLES);
+    let path = folder.join(format!("{stem}_{}_{}.parquet", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+    let written = std::fs::create_dir_all(&folder).map_err(anyhow::Error::from).and_then(|_| Ok(ParquetWriter::new(File::create(&path)?).finish(df)?));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&path);
+    }
+    written.with_context(|| format!("The table could not be written to {}", path.display()))?;
+    Ok(path)
+}
+
 /// Leaves room for one more copy: the ones read longest ago go, but none of `in_use`.
 pub fn make_room(folder: &Path, in_use: &[PathBuf]) {
     let Ok(rd) = std::fs::read_dir(folder) else { return };
@@ -101,7 +120,12 @@ pub fn close(temp_dir: &Path) {
 /// When the app starts: deletes what runs that ended without closing have left.
 pub fn clean_left(temp_dir: &Path) {
     let Ok(rd) = std::fs::read_dir(temp_dir) else { return };
-    for e in rd.flatten().filter(|e| e.file_name().to_string_lossy().starts_with(NAME)) {
+    let entries: Vec<_> = rd.flatten().collect();
+    // versions up to 1.15 kept the tables of `write_table` in the temp folder itself, and never deleted them
+    for e in entries.iter().filter(|e| is_old_table(&e.file_name().to_string_lossy()) && is_old(&e.path())) {
+        let _ = std::fs::remove_file(e.path());
+    }
+    for e in entries.iter().filter(|e| e.file_name().to_string_lossy().starts_with(NAME)) {
         let p = e.path();
         if !p.is_dir() {
             // a copy of a test version, which kept them side by side
@@ -116,13 +140,49 @@ fn is_left(folder: &Path) -> bool {
     match File::options().write(true).open(folder.join(LOCK)).map(|f| f.try_lock()) {
         Ok(Ok(())) => true,
         Ok(Err(TryLockError::WouldBlock)) => false,
-        _ => std::fs::metadata(folder).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > KEEP_FOR),
+        _ => is_old(folder),
     }
+}
+
+fn is_old(p: &Path) -> bool {
+    std::fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > KEEP_FOR)
+}
+
+/// `<name>_<process>_<number>.parquet`
+fn is_old_table(name: &str) -> bool {
+    let mut parts = name.strip_suffix(".parquet").unwrap_or("").rsplitn(3, '_');
+    let mut number = || parts.next().is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+    number() && number() && parts.next().is_some_and(|n| !n.is_empty())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_table_of_the_app_goes_when_the_app_closes_and_an_old_one_at_the_next_start() {
+        let t = std::env::temp_dir().join(format!("mp_tables_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        let mut df = polars::df!["a" => [1, 2]].expect("table");
+        let at = write_table(&t, "deposits", &mut df).expect("written");
+        assert!(at.starts_with(&t) && at.is_file());
+        // many working copies do not push it out
+        for i in 0..COPIES_MAX + 3 {
+            std::fs::write(folder(&t).expect("folder").join(format!("{i}.parquet")), b"x").expect("copy");
+        }
+        make_room(&folder(&t).expect("folder"), &[]);
+        assert!(at.is_file());
+        close(&t);
+        assert!(!at.exists());
+
+        let old = SystemTime::now() - KEEP_FOR - Duration::from_secs(60);
+        for (name, age, stays) in [("sales_12_3.parquet", old, false), ("sales_12_4.parquet", SystemTime::now(), true), ("my_table.parquet", old, true), ("sales_12_3.csv", old, true)] {
+            File::create(t.join(name)).and_then(|f| f.set_modified(age)).expect("file");
+            clean_left(&t);
+            assert_eq!(t.join(name).exists(), stays, "{name}");
+        }
+        let _ = std::fs::remove_dir_all(&t);
+    }
 
     #[test]
     fn a_left_folder_goes_and_one_in_use_stays() {

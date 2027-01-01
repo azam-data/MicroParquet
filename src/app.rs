@@ -52,6 +52,7 @@ pub struct CliArgs {
 pub fn run() -> eframe::Result<()> {
     let args = CliArgs::parse();
     let paths = PortablePaths::init();
+    micro_parquet::problem_log::start(&paths.root_dir);
     // Provisioning rule files: write defaults on first run, upgrade untouched old defaults,
     // and warn about edited files from an older version (shown in the status bar).
     #[cfg(feature = "banking")]
@@ -77,7 +78,9 @@ pub fn run() -> eframe::Result<()> {
     };
 
     if args.headless {
-        if let Err(e) = headless::run_headless_cli(&args, &paths) {
+        let ran = headless::run_headless_cli(&args, &paths);
+        micro_parquet::fast_rows::close(&paths.temp_dir);
+        if let Err(e) = ran {
             eprintln!("[{} Headless Error]: {}", micro_parquet::edition::APP_NAME, e);
             std::process::exit(1);
         }
@@ -486,6 +489,8 @@ pub struct MicroParquetApp {
     pub pdf_wizard: crate::ui::pdf_wizard::PdfWizard,
     /// Original source path + optional Excel sheet name waiting to attach when a snapshot tab finishes loading.
     pub pending_import_provenance: HashMap<u64, (PathBuf, Option<String>)>,
+    /// Frames in a row that failed (`ui::frame_guard`).
+    pub frame_faults: u8,
 }
 
 #[derive(Clone, Debug)]
@@ -702,6 +707,7 @@ impl MicroParquetApp {
             clipboard_paste_modal: ClipboardPasteModal::default(),
             pdf_wizard: Default::default(),
             pending_import_provenance: HashMap::new(),
+            frame_faults: 0,
         };
         if let Some(note) = settings_note {
             app.status_message = note;
@@ -724,7 +730,7 @@ impl MicroParquetApp {
 
 impl eframe::App for MicroParquetApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        self.frame_ui(ui);
+        self.guarded_frame(ui, Self::frame_ui);
     }
 
     /// v6: the window is cleared with the page colour, not eframe's near-black (see `theme::window_clear`).
@@ -1006,29 +1012,17 @@ impl MicroParquetApp {
     pub(crate) fn open_in_memory_df_formatted(
         &mut self,
         name: &str,
-        mut df: polars::prelude::DataFrame,
+        df: polars::prelude::DataFrame,
         source_path: Option<PathBuf>,
         sheet_name: Option<String>,
         col_formats: HashMap<String, ColumnFormatSpec>,
     ) -> Result<u64, String> {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static NEXT_SNAPSHOT_ID: AtomicU64 = AtomicU64::new(1);
+        let copy = micro_parquet::file_open::write_copy(name, df, &self.paths.temp_dir).map_err(|e| format!("{e:#}"))?;
+        Ok(self.open_copy(name, copy, source_path, sheet_name, col_formats))
+    }
 
-        let _ = std::fs::create_dir_all(&self.paths.temp_dir);
-        let slug: String = name
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
-            .collect();
-        let slug = slug.trim_matches('_');
-        let slug = if slug.is_empty() { "table" } else { slug };
-        let seq = NEXT_SNAPSHOT_ID.fetch_add(1, Ordering::Relaxed);
-        let pid = std::process::id();
-        let path = self.paths.temp_dir.join(format!("{slug}_{pid}_{seq}.parquet"));
-        let mut f = std::fs::File::create(&path)
-            .map_err(|e| format!("Could not create snapshot {}: {e}", path.display()))?;
-        polars::prelude::ParquetWriter::new(&mut f)
-            .finish(&mut df)
-            .map_err(|e| format!("Could not write Parquet snapshot: {e}"))?;
+    /// Opens the app's own copy of a table (`file_open::write_copy`) as a tab.
+    pub(crate) fn open_copy(&mut self, name: &str, path: PathBuf, source_path: Option<PathBuf>, sheet_name: Option<String>, col_formats: HashMap<String, ColumnFormatSpec>) -> u64 {
         let tab_id = self.create_tab_from_source_with(
             name.to_string(),
             TabSource::SingleFile {
@@ -1044,79 +1038,14 @@ impl MicroParquetApp {
             self.pending_import_provenance.insert(tab_id, (src, sheet_name));
         }
         self.activate_panel6(micro_parquet::shell6::Panel6::Data);
-        Ok(tab_id)
+        tab_id
     }
 
     /// Snapshots an in-memory Polars `DataFrame` (from a sample dataset or pure-Rust connector)
     /// into a unique temporary Parquet file and opens it as a live tab.
+    #[cfg(test)]
     pub(crate) fn open_in_memory_df(&mut self, name: &str, df: polars::prelude::DataFrame) -> Result<(), String> {
         self.open_in_memory_df_with_source(name, df, None, None).map(|_| ())
-    }
-
-    /// Opens an `.xlsx` workbook: if it has multiple sheets, shows the worksheet picker modal;
-    /// if it has a single sheet, imports it immediately.
-    pub(crate) fn initiate_xlsx_open(&mut self, path: PathBuf) {
-        match micro_parquet::connectors::list_xlsx_sheets(&path) {
-            Ok(sheets) if sheets.len() > 1 => {
-                let n = sheets.len();
-                self.pending_xlsx_sheet_pick = Some(PendingXlsxSheetPick { path, sheets, nick: Default::default() });
-                self.status_message = format!("Workbook has {n} worksheets. Choose one to import.");
-            }
-            Ok(sheets) => {
-                let first = sheets.first().map(|s| s.name.clone());
-                self.import_xlsx_sheet(path, first.as_deref(), None);
-            }
-            Err(e) => {
-                self.status_message = format!("Excel import failed: {e}");
-            }
-        }
-    }
-
-    /// Imports a specific worksheet from an `.xlsx` workbook, recording provenance and displaying
-    /// any import warnings in a modal dialog.
-    pub(crate) fn import_xlsx_sheet(&mut self, path: PathBuf, sheet_name: Option<&str>, nick: Option<String>) {
-        match micro_parquet::connectors::read_xlsx_sheet(&path, sheet_name) {
-            Ok(tbl) => {
-                let stem = path
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("excel_sheet")
-                    .to_string();
-                let label = match sheet_name {
-                    Some(sn) if !sn.is_empty() && !sn.eq_ignore_ascii_case("Sheet1") => {
-                        format!("{stem} — {sn}")
-                    }
-                    _ => stem,
-                };
-                let warnings = tbl.warnings;
-                let warn_txt = if warnings.is_empty() {
-                    String::new()
-                } else {
-                    format!(" ({} warning(s))", warnings.len())
-                };
-                match self.open_in_memory_df_with_source(
-                    &label,
-                    tbl.df,
-                    Some(path),
-                    Some(tbl.name),
-                ) {
-                    Ok(id) => {
-                        let nick_txt = self.nickname_at_import(id, &label, nick);
-                        let msg = format!("Loaded Excel '{label}'{warn_txt}.{nick_txt}");
-                        self.shell6.connector_status = Some(msg.clone());
-                        self.status_message = msg;
-                        if !warnings.is_empty() {
-                            self.import_warnings_modal = Some(ImportWarningsModal {
-                                source_label: label,
-                                warnings,
-                            });
-                        }
-                    }
-                    Err(e) => self.status_message = e,
-                }
-            }
-            Err(e) => self.status_message = format!("Excel import failed: {e}"),
-        }
     }
 
     /// Parses delimited text via `connectors::parse_clipboard_table` and opens it as a live tab.

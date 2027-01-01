@@ -152,7 +152,7 @@ impl MicroParquetApp {
                             self.dash_values_failed(id, &msg);
                         }
                     }
-                    JobKind::ShowRows => self.status_message = msg.clone(),
+                    JobKind::ShowRows | JobKind::OpenFile => self.status_message = msg.clone(),
                     JobKind::ModelCheck => self.model_check_failed(&msg),
                     JobKind::DateInfo => self.date_info_failed(&msg),
                     JobKind::ModelRows => self.status_message = msg.clone(),
@@ -298,6 +298,7 @@ impl MicroParquetApp {
             JobOutput::ViewerBuilt(b) => self.apply_viewer_built(*b),
             JobOutput::ViewerSaved(path, bytes) => self.apply_viewer_saved(&path, bytes),
             JobOutput::ViewerOpened(p) => self.apply_viewer_opened(*p),
+            JobOutput::FileOpened(f) => self.apply_file_opened(*f),
             JobOutput::ProjectDataOpened(o) => self.apply_project_data_opened(*o),
             JobOutput::ProjectDataSaved(path, s) => self.apply_project_data_saved(path, s),
             JobOutput::DashHtml(p) => self.apply_dash_prepared(*p),

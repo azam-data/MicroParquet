@@ -599,5 +599,5 @@ pub fn export_unmapped_csv(codes: &[(String, f64)], path: &Path) -> Result<()> {
         let field = if c.contains(',') || c.contains('"') { format!("\"{}\"", c.replace('"', "\"\"")) } else { c.clone() };
         text.push_str(&format!("{},{}\n", field, b));
     }
-    std::fs::write(path, text).with_context(|| format!("Could not write {}", path.display()))
+    crate::whole_file::save(path, text).with_context(|| format!("Could not write {}", path.display()))
 }

@@ -161,7 +161,7 @@ pub fn save_curve(dir: &Path, curve: &YieldCurve) -> Result<PathBuf> {
     let path = dir.join(curve_file_name(curve.date));
     let text = serde_json::to_string_pretty(&file)?;
     crate::jobs::write_atomic(&path, &crate::jobs::JobCtx::inert(), |tmp| {
-        std::fs::write(tmp, text.as_bytes())?;
+        crate::whole_file::write_through(tmp, text.as_bytes())?;
         Ok(())
     })
     .with_context(|| format!("Could not write {}", path.display()))?;

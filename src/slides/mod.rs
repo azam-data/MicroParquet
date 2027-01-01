@@ -651,7 +651,7 @@ fn write_file(path: &std::path::Path, bytes: &[u8], reader: &str) -> anyhow::Res
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".part");
     let tmp = std::path::PathBuf::from(tmp);
-    std::fs::write(&tmp, bytes).with_context(|| format!("The file {} could not be written. Check that the folder can be written to and has room.", path.display()))?;
+    crate::whole_file::write_through(&tmp, bytes).with_context(|| format!("The file {} could not be written. Check that the folder can be written to and has room.", path.display()))?;
     if let Err(e) = std::fs::rename(&tmp, path) {
         let _ = std::fs::remove_file(&tmp);
         return Err(e).with_context(|| format!("The file {} could not be replaced. Close it in {reader} and try again.", path.display()));

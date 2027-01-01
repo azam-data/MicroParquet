@@ -372,7 +372,7 @@ impl MicroParquetApp {
         let ext = micro_parquet::edition::LOG_EXT;
         let spec = crate::ui::save_dialog::SaveSpec::new(&format!("{} step log (*.{ext})", micro_parquet::edition::APP_NAME), ext, &format!("project_steps.{ext}"));
         if let Some(p) = crate::ui::save_dialog::choose_save_path(&spec) {
-            match std::fs::write(&p, body) {
+            match micro_parquet::whole_file::save(&p, body) {
                 Ok(()) => self.step_editor_say(true, format!("Exported the log to {}.", p.display())),
                 Err(e) => self.step_editor_say(false, format!("Could not write {}: {e}", p.display())),
             }
@@ -395,7 +395,7 @@ impl MicroParquetApp {
     fn step_editor_audit(&mut self) {
         let spec = crate::ui::save_dialog::SaveSpec::new("CSV (*.csv)", "csv", "project_audit_trail.csv");
         if let Some(p) = crate::ui::save_dialog::choose_save_path(&spec) {
-            match std::fs::write(&p, slog::audit_csv(&self.project.step_log)) {
+            match micro_parquet::whole_file::save(&p, slog::audit_csv(&self.project.step_log)) {
                 Ok(()) => self.step_editor_say(true, format!("Exported {} changes to {}.", self.project.step_log.len(), p.display())),
                 Err(e) => self.step_editor_say(false, format!("Could not write {}: {e}", p.display())),
             }

@@ -114,6 +114,8 @@ impl MicroParquetApp {
             return false;
         };
         let (source, steps) = (tab.source.clone(), tab.steps.clone());
+        // from the working copy of the opened file: the window waits for this
+        let _screen = micro_parquet::fast_rows::on_screen();
         let df = match micro_parquet::engine::compile_tab_lazy(&source, &steps, &self.paths.temp_dir).and_then(|lf| Ok(lf.collect()?)) {
             Ok(df) => df,
             Err(e) => {

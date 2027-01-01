@@ -1,6 +1,7 @@
 //! Background job queue (Phase 3 R2).
 //!
-//! One worker thread runs all Polars work; the UI submits jobs and polls the results each frame.
+//! Two worker threads run the Polars work: one for the screen, one for jobs that write the user's files ([`JobKind::writes_files`]),
+//! so a long export never holds up the page, a chart or a pivot. The UI submits jobs and polls the results each frame.
 //! The queue knows nothing about egui or Polars: the UI passes a "wake" callback that requests a
 //! repaint when a result is ready.
 //!
@@ -106,6 +107,8 @@ pub enum JobKind {
     Explore,
     /// The totals of a protected viewer file, its writing and its opening.
     ViewerFile,
+    /// An Excel, JSON or web page file, or a folder of tables, read into the app's copy.
+    OpenFile,
 }
 
 impl JobKind {
@@ -117,8 +120,29 @@ impl JobKind {
             K::Refresh | K::Stats | K::Quick | K::Summary | K::StepCounts | K::Profile | K::PivotPreview | K::PivotValues | K::PickerValues | K::Chart | K::SqlCheck | K::Dq | K::AutoOrder => true,
             K::ChartTab | K::ShowRows | K::ChartPickerValues | K::NestedView | K::PivotReport | K::ModelCheck | K::ModelRows | K::DateInfo | K::DashItem | K::DashValues => true,
             K::FormulaLive | K::ReportMeasures | K::MeasureValues | K::ReportTable | K::ChartsAbc | K::WindowPreview | K::Explore => true,
-            K::Load | K::TextCheck | K::Export | K::Batch | K::Schema | K::ProjectTab | K::ProjectCheck | K::ProjectSave | K::DashPrepare | K::ReportBurst | K::StepLog | K::ViewerFile => false,
+            K::Load | K::TextCheck | K::Export | K::Batch | K::Schema | K::ProjectTab | K::ProjectCheck | K::ProjectSave | K::DashPrepare | K::ReportBurst | K::StepLog | K::ViewerFile | K::OpenFile => false,
         }
+    }
+}
+
+/// The worker threads: the screen's and the one that writes files.
+const LANES: usize = 2;
+
+impl JobKind {
+    /// True for a job that only writes a file or a folder for the user. It reads the files itself and changes nothing on screen, so it
+    /// runs beside the screen's jobs. Jobs of this kind still run one after the other.
+    pub fn writes_files(self) -> bool {
+        matches!(self, JobKind::Export | JobKind::Batch | JobKind::ReportBurst | JobKind::ViewerFile)
+    }
+
+    fn lane(self) -> usize {
+        usize::from(self.writes_files())
+    }
+
+    /// True for what the person is looking at and waiting for: it goes before queued tiles, counts and summaries.
+    fn goes_first(self) -> bool {
+        use JobKind as K;
+        matches!(self, K::Refresh | K::PivotPreview | K::PivotValues | K::PickerValues | K::ChartPickerValues | K::WindowPreview | K::SqlCheck | K::OpenFile)
     }
 }
 
@@ -344,14 +368,37 @@ struct Running {
 
 struct State<T> {
     pending: VecDeque<Queued<T>>,
-    running: Option<Running>,
+    /// What each worker runs now.
+    running: [Option<Running>; LANES],
     /// The newest job id per scoped key that has not been polled yet.
     latest: HashMap<JobKey, JobId>,
     /// Cancel flags of jobs that are queued or running.
     cancels: HashMap<JobId, Arc<AtomicBool>>,
     results: Vec<JobResult<T>>,
     shutdown: bool,
-    worker_done: bool,
+    /// How many workers have not ended yet.
+    workers: usize,
+}
+
+impl<T> State<T> {
+    /// The job the worker of `lane` runs next. A job that a newer one replaced does not run at all.
+    fn next(&mut self, lane: usize) -> Option<Queued<T>> {
+        let State { pending, latest, cancels, .. } = self;
+        pending.retain(|j| {
+            let stale = j.key.scope.is_some() && latest.get(&j.key).is_some_and(|l| *l != j.id);
+            if stale {
+                cancels.remove(&j.id);
+            }
+            !stale
+        });
+        let mine = |j: &Queued<T>| j.key.kind.lane() == lane;
+        let at = pending.iter().position(|j| mine(j) && j.key.kind.goes_first()).or_else(|| pending.iter().position(mine))?;
+        pending.remove(at)
+    }
+
+    fn is_idle(&self) -> bool {
+        self.pending.is_empty() && self.running.iter().all(Option::is_none)
+    }
 }
 
 struct Shared<T> {
@@ -364,7 +411,7 @@ pub struct JobQueue<T: Send + 'static> {
     shared: Arc<Shared<T>>,
     next_id: AtomicU64,
     threaded: bool,
-    handle: Option<std::thread::JoinHandle<()>>,
+    handles: Vec<std::thread::JoinHandle<()>>,
 }
 
 fn lock<T>(m: &Mutex<State<T>>) -> std::sync::MutexGuard<'_, State<T>> {
@@ -375,7 +422,7 @@ fn lock<T>(m: &Mutex<State<T>>) -> std::sync::MutexGuard<'_, State<T>> {
 fn run_one<T: Send + 'static>(shared: &Shared<T>, job: Queued<T>) {
     {
         let mut st = lock(&shared.state);
-        st.running = Some(Running {
+        st.running[job.key.kind.lane()] = Some(Running {
             id: job.id,
             key: job.key,
             label: job.label.clone(),
@@ -405,7 +452,7 @@ fn run_one<T: Send + 'static>(shared: &Shared<T>, job: Queued<T>) {
     };
     {
         let mut st = lock(&shared.state);
-        st.running = None;
+        st.running[key.kind.lane()] = None;
         st.cancels.remove(&id);
         st.results.push(JobResult { id, key, label, outcome });
     }
@@ -414,54 +461,59 @@ fn run_one<T: Send + 'static>(shared: &Shared<T>, job: Queued<T>) {
     (shared.wake)();
 }
 
+fn start_worker<T: Send + 'static>(shared: &Arc<Shared<T>>, lane: usize) -> Option<std::thread::JoinHandle<()>> {
+    lock(&shared.state).workers += 1;
+    let worker = shared.clone();
+    let started = std::thread::Builder::new().name(["mp-worker", "mp-writer"][lane].into()).spawn(move || loop {
+        let job = {
+            let mut st = lock(&worker.state);
+            loop {
+                if st.shutdown {
+                    st.workers -= 1;
+                    worker.cv.notify_all();
+                    return;
+                }
+                if let Some(j) = st.next(lane) {
+                    // Running from the moment it leaves the queue, under this same lock: `wait_idle` must never see
+                    // a queue that is neither pending nor running while a job is on its way to the worker.
+                    st.running[lane] = Some(Running { id: j.id, key: j.key, label: j.label.clone(), long: j.long, ctx: j.ctx.clone() });
+                    break j;
+                }
+                st = worker.cv.wait(st).unwrap_or_else(|e| e.into_inner());
+            }
+        };
+        run_one(&worker, job);
+    });
+    if started.is_err() {
+        lock(&shared.state).workers -= 1;
+    }
+    started.ok()
+}
+
 impl<T: Send + 'static> JobQueue<T> {
-    /// A queue with its own worker thread. `wake` is called (from the worker) after each result.
+    /// A queue with its own worker threads. `wake` is called (from a worker) after each result.
     pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
                 pending: VecDeque::new(),
-                running: None,
+                running: [const { None }; LANES],
                 latest: HashMap::new(),
                 cancels: HashMap::new(),
                 results: Vec::new(),
                 shutdown: false,
-                worker_done: false,
+                workers: 0,
             }),
             cv: Condvar::new(),
             wake: Box::new(wake),
         });
-        let worker = shared.clone();
-        let handle = std::thread::Builder::new()
-            .name("mp-worker".into())
-            .spawn(move || loop {
-                let job = {
-                    let mut st = lock(&worker.state);
-                    loop {
-                        if st.shutdown {
-                            st.worker_done = true;
-                            worker.cv.notify_all();
-                            return;
-                        }
-                        if let Some(j) = st.pending.pop_front() {
-                            // A job that a newer one replaced does not run at all.
-                            let stale = j.key.scope.is_some()
-                                && st.latest.get(&j.key).is_some_and(|l| *l != j.id);
-                            if stale {
-                                st.cancels.remove(&j.id);
-                                continue;
-                            }
-                            // Running from the moment it leaves the queue, under this same lock: `wait_idle` must never see
-                            // a queue that is neither pending nor running while a job is on its way to the worker.
-                            st.running = Some(Running { id: j.id, key: j.key, label: j.label.clone(), long: j.long, ctx: j.ctx.clone() });
-                            break j;
-                        }
-                        st = worker.cv.wait(st).unwrap_or_else(|e| e.into_inner());
-                    }
-                };
-                run_one(&worker, job);
-            })
-            .ok();
-        Self { shared, next_id: AtomicU64::new(1), threaded: handle.is_some(), handle }
+        let handles: Vec<_> = (0..LANES).filter_map(|lane| start_worker(&shared, lane)).collect();
+        // a job must never wait for a worker that is not there
+        let threaded = handles.len() == LANES;
+        if !threaded {
+            lock(&shared.state).shutdown = true;
+            shared.cv.notify_all();
+        }
+        Self { shared, next_id: AtomicU64::new(1), threaded, handles }
     }
 
     /// A queue without a thread: `submit` runs the job on the calling thread (headless mode).
@@ -469,17 +521,17 @@ impl<T: Send + 'static> JobQueue<T> {
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
                 pending: VecDeque::new(),
-                running: None,
+                running: [const { None }; LANES],
                 latest: HashMap::new(),
                 cancels: HashMap::new(),
                 results: Vec::new(),
                 shutdown: false,
-                worker_done: true,
+                workers: 0,
             }),
             cv: Condvar::new(),
             wake: Box::new(|| {}),
         });
-        Self { shared, next_id: AtomicU64::new(1), threaded: false, handle: None }
+        Self { shared, next_id: AtomicU64::new(1), threaded: false, handles: Vec::new() }
     }
 
     /// Queues a job and returns its id. `long` jobs show a progress line with Cancel.
@@ -550,13 +602,14 @@ impl<T: Send + 'static> JobQueue<T> {
     /// True while any job is queued or running.
     pub fn any_busy(&self) -> bool {
         let st = lock(&self.shared.state);
-        st.running.is_some() || !st.pending.is_empty() || !st.results.is_empty()
+        !st.is_idle() || !st.results.is_empty()
     }
 
     /// The running long job (or the first queued one), for the status bar.
     pub fn active_long(&self) -> Option<ActiveJob> {
         let st = lock(&self.shared.state);
-        if let Some(r) = st.running.as_ref().filter(|r| r.long) {
+        // the screen's own job first: it is the one being waited for, and the export's line comes back after it
+        if let Some(r) = st.running.iter().flatten().find(|r| r.long) {
             let progress = r.ctx.progress.lock().map(|p| p.clone()).unwrap_or_default();
             return Some(ActiveJob { id: r.id, label: r.label.clone(), progress, cancelling: r.ctx.is_cancelled() });
         }
@@ -585,7 +638,7 @@ impl<T: Send + 'static> JobQueue<T> {
     /// True while a job of this kind is running, or queued and not cancelled.
     pub fn kind_busy(&self, kind: JobKind) -> bool {
         let st = lock(&self.shared.state);
-        st.running.as_ref().is_some_and(|r| r.key.kind == kind && !r.ctx.is_cancelled())
+        st.running.iter().flatten().any(|r| r.key.kind == kind && !r.ctx.is_cancelled())
             || st.pending.iter().any(|j| j.key.kind == kind && !j.ctx.is_cancelled())
     }
 
@@ -593,7 +646,7 @@ impl<T: Send + 'static> JobQueue<T> {
     pub fn wait_idle(&self, timeout: Duration) -> bool {
         let deadline = std::time::Instant::now() + timeout;
         let mut st = lock(&self.shared.state);
-        while st.running.is_some() || !st.pending.is_empty() {
+        while !st.is_idle() {
             if !self.threaded {
                 return false;
             }
@@ -618,7 +671,7 @@ impl<T: Send + 'static> Drop for JobQueue<T> {
         self.shared.cv.notify_all();
         // Give the running job a moment to reach a safe point; then let the process end.
         let deadline = std::time::Instant::now() + Duration::from_secs(3);
-        while !st.worker_done {
+        while st.workers > 0 {
             let left = deadline.saturating_duration_since(std::time::Instant::now());
             if left.is_zero() {
                 break;
@@ -629,8 +682,8 @@ impl<T: Send + 'static> Drop for JobQueue<T> {
             };
         }
         drop(st);
-        if let Some(h) = self.handle.take() {
-            if lock(&self.shared.state).worker_done {
+        if lock(&self.shared.state).workers == 0 {
+            for h in self.handles.drain(..) {
                 let _ = h.join();
             }
         }

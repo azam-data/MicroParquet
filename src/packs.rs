@@ -129,7 +129,7 @@ pub fn save_pack(dir: &Path, pack: &ReportPack) -> Result<PathBuf> {
     std::fs::create_dir_all(dir).with_context(|| format!("Could not create the folder {}", dir.display()))?;
     let text = crate::file_format::write_stamped(pack)?;
     let tmp = path.with_extension(format!("json.tmp{}", std::process::id()));
-    std::fs::write(&tmp, text).with_context(|| format!("Could not write the pack {}", path.display()))?;
+    crate::whole_file::write_through(&tmp, text).with_context(|| format!("Could not write the pack {}", path.display()))?;
     std::fs::rename(&tmp, &path).with_context(|| format!("Could not write the pack {}", path.display()))?;
     Ok(path)
 }

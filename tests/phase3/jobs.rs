@@ -49,7 +49,7 @@ fn r2_queued_job_replaced_before_it_starts_never_runs() {
     let (started_tx, started_rx) = mpsc::channel::<()>();
     let ran = Arc::new(Mutex::new(Vec::new()));
     // The worker is busy with a blocker, so the next two Refresh jobs for tab 1 queue up.
-    q.submit(JobKey::unique(JobKind::Export), "blocker", false, move |_| {
+    q.submit(JobKey::unique(JobKind::Load), "blocker", false, move |_| {
         started_tx.send(()).ok();
         gate_rx.recv().ok();
         Ok(0)
@@ -68,6 +68,49 @@ fn r2_queued_job_replaced_before_it_starts_never_runs() {
     let vals: Vec<u32> = got.iter().filter_map(|r| if let Outcome::Done(v) = r.outcome { Some(v) } else { None }).collect();
     assert_eq!(vals, vec![0, 3], "blocker, then only the newest refresh");
     assert_eq!(*ran.lock().unwrap(), vec![3], "the two replaced jobs did not run");
+}
+
+#[test]
+fn a_long_export_does_not_hold_up_the_screen_and_exports_wait_for_each_other() {
+    let q: JobQueue<&'static str> = JobQueue::new(|| {});
+    let (gate_tx, gate_rx) = mpsc::channel::<()>();
+    let (started_tx, started_rx) = mpsc::channel::<()>();
+    let export = q.submit(JobKey::unique(JobKind::Export), "Export", true, move |_| {
+        started_tx.send(()).ok();
+        gate_rx.recv_timeout(Duration::from_secs(20)).ok();
+        Ok("export")
+    });
+    started_rx.recv_timeout(Duration::from_secs(10)).expect("the export runs");
+    q.submit(JobKey::unique(JobKind::Batch), "Batch", true, |_| Ok("batch"));
+    q.submit(JobKey::tab(JobKind::Refresh, 1), "Page", false, |_| Ok("page"));
+    let done = |got: &[JobResult<&'static str>]| got.iter().filter_map(|r| if let Outcome::Done(v) = r.outcome { Some(v) } else { None }).collect::<Vec<_>>();
+    assert_eq!(done(&wait_for(&q, 1)), ["page"], "the page comes while the export is still being written");
+    assert!(q.kind_busy(JobKind::Export) && q.kind_busy(JobKind::Batch), "the second file waits for the first");
+    assert_eq!(q.active_long().map(|a| a.id), Some(export), "the export keeps its line in the status bar");
+    assert!(!q.wait_idle(Duration::from_millis(20)), "closing still waits for the export");
+    gate_tx.send(()).unwrap();
+    assert_eq!(done(&wait_for(&q, 2)), ["export", "batch"]);
+    assert!(q.wait_idle(Duration::from_secs(5)));
+}
+
+#[test]
+fn what_the_person_waits_for_goes_before_queued_tiles() {
+    let q: JobQueue<u32> = JobQueue::new(|| {});
+    let (gate_tx, gate_rx) = mpsc::channel::<()>();
+    let (started_tx, started_rx) = mpsc::channel::<()>();
+    q.submit(JobKey::unique(JobKind::Load), "blocker", false, move |_| {
+        started_tx.send(()).ok();
+        gate_rx.recv_timeout(Duration::from_secs(20)).ok();
+        Ok(0)
+    });
+    started_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+    for n in 1..=3u32 {
+        q.submit(JobKey::tab(JobKind::DashItem, n.into()), "tile", false, move |_| Ok(n));
+    }
+    q.submit(JobKey::tab(JobKind::Refresh, 1), "page", false, |_| Ok(9));
+    gate_tx.send(()).unwrap();
+    let vals: Vec<u32> = wait_for(&q, 5).iter().filter_map(|r| if let Outcome::Done(v) = r.outcome { Some(v) } else { None }).collect();
+    assert_eq!(vals, [0, 9, 1, 2, 3]);
 }
 
 #[test]

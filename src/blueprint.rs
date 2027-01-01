@@ -44,7 +44,7 @@ pub fn export(dash: &Dashboard, tabs: &[TabName], path: &Path) -> Result<String>
     }
     let text = to_json(dash, tabs)?;
     let tmp = path.with_extension("json.part");
-    std::fs::write(&tmp, text.as_bytes()).with_context(|| format!("The file {} could not be written. Close it and try again.", path.display()))?;
+    crate::whole_file::write_through(&tmp, text.as_bytes()).with_context(|| format!("The file {} could not be written. Close it and try again.", path.display()))?;
     std::fs::rename(&tmp, path).with_context(|| format!("The file {} could not be replaced. Close it and try again.", path.display()))?;
     Ok(format!("JSON blueprint written to {}.", path.display()))
 }
