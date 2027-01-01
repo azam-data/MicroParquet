@@ -80,6 +80,7 @@ pub mod step_editor_pages;
 pub mod step_editor_records;
 pub mod top_bar;
 pub mod project_data_save;
+pub mod web_import;
 pub mod viewer_file_page;
 pub mod viewer_file_save;
 pub mod viewer_share;
@@ -457,7 +458,7 @@ pub mod words {
         pub const EDITION_OTHER_TIP: &str = "This is the other program: install it to use it";
         pub const EDITION_MP_NOTE: &str = "MicroParquet adds the Analyse tab to Data with all banking tools and uses Crore by default.";
         pub const EDITION_PIVOTRY_NOTE: &str = "Pivotry has no banking tools and shows plain numbers by default.";
-        pub const ABOUT_OFFLINE: &str = "Works fully offline. Assistant uses a local model.";
+        pub const ABOUT_OFFLINE: &str = "Works fully offline. Assistant uses a local model. Only \"From web\" goes online, when you press Load, Update or Refresh on a table from the web.";
     }
 
     /// The Home page (v6 S2): wording as in the prototype's renderHomeWorkspace.
@@ -488,6 +489,8 @@ pub mod words {
         pub const PILL_JSON_TIP: &str = "Open a JSON or NDJSON file";
         pub const PILL_HTML: &str = "HTML table";
         pub const PILL_HTML_TIP: &str = "Open the first table of an HTML file";
+        pub const PILL_WEB: &str = "From web";
+        pub const PILL_WEB_TIP: &str = "Bring in a table from a web page by its address, and update it later";
         pub const PILL_PDF: &str = "PDF publication";
         pub const PILL_PDF_TIP: &str = "Read a table or values from a PDF publication";
         pub const PILL_PASTE: &str = "Paste clipboard";

@@ -20,6 +20,15 @@ About 30 minutes on the office laptop. What you ticked for the last release stay
 - [ ] **Protected viewer file:** the section of that name below.
 - [ ] **Python,** only if you use it: your present pack still works. Then try the new, smaller pack in place of it.
 
+## From web (next release, both apps)
+On the office laptop, because the office network decides part of this.
+
+- [ ] Home ▸ From web. Load `https://www.bb.org.bd/en/index.php/econdata/exchangerate`. Its tables are listed, and the first rows equal the page in your browser.
+- [ ] Import one. It opens on the Data page with the same figures.
+- [ ] Press Refresh. The message says how many rows were added or changed.
+- [ ] Load a page you know fills itself in with scripts, or tick "Read it through the browser" on the page above. The tables are listed. If not, note the message: IT may block it.
+- [ ] Turn the internet off and press Refresh. The table stays as it was, and the message says so.
+
 ## New since build 52537278144 (the last release, done)
 You finished the list on that build, and it stays finished. Do these in Pivotry, and the first and last ones in MicroParquet too.
 

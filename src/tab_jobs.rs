@@ -60,6 +60,7 @@ pub enum JobOutput {
     ProjectDataOpened(Box<crate::project_data::Opened>),
     ProjectDataSaved(PathBuf, crate::project_data::Saved),
     Batch(Box<BatchReport>),
+    Web(Box<crate::web_import::WebDone>),
     /// A tab of a project that was opened (Phase 8 W4).
     ProjectTab(Box<ProjectLoaded>),
     /// The files of a project that changed since it was saved, and the hashes worked out (Phase 8 W4).

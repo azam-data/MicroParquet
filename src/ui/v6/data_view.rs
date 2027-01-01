@@ -120,13 +120,27 @@ impl MicroParquetApp {
     /// Refresh: reads the active table's files again (an Excel sheet is read into its copy again), then rebuilds every tab that
     /// reads any of them, with the control total taken again from the source.
     pub(crate) fn refresh_data(&mut self) {
-        self.refresh_after(None);
+        let web = self.web_files(self.active_tab);
+        match self.tabs.get(self.active_tab) {
+            // a table from the web is read from its page first
+            Some(t) if !web.is_empty() => self.start_web_update(web, Some(t.id)),
+            _ => self.refresh_after(None),
+        }
+    }
+
+    /// Reads the files of tab `at` again, whichever tab is open now; `says` takes the place of "Refreshed".
+    pub(crate) fn refresh_files(&mut self, at: usize, says: Option<String>) {
+        self.refresh_from(at, None, says);
     }
 
     /// `done`: the Excel sheets that were read again for this refresh. Without it they are read first, on the worker.
     pub(crate) fn refresh_after(&mut self, done: Option<&AgainAsk>) {
         let at = done.map_or(Some(self.active_tab), |d| self.tab_position(d.tab));
-        let Some((active, tab)) = at.and_then(|i| Some((i, self.tabs.get(i)?))) else {
+        self.refresh_from(at.unwrap_or(usize::MAX), done, None);
+    }
+
+    fn refresh_from(&mut self, active: usize, done: Option<&AgainAsk>, says: Option<String>) {
+        let Some(tab) = self.tabs.get(active) else {
             // a tab that was closed meanwhile needs no refresh
             if done.is_none() {
                 self.status_message = "Open a table first.".to_string();
@@ -174,6 +188,7 @@ impl MicroParquetApp {
         if let Some(name) = copies.first() {
             message = format!("Refreshed '{title}', but '{name}' {}", words::CANNOT_REFRESH);
         }
+        let message = says.unwrap_or(message);
         let others: Vec<usize> = (0..self.tabs.len()).filter(|i| *i != active && self.tabs.get(*i).is_some_and(|t| t.source.files().iter().any(|f| read.contains(f)))).collect();
         for i in others {
             self.refresh_tab_at(i, true, None);

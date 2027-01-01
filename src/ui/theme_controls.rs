@@ -56,6 +56,8 @@ pub const SMALL_DIALOG_TITLE_PT: f32 = 13.0;
 pub const MEDIUM_DIALOG_W: f32 = 720.0;
 /// The steps at the left of a set-up window (`openSettingsModal`: `nav w-[190px] p-2`).
 pub const NAV_W: f32 = 190.0;
+/// The list of a web page's tables (From web): their names are longer than a step's.
+pub const WEB_LIST_W: f32 = 250.0;
 /// A list window's line: the room above and under it, and its height with a small line under the name.
 pub const LIST_ROW_PAD_Y: i8 = 6;
 pub const LIST_ROW_TWO_H: f32 = 34.0;

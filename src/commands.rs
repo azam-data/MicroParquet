@@ -10,6 +10,8 @@ pub enum CommandId {
     OpenFile,
     DirectConvert,
     Batch,
+    /// A table of a web page, by its address.
+    FromWeb,
     Stack,
     ProjectNew,
     ProjectOpen,
@@ -277,6 +279,7 @@ pub const COMMANDS: &[Command] = &[
     c(I::OpenFile, "Open CSV or Parquet file\u{2026}", G::File, "load import browse", N::Nothing),
     c(I::DirectConvert, "Convert CSV to Parquet directly\u{2026}", G::File, "converter transform file", N::Nothing),
     c(I::Batch, "Recursive batch folder mirror\u{2026}", G::File, "folder convert many files", N::Nothing),
+    c(I::FromWeb, "From web\u{2026}", G::File, "import website page url address internet online html table link download update refresh scrape", N::Nothing),
     c(I::Stack, "Stack / merge several files\u{2026}", G::File, "append union combine vertical", N::Nothing),
     c(I::ProjectNew, "New project", G::File, "workspace session clear start fresh mpbi pvbi mpproj pvproj", N::Nothing),
     c(I::ProjectOpen, "Open project\u{2026}", G::File, "workspace session reopen mpbi pvbi mpproj pvproj sources files relink", N::Nothing),

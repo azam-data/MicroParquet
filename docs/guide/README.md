@@ -25,6 +25,7 @@ Money is shown in the unit and currency you choose ([Units and currency](units-a
 ## Data preparation
 
 - [Columns and types (types, Dr/Cr, masking)](schema-ingestion.md): how a file is read when you open it.
+- [From web](from-web.md): a table of a web page, imported and updated from its address.
 - [Stack](stack.md): several files of the same layout, one under the other.
 - [Join](join.md): add columns from one tab to another by a key.
 - [Filter](filter.md): keep or remove rows by conditions.
