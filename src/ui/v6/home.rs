@@ -21,6 +21,7 @@ pub enum HomeAction {
     OpenExcel,
     OpenJson,
     OpenHtml,
+    FromWeb,
     OpenPdf,
     ImportBlueprint,
     PasteClipboard,
@@ -434,6 +435,7 @@ fn render_home_page(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, 
             (Ic::E(emoji::BAR_CHART), w::PILL_EXCEL, HomeAction::OpenExcel, w::PILL_EXCEL_TIP),
             (Ic::P(theme::ph::BRACKETS_CURLY), w::PILL_JSON, HomeAction::OpenJson, w::PILL_JSON_TIP),
             (Ic::E(emoji::GLOBE), w::PILL_HTML, HomeAction::OpenHtml, w::PILL_HTML_TIP),
+            (Ic::P(theme::ph::GLOBE_HEMISPHERE_WEST), w::PILL_WEB, HomeAction::FromWeb, w::PILL_WEB_TIP),
             (Ic::E(emoji::TABS), w::PILL_PDF, HomeAction::OpenPdf, w::PILL_PDF_TIP),
             #[cfg(feature = "banking")]
             (Ic::P(theme::ph::BANK), w::PILL_BB, HomeAction::BbReports, w::PILL_BB_TIP),
@@ -840,6 +842,7 @@ impl MicroParquetApp {
             HomeAction::Batch => self.batch_modal.open = true,
             #[cfg(feature = "banking")]
             HomeAction::BbReports => self.open_bb_fetch(),
+            HomeAction::FromWeb => self.open_web_import(),
             HomeAction::DirectConvert => self.initiate_file_open(true),
             HomeAction::ToggleSamples => self.shell6.home_samples_open = !self.shell6.home_samples_open,
             HomeAction::WhatsNew => self.shell6.whats_new_open = true,

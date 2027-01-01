@@ -48,6 +48,11 @@ pub struct Settings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg(feature = "banking")]
     pub bb_folder: Option<String>,
+    /// The folder the last table from the web was kept in, and those tables' files, newest first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub web_folder: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub web_tables: Vec<String>,
     /// File ▸ Open recent project (Phase 8 W4): the last 8 project files, newest first.
     #[serde(default)]
     pub recent_projects: Vec<String>,

@@ -62,6 +62,7 @@ pub enum JobOutput {
     Batch(Box<BatchReport>),
     #[cfg(feature = "banking")]
     BbFetched(crate::bb_data::run::Fetched),
+    Web(Box<crate::web_import::WebDone>),
     /// A tab of a project that was opened (Phase 8 W4).
     ProjectTab(Box<ProjectLoaded>),
     /// The files of a project that changed since it was saved, and the hashes worked out (Phase 8 W4).

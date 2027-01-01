@@ -354,6 +354,8 @@ mod v6_viewer_tests;
 #[cfg(all(test, feature = "banking"))]
 mod v6_bb_fetch_tests;
 #[cfg(test)]
+mod v6_web_import_tests;
+#[cfg(test)]
 mod v6_project_data_tests;
 #[cfg(test)]
 mod r17_tests;

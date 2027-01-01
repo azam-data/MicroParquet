@@ -86,6 +86,8 @@ pub struct Shell6Ui {
     /// "Bangladesh Bank reports".
     #[cfg(feature = "banking")]
     pub bb_fetch: crate::ui::v6::bb_fetch::BbFetchDlg,
+    /// "From web".
+    pub web: crate::ui::v6::web_import::WebDlg,
     pub viewer_job: Option<micro_parquet::jobs::JobId>,
     /// The password window of one that is being opened, and the one that is open.
     pub viewer_ask: Option<crate::ui::v6::viewer_file_page::AskDlg>,
@@ -187,6 +189,7 @@ impl Default for Shell6Ui {
             data_save: None,
             #[cfg(feature = "banking")]
             bb_fetch: Default::default(),
+            web: Default::default(),
             viewer_job: None,
             viewer_ask: None,
             viewer_file: None,

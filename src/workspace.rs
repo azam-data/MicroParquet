@@ -168,7 +168,7 @@ pub const GO_COMMANDS: [CommandId; 10] = [
 ];
 
 /// The buttons of the Home page, the only page that brings data in.
-const HOME_PAGE_COMMANDS: &[CommandId] = &[CommandId::OpenFile, CommandId::Stack, CommandId::Batch, #[cfg(feature = "banking")] CommandId::BbReports, CommandId::DirectConvert, CommandId::ImportPdf, CommandId::AutoExplore, CommandId::WhatsNew];
+const HOME_PAGE_COMMANDS: &[CommandId] = &[CommandId::OpenFile, CommandId::FromWeb, CommandId::Stack, CommandId::Batch, #[cfg(feature = "banking")] CommandId::BbReports, CommandId::DirectConvert, CommandId::ImportPdf, CommandId::AutoExplore, CommandId::WhatsNew];
 
 /// R7: every command a person reaches in the new shell without Ctrl+K: the page toolbars and their menus, the top bar,
 /// the rail, the Home page, and the Settings dialog (the units, zoom and display commands that never had a button).

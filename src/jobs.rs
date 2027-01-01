@@ -51,6 +51,8 @@ pub enum JobKind {
     /// Bangladesh Bank's reports fetched into their tables.
     #[cfg(feature = "banking")]
     BbFetch,
+    /// A web page read, its table kept or brought up to date.
+    Web,
     /// Applies a schema to an open tab.
     Schema,
     /// The values of one column with their counts, for the filter's value picker.
@@ -123,7 +125,7 @@ impl JobKind {
             K::Refresh | K::Stats | K::Quick | K::Summary | K::StepCounts | K::Profile | K::PivotPreview | K::PivotValues | K::PickerValues | K::Chart | K::SqlCheck | K::Dq | K::AutoOrder => true,
             K::ChartTab | K::ShowRows | K::ChartPickerValues | K::NestedView | K::PivotReport | K::ModelCheck | K::ModelRows | K::DateInfo | K::DashItem | K::DashValues => true,
             K::FormulaLive | K::ReportMeasures | K::MeasureValues | K::ReportTable | K::ChartsAbc | K::WindowPreview | K::Explore => true,
-            K::Load | K::TextCheck | K::Export | K::Batch | K::Schema | K::ProjectTab | K::ProjectCheck | K::ProjectSave | K::DashPrepare | K::ReportBurst | K::StepLog | K::ViewerFile | K::OpenFile => false,
+            K::Load | K::TextCheck | K::Export | K::Batch | K::Web | K::Schema | K::ProjectTab | K::ProjectCheck | K::ProjectSave | K::DashPrepare | K::ReportBurst | K::StepLog | K::ViewerFile | K::OpenFile => false,
             #[cfg(feature = "banking")]
             K::BbFetch => false,
         }
@@ -141,7 +143,7 @@ impl JobKind {
         if self == JobKind::BbFetch {
             return true;
         }
-        matches!(self, JobKind::Export | JobKind::Batch | JobKind::ReportBurst | JobKind::ViewerFile)
+        matches!(self, JobKind::Export | JobKind::Batch | JobKind::Web | JobKind::ReportBurst | JobKind::ViewerFile)
     }
 
     fn lane(self) -> usize {

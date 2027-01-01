@@ -4,7 +4,7 @@ The owner asked for a web scraper for Bangladesh Bank and chose all five reports
 Economic Indicators, Major Economic Indicators and government domestic borrowing.
 
 ## How it works
-- Home ▸ "BB reports" (also Ctrl+K). The short name keeps all buttons on one row at 1920, as the owner asked. `src/bb_data/` does the work, `src/ui/v6/bb_fetch.rs` only asks and tells.
+- Home ▸ "BB reports" (also Ctrl+K). The short name keeps all buttons on one row at 1920, as the owner asked; with "From web" beside it the page is up to 1580 wide in MicroParquet (1420 in Pivotry). The requests are made by `src/web_import/net.rs`, shared with "From web". `src/bb_data/` does the work, `src/ui/v6/bb_fetch.rs` only asks and tells.
 - One Parquet file per report in a folder the user picks. They are ordinary files: no change to projects or the file format (still 32).
 - **The newest issue decides.** New periods are added; an older issue only fills gaps; a revised figure is replaced and listed in
   "BB changed figures.parquet". A figure printed with fewer decimals is not a revision: the longer one stays ("Decimals" keeps how it was

@@ -14,6 +14,7 @@ pub fn command_icon(id: CommandId) -> &'static str {
         CommandId::Batch => ph::ARROWS_CLOCKWISE,
         #[cfg(feature = "banking")]
         CommandId::BbReports => ph::BANK,
+        CommandId::FromWeb => ph::GLOBE_HEMISPHERE_WEST,
         CommandId::Stack => ph::STACK,
         CommandId::SplitTables => ph::TREE_STRUCTURE,
         CommandId::SaveMacro => ph::FLOPPY_DISK,
@@ -333,6 +334,7 @@ impl MicroParquetApp {
             CommandId::Batch => self.batch_modal.open = true,
             #[cfg(feature = "banking")]
             CommandId::BbReports => self.open_bb_fetch(),
+            CommandId::FromWeb => self.open_web_import(),
             CommandId::Stack => self.active_tool = ActiveToolModal::StackFiles,
             CommandId::SaveMacro => self.active_tool = ActiveToolModal::SaveMacro,
             CommandId::LoadMacro => self.load_and_apply_macro_interactive(false),
