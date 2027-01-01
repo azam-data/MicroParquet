@@ -117,7 +117,7 @@ pub(crate) fn unescape_xml(s: &str) -> String {
 
 /// The number a text from outside stands for, or `None` when it has to stay text: an account number or a code with a zero in
 /// front or more digits than a number keeps, a word such as "nan", a code such as "1E5", and "1,2", which is no way to write a number.
-fn plain_number(text: &str) -> Option<f64> {
+pub(crate) fn plain_number(text: &str) -> Option<f64> {
     let t = text.trim();
     let body = t.strip_prefix(['-', '+']).unwrap_or(t);
     let (whole, part) = body.split_once('.').unwrap_or((body, ""));
@@ -450,7 +450,7 @@ fn flatten_json_value(prefix: &str, val: &JsonValue, out: &mut BTreeMap<String, 
     }
 }
 
-fn json_records_to_table(name: &str, records: &[JsonValue]) -> Result<ImportTable> {
+pub(crate) fn json_records_to_table(name: &str, records: &[JsonValue]) -> Result<ImportTable> {
     let mut flattened: Vec<BTreeMap<String, RawCell>> = Vec::with_capacity(records.len());
     let mut headers: Vec<String> = Vec::new();
     let mut seen: HashMap<String, usize> = HashMap::new();
@@ -626,7 +626,7 @@ pub fn read_html_tables(html: &str) -> Result<Vec<ImportTable>> {
 
 /// The cells of a pasted text. Quotes hold a cell together only when they are around the whole cell, as Excel writes a cell with a
 /// line break or the separator in it; a quote inside a cell (5" pipe) is part of its text.
-fn split_pasted(text: &str, delim: char) -> Vec<Vec<String>> {
+pub(crate) fn split_pasted(text: &str, delim: char) -> Vec<Vec<String>> {
     let mut rows: Vec<Vec<String>> = vec![Vec::new()];
     let mut rest = text;
     loop {
