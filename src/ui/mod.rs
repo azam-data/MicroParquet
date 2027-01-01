@@ -351,6 +351,8 @@ mod s2_tests;
 mod s3_tests;
 #[cfg(test)]
 mod v6_viewer_tests;
+#[cfg(all(test, feature = "banking"))]
+mod v6_bb_fetch_tests;
 #[cfg(test)]
 mod v6_web_import_tests;
 #[cfg(test)]

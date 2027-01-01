@@ -1,4 +1,5 @@
-//! Downloads the page or file at an address the user typed, and only then. Nothing about the user, the computer or the project is sent,
+//! The only code in the app that uses the internet. It downloads the page or file at an address the user typed, and in MicroParquet
+//! Bangladesh Bank's reports (`bb_data::net` sets the rules for that one site), and only when the user asks. Nothing about the user, the computer or the project is sent,
 //! and no sign-in is given to a website.
 //!
 //! On Windows it goes through Windows' own web service (WinHTTP), so the office proxy and certificates are followed as set by IT.
@@ -6,7 +7,7 @@
 
 use crate::jobs::JobCtx;
 use anyhow::{anyhow, bail, Result};
-use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
 
 /// A general name: it says what kind of program asks and nothing about who runs it.
@@ -113,7 +114,16 @@ impl Address {
 #[derive(Default)]
 pub struct Internet;
 
-enum Msg {
+/// One request, as the system parts below carry it out.
+pub(crate) struct Request {
+    pub at: Address,
+    /// A form to send with it, already encoded.
+    pub form: Option<String>,
+    /// Ask for the file from this byte on.
+    pub from: usize,
+}
+
+pub(crate) enum Msg {
     Head { status: u32, kind: String, to: String },
     Data(Vec<u8>),
     Done,
@@ -149,16 +159,21 @@ impl Source for Internet {
     }
 }
 
-fn one(at: &Address, ctx: &JobCtx) -> Result<Came> {
+/// Carries a request out. Redirects are not followed.
+pub(crate) fn start(r: Request) -> Result<Receiver<Msg>> {
     let (tx, rx) = channel();
-    let to = at.clone();
     // On its own thread, so Cancel answers at once even while the site is silent; the thread ends at its own time limit.
     std::thread::Builder::new().name("web-page".into()).spawn(move || {
-        let _ = match system::run(&to, &tx) {
+        let _ = match system::run(&r, &tx) {
             Ok(()) => tx.send(Msg::Done),
             Err(e) => tx.send(Msg::Broken(e)),
         };
     }).map_err(|e| anyhow!("The download could not start: {e}"))?;
+    Ok(rx)
+}
+
+fn one(at: &Address, ctx: &JobCtx) -> Result<Came> {
+    let rx = start(Request { at: at.clone(), form: None, from: 0 })?;
     let host = &at.host;
     let mut answer: Option<Answer> = None;
     loop {
@@ -195,11 +210,20 @@ mod system {
     use std::io::Read;
     use std::process::{Command, Stdio};
 
-    pub fn run(at: &Address, tx: &Sender<Msg>) -> Result<(), String> {
+    pub fn run(r: &Request, tx: &Sender<Msg>) -> Result<(), String> {
         let mut c = Command::new("curl");
         // `-q`: no settings file of the user's. The answer's headers come first (`-i`), then the page. Redirects are followed above.
-        c.args(["-q", "-sS", "-i", "-g", "--http1.1", "--compressed", "--proto", "=http,https", "--connect-timeout", "20", "--speed-limit", "100", "--speed-time", "60", "--max-time", "600"]);
-        c.args(["--suppress-connect-headers", "-A", AGENT, "--url", &at.full()]);
+        c.args(["-q", "-sS", "-i", "-g", "--http1.1", "--proto", "=http,https", "--connect-timeout", "20", "--speed-limit", "100", "--speed-time", "60", "--max-time", "900"]);
+        c.args(["--suppress-connect-headers", "-A", AGENT]);
+        if r.from > 0 {
+            c.args(["-r", &format!("{}-", r.from)]);
+        } else {
+            c.arg("--compressed");
+        }
+        if let Some(f) = &r.form {
+            c.args(["--data-raw", f]);
+        }
+        c.args(["--url", &r.at.full()]);
         let mut child = c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("curl did not start: {e}"))?;
         let Some(mut out) = child.stdout.take() else { return Err("curl gave no output".into()) };
         let mut head: Option<Vec<u8>> = Some(Vec::new());
@@ -288,8 +312,19 @@ mod system {
         format!("{words}, Windows error {code}")
     }
 
-    pub fn run(at: &Address, tx: &Sender<Msg>) -> Result<(), String> {
-        let (agent, host, path, verb) = (wide(AGENT), wide(&at.host), wide(&at.path), wide("GET"));
+    pub fn run(r: &Request, tx: &Sender<Msg>) -> Result<(), String> {
+        let at = &r.at;
+        let (agent, host, path) = (wide(AGENT), wide(&at.host), wide(&at.path));
+        let verb = wide(if r.form.is_some() { "POST" } else { "GET" });
+        let mut headers = String::new();
+        if r.form.is_some() {
+            headers.push_str("Content-Type: application/x-www-form-urlencoded\r\n");
+        }
+        if r.from > 0 {
+            headers.push_str(&format!("Range: bytes={}-\r\n", r.from));
+        }
+        let headers = wide(&headers);
+        let form = r.form.as_deref().unwrap_or("");
         let port = at.port.unwrap_or(if at.secure { INTERNET_DEFAULT_HTTPS_PORT } else { INTERNET_DEFAULT_HTTP_PORT });
         // SAFETY: every pointer passed is to a buffer that outlives the call, every length is that buffer's, text ends in a
         // zero, and each handle is checked before use and closed by `Handle`, the request before its connection and session.
@@ -304,7 +339,9 @@ mod system {
             set(&request, WINHTTP_OPTION_AUTOLOGON_POLICY, WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH, "the sign-in was not turned off")?;
             let mut status = 0u32;
             for _ in 0..3 {
-                done(WinHttpSendRequest(request.0, null(), 0, null(), 0, 0, 0), "the request was not sent")?;
+                let (h, n) = if headers.len() > 1 { (headers.as_ptr(), u32::MAX) } else { (null(), 0) };
+                let body = if form.is_empty() { null() } else { form.as_ptr() as *const c_void };
+                done(WinHttpSendRequest(request.0, h, n, body, form.len() as u32, form.len() as u32, 0), "the request was not sent")?;
                 done(WinHttpReceiveResponse(request.0, null_mut()), "no answer")?;
                 status = number(request.0, WINHTTP_QUERY_STATUS_CODE).ok_or_else(|| last("the answer has no status"))?;
                 if status != 407 || !sign_in_to_proxy(request.0) {

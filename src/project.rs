@@ -421,6 +421,15 @@ fn describe_file(path: &Path, is_parquet: bool, config: &IngestionConfig, projec
     })
 }
 
+/// A Parquet file as a project names it before anyone has saved it: without the hash, so that a file which is renewed every month is
+/// not reported as changed.
+pub fn renewed_file(path: &Path, project_dir: &Path) -> Result<SourceFile> {
+    let (size, modified) = file_stamp(path).map_err(|_| anyhow!("the file {} is not there", path.display()))?;
+    let abs = absolute(path);
+    let file = FileRef { name: path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), path: abs.display().to_string(), rel_path: relative_to(project_dir, &abs).unwrap_or_default(), size, modified, blake3: String::new() };
+    Ok(SourceFile { file, columns: file_columns(path, true, &IngestionConfig::default())? })
+}
+
 // -------------------------------------------------------------------------------------- saving
 
 /// One open tab, as the project is made from it.

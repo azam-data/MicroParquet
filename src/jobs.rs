@@ -48,6 +48,9 @@ pub enum JobKind {
     Export,
     /// Folder batch conversion.
     Batch,
+    /// Bangladesh Bank's reports fetched into their tables.
+    #[cfg(feature = "banking")]
+    BbFetch,
     /// A web page read, its table kept or brought up to date.
     Web,
     /// Applies a schema to an open tab.
@@ -123,6 +126,8 @@ impl JobKind {
             K::ChartTab | K::ShowRows | K::ChartPickerValues | K::NestedView | K::PivotReport | K::ModelCheck | K::ModelRows | K::DateInfo | K::DashItem | K::DashValues => true,
             K::FormulaLive | K::ReportMeasures | K::MeasureValues | K::ReportTable | K::ChartsAbc | K::WindowPreview | K::Explore => true,
             K::Load | K::TextCheck | K::Export | K::Batch | K::Web | K::Schema | K::ProjectTab | K::ProjectCheck | K::ProjectSave | K::DashPrepare | K::ReportBurst | K::StepLog | K::ViewerFile | K::OpenFile => false,
+            #[cfg(feature = "banking")]
+            K::BbFetch => false,
         }
     }
 }
@@ -134,6 +139,10 @@ impl JobKind {
     /// True for a job that only writes a file or a folder for the user. It reads the files itself and changes nothing on screen, so it
     /// runs beside the screen's jobs. Jobs of this kind still run one after the other.
     pub fn writes_files(self) -> bool {
+        #[cfg(feature = "banking")]
+        if self == JobKind::BbFetch {
+            return true;
+        }
         matches!(self, JobKind::Export | JobKind::Batch | JobKind::Web | JobKind::ReportBurst | JobKind::ViewerFile)
     }
 

@@ -79,6 +79,8 @@ pub mod step_editor_helper;
 pub mod step_editor_pages;
 pub mod step_editor_records;
 pub mod top_bar;
+#[cfg(feature = "banking")]
+pub mod bb_fetch;
 pub mod project_data_save;
 pub mod web_import;
 pub mod viewer_file_page;
@@ -338,6 +340,41 @@ pub mod words {
         pub const FAILED: &str = "The viewer file was not made:";
     }
 
+    /// "Bangladesh Bank reports": the window that fetches them.
+    #[cfg(feature = "banking")]
+    pub mod bb_fetch {
+        pub const TITLE: &str = "Bangladesh Bank reports";
+        pub const LEAD: &str = "Fetches published reports from www.bb.org.bd into tables in your folder: one for each report, and a master with all of them that grows with every fetch. Nothing of yours is sent.";
+        pub const ANALYSIS: &str = "Bangladesh Bank analysis";
+        pub const ANALYSIS_NOTE: &str = "A project with pivots, charts, a dashboard and a report over the master file. Once you save it with changes of your own, the next fetch renews only its data.";
+        pub const READY: &str = "Ready";
+        pub const NO_ANALYSIS: &str = "The reports were fetched, but the master file or the analysis could not be made.";
+        pub const REPORTS: &str = "Reports";
+        pub const BACK: &str = "How far back";
+        pub const NEWEST: &str = "Only the newest issue";
+        pub const MONTHS_3: &str = "The last 3 months";
+        pub const MONTHS_12: &str = "The last 12 months";
+        pub const YEARS_3: &str = "The last 3 years";
+        pub const EVERYTHING: &str = "Everything (auctions from 2015)";
+        pub const OLDER: &str = "Only auctions and remittance go back for years. The PDF reports are read from these issues on: weekly March 2026, major indicators January 2026, borrowing July 2025.";
+        pub const FOLDER: &str = "Folder for the tables";
+        pub const FETCH: &str = "Fetch";
+        pub const OPEN: &str = "Open";
+        pub const CLOSE: &str = "Close";
+        pub const BUSY: &str = "A fetch is running";
+        pub const NO_REPORT: &str = "Tick a report first";
+        pub const NO_FOLDER: &str = "Choose the folder first";
+        pub const RUNNING: &str = "Fetching\u{2026} The bar below shows how far it is and has Cancel. You can close this window.";
+        pub const FETCHED: &str = "Fetched";
+        pub const PARTLY: &str = "Fetched, with gaps";
+        pub const NOT_FETCHED: &str = "Not fetched";
+        pub const LEFT_OUT: &str = "Left out";
+        pub const CHANGES: &str = "Changed figures";
+        pub const CHANGES_NOTE: &str = "Figures the bank has revised, with the old and the new value";
+        pub const ALL_DONE: &str = "Bangladesh Bank reports fetched.";
+        pub const STALE: &str = "Press Refresh on the open table to see the new figures:";
+    }
+
     /// The project saved with its data: the window that saves one, and the password window.
     pub mod project_data {
         pub const SAVE_WINDOW: &str = "Save project with its data";
@@ -458,6 +495,9 @@ pub mod words {
         pub const EDITION_OTHER_TIP: &str = "This is the other program: install it to use it";
         pub const EDITION_MP_NOTE: &str = "MicroParquet adds the Analyse tab to Data with all banking tools and uses Crore by default.";
         pub const EDITION_PIVOTRY_NOTE: &str = "Pivotry has no banking tools and shows plain numbers by default.";
+        #[cfg(feature = "banking")]
+        pub const ABOUT_OFFLINE: &str = "Works fully offline. Assistant uses a local model. Only \"From web\" and \"Bangladesh Bank reports\" go online, when you press Load, Fetch, Update or Refresh on a table from the web.";
+        #[cfg(not(feature = "banking"))]
         pub const ABOUT_OFFLINE: &str = "Works fully offline. Assistant uses a local model. Only \"From web\" goes online, when you press Load, Update or Refresh on a table from the web.";
     }
 
@@ -493,6 +533,10 @@ pub mod words {
         pub const PILL_WEB_TIP: &str = "Bring in a table from a web page by its address, and update it later";
         pub const PILL_PDF: &str = "PDF publication";
         pub const PILL_PDF_TIP: &str = "Read a table or values from a PDF publication";
+        #[cfg(feature = "banking")]
+        pub const PILL_BB: &str = "BB reports";
+        #[cfg(feature = "banking")]
+        pub const PILL_BB_TIP: &str = "Fetch Bangladesh Bank's published reports from its website into tables";
         pub const PILL_PASTE: &str = "Paste clipboard";
         pub const PILL_PASTE_TIP: &str = "Paste a table from the clipboard";
         pub const PILL_APPEND: &str = "Append folder";

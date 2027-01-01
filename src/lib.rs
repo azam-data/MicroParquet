@@ -4,6 +4,8 @@ pub mod arima;
 pub mod assistant;
 #[cfg(feature = "banking")]
 pub mod banking;
+#[cfg(feature = "banking")]
+pub mod bb_data;
 pub mod bridge;
 #[cfg(feature = "banking")]
 pub mod behaviour;

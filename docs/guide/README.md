@@ -128,6 +128,7 @@ One note for each banking chart template: [gap ladder](chart-gap-ladder.md), [re
 
 - [Split export](split-export.md): one file per branch or other value, with a manifest.
 - [Batch](batch.md): convert a whole folder tree.
+- [Bangladesh Bank reports](bangladesh-bank-reports.md): fetch the published reports from the bank's website into tables, with a ready dashboard and report (MicroParquet only).
 
 
 ## Exports: file names, file types and the PDF options

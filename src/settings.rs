@@ -44,6 +44,10 @@ pub struct Settings {
     /// View ▸ Calendar… (Phase 8 W0): the fiscal year start and the week start (January and Saturday).
     #[serde(default)]
     pub calendar: crate::dates::CalendarSettings,
+    /// The folder Bangladesh Bank's reports were last fetched into.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg(feature = "banking")]
+    pub bb_folder: Option<String>,
     /// The folder the last table from the web was kept in, and those tables' files, newest first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web_folder: Option<String>,

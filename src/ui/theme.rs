@@ -390,7 +390,11 @@ pub const SHELL_CLOSE_HOVER: Color32 = Color32::from_rgb(196, 43, 28);
 // v6 S2: the Home page (Pivotry-v6.html, renderHomeWorkspace). The prototype's page sets `html { font-size: 12.5px }`, so every
 // Tailwind spacing class is in units of 12.5 px (px-8 = 25, p-4 = 12.5), not 16; each name carries its class. Line height is 1.5.
 /// max-w-[1140px] (the box, padding included).
+#[cfg(not(feature = "banking"))]
 pub const HOME_MAX_W: f32 = 1420.0;
+/// Wider by one button: MicroParquet also has "BB reports", and the ways in stand on one row.
+#[cfg(feature = "banking")]
+pub const HOME_MAX_W: f32 = 1580.0;
 /// px-8 / py-7.
 pub const HOME_PAD_X: f32 = 25.0;
 pub const HOME_PAD_Y: f32 = 21.875;
