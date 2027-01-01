@@ -26,3 +26,6 @@ The v6 prototype has neither the window nor the button. Both follow the window g
 
 ## Limits
 Paged tables give only the rows shown. Tables inside a `.mpfull` / `.pvfull` project can't be updated there.
+
+## Tried on
+A real Windows machine without an office proxy (GitHub's, 1 Jan 2027): the plain download, a redirect, a missing address, and a script-built page through Edge. The office laptop is still to be tried.
