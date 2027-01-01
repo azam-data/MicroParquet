@@ -3001,7 +3001,7 @@ dependencies = [
 
 [[package]]
 name = "micro_parquet"
-version = "1.15.0"
+version = "1.16.0"
 dependencies = [
  "age",
  "anyhow",
