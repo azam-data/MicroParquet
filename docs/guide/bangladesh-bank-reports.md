@@ -21,7 +21,7 @@ None: the app makes the tables.
 
 ## 5. Step by step
 
-1. On the Home page, choose "Bangladesh Bank reports" (Ctrl+K: "bangladesh bank").
+1. On the Home page, choose "BB reports" (Ctrl+K: "bangladesh bank").
 2. Under "Reports" leave the ones you want ticked.
 3. Under "How far back" choose "Only the newest issue", a number of months, or "Everything (auctions from 2015)".
 4. Under "Folder for the tables" choose the folder. It is remembered.
@@ -71,5 +71,6 @@ On 1 January 2027 the newest issues gave these cut-off yields for the auctions o
 
 - PDF reports are read from these issues on: weekly March 2026, major indicators January 2026 (most of its tables from August 2026), borrowing July 2025.
 - Of the Major Economic Indicators, these tables are not read: 3.1, 4.3, 6.1, 6.2, 8 to 11, 12.2, 13.2 to 13.4, 14.2, 15.2 and 18. Of the borrowing report, only Table 1 is read.
+- Figures are kept as the bank printed them. Its pages have misprints, mostly in older auctions (an average price of 0, for example), so check an odd figure before using it.
 - When the bank changes a report's layout, that table is refused until the app is updated.
 - A table that is already open shows its old rows until you press Refresh.

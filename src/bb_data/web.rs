@@ -235,7 +235,8 @@ pub fn auctions(html: &str) -> Result<(Vec<Auction>, Vec<String>)> {
         let id = c[1].trim_start_matches('(');
         let (isin, note) = id.split_once('(').map_or((id, ""), |(a, b)| (a, b));
         let isin = isin.trim().trim_end_matches(')').to_string();
-        if isin.is_empty() || !isin.chars().all(|c| c.is_ascii_alphanumeric()) {
+        // An empty one is looked at below, once all rows are read.
+        if !isin.chars().all(|c| c.is_ascii_alphanumeric()) {
             bail!("the auction of {} has no proper ISIN", c[0]);
         }
         let reissue_years = match note.split_once(':') {
@@ -277,12 +278,15 @@ pub fn auctions(html: &str) -> Result<(Vec<Auction>, Vec<String>)> {
     }
     let mut joined: Vec<Auction> = Vec::new();
     for a in out {
-        match joined.iter_mut().find(|o| (o.issue_date, &o.isin) == (a.issue_date, &a.isin)) {
+        // Once the second printing of an auction had no ISIN: its bids say which auction it is.
+        let same = |o: &Auction| o.issue_date == a.issue_date && if a.isin.is_empty() { (&o.security, o.bids_received, o.received_crore) == (&a.security, a.bids_received, a.received_crore) } else { o.isin == a.isin };
+        match joined.iter_mut().find(|o| same(o)) {
             Some(o) => {
                 if o.join(a) {
                     left.push(format!("{} of {}: it is printed twice with different figures, and those were left out.", o.isin, o.issue_date.format("%d %B %Y")));
                 }
             }
+            None if a.isin.is_empty() => left.push(format!("an auction of {} ({}) has no ISIN and was left out.", a.issue_date.format("%d %B %Y"), a.security)),
             None => joined.push(a),
         }
     }

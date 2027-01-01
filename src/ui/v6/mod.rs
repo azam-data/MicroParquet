@@ -521,8 +521,8 @@ pub mod words {
         pub const PILL_HTML_TIP: &str = "Open the first table of an HTML file";
         pub const PILL_PDF: &str = "PDF publication";
         pub const PILL_PDF_TIP: &str = "Read a table or values from a PDF publication";
-        pub const PILL_BB: &str = "Bangladesh Bank reports";
-        pub const PILL_BB_TIP: &str = "Fetch the bank's published reports from its website into tables";
+        pub const PILL_BB: &str = "BB reports";
+        pub const PILL_BB_TIP: &str = "Fetch Bangladesh Bank's published reports from its website into tables";
         pub const PILL_PASTE: &str = "Paste clipboard";
         pub const PILL_PASTE_TIP: &str = "Paste a table from the clipboard";
         pub const PILL_APPEND: &str = "Append folder";

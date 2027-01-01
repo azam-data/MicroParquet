@@ -4,7 +4,7 @@ The owner asked for a web scraper for Bangladesh Bank and chose all five reports
 Economic Indicators, Major Economic Indicators and government domestic borrowing.
 
 ## How it works
-- Home ▸ "Bangladesh Bank reports" (also Ctrl+K). `src/bb_data/` does the work, `src/ui/v6/bb_fetch.rs` only asks and tells.
+- Home ▸ "BB reports" (also Ctrl+K). The short name keeps all buttons on one row at 1920, as the owner asked. `src/bb_data/` does the work, `src/ui/v6/bb_fetch.rs` only asks and tells.
 - One Parquet file per report in a folder the user picks. They are ordinary files: no change to projects or the file format (still 32).
 - **The newest issue decides.** New periods are added; an older issue only fills gaps; a revised figure is replaced and listed in
   "BB changed figures.parquet". A figure printed with fewer decimals is not a revision: the longer one stays ("Decimals" keeps how it was
@@ -23,7 +23,8 @@ Economic Indicators, Major Economic Indicators and government domestic borrowing
 - The app is otherwise offline, and Settings ▸ About now says so with this one exception.
 
 ## Checked on real files
-- Everything back to 2015 was fetched from the live site. Auctions: every month from January 2015.
+- Everything back to 2015 was fetched from the live site. Auctions: every month from January 2015, 1,986 auctions; five misprinted
+  figures were left out. Other odd figures (an average price of 0 in July 2019) are the bank's own and stay as printed.
 - Weekly issues from March 2026, major indicators from January 2026 (most tables from August 2026), borrowing from July 2025. Older issues
   are laid out differently and are not fetched.
 

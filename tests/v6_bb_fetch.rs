@@ -196,11 +196,13 @@ fn bb_a_misprinted_auction_keeps_its_good_figures() {
     let refused = "22/06/2020|BD0909170203||91 days T.Bill|85|3554.5300|6.75-8.25|No bid accepted|||||||";
     let bracketed = "11/01/2023|(BD0928261058)||5yr T.Bond|62|1975.48|8.29-9.91|24|144.21|144.21|8.29-8.29|100.0000|8.29|8.29";
     let years = "06/03/2019|BD0928331109(Re-issuance: 9.25 yr.)||10yr T.Bond|57|1554.0500|7.50-10.00|15|500.0000|508.013|7.50-7.60|99.7482|7.6000|";
+    let nameless = again.replace("BD0939371151", "");
+    let unknown = nameless.replace("|117|", "|99|");
     let bank = "||||||| Devolvement on Bangladesh Bank|1045.10|1,042.5269||||";
-    let (a, left) = web::auctions(&auctions(&[garbled, bank, two_dashes, twice, &again, refused, bracketed, years])).unwrap();
+    let (a, left) = web::auctions(&auctions(&[garbled, bank, two_dashes, twice, &again, refused, bracketed, years, &nameless, &unknown])).unwrap();
     assert_eq!(a.len(), 6);
     assert_eq!((a[0].accepted_low, a[0].accepted_high, a[0].cut_off_yield, a[0].devolved_bb_crore), (None, None, Some(1.42), Some(1045.10)));
-    assert!(left.len() == 1 && left[0].contains("BD0936446220") && left[0].contains("1.15-1.1.42"), "{left:?}");
+    assert!(left.len() == 2 && left[1].contains("29 May 2024 (15yr T.Bond) has no ISIN") && left[0].contains("BD0936446220") && left[0].contains("1.15-1.1.42"), "{left:?}");
     assert_eq!((a[1].accepted_low, a[1].accepted_high), (Some(0.99), Some(1.73)));
     assert_eq!(a[2].reissue_years, Some(14.83), "one row for an auction printed twice");
     assert_eq!((a[3].bids_received, a[3].bids_accepted, a[3].accepted_crore, a[3].cut_off_yield), (Some(85.0), Some(0.0), Some(0.0), None));
