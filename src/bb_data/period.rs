@@ -70,6 +70,9 @@ pub fn month_number(word: &str) -> Option<u32> {
         v.sort_unstable();
         v
     };
+    if w == "febuary" || w == "feburary" {
+        return Some(2);
+    }
     // Two slips seen in real issues: letters swapped ("Janaury") and an ending typed twice ("Decemberber").
     LONG.iter().position(|m| m.starts_with(&w) || (m.len() > 3 && w.starts_with(m)) || (w.as_bytes()[0] == m.as_bytes()[0] && letters(m) == letters(&w))).map(|i| i as u32 + 1)
 }

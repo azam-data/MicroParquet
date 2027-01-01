@@ -83,6 +83,8 @@ pub struct Shell6Ui {
     pub viewer_save: Option<crate::ui::v6::viewer_file_save::SaveDlg>,
     /// The window that saves the project with its data.
     pub data_save: Option<crate::ui::v6::project_data_save::DataSaveDlg>,
+    /// "Bangladesh Bank reports".
+    pub bb_fetch: crate::ui::v6::bb_fetch::BbFetchDlg,
     pub viewer_job: Option<micro_parquet::jobs::JobId>,
     /// The password window of one that is being opened, and the one that is open.
     pub viewer_ask: Option<crate::ui::v6::viewer_file_page::AskDlg>,
@@ -182,6 +184,7 @@ impl Default for Shell6Ui {
             viewer_copy_open: false,
             viewer_save: None,
             data_save: None,
+            bb_fetch: Default::default(),
             viewer_job: None,
             viewer_ask: None,
             viewer_file: None,

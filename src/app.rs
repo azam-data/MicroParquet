@@ -909,6 +909,7 @@ impl MicroParquetApp {
         self.render_viewer_copy(ctx);
         self.render_viewer_save(ctx);
         self.render_data_save(ctx);
+        self.render_bb_fetch(ctx);
         self.render_viewer_ask(ctx);
         self.render_row_details(ctx);
         self.render_messages(ctx);

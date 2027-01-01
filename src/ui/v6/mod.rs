@@ -79,6 +79,7 @@ pub mod step_editor_helper;
 pub mod step_editor_pages;
 pub mod step_editor_records;
 pub mod top_bar;
+pub mod bb_fetch;
 pub mod project_data_save;
 pub mod viewer_file_page;
 pub mod viewer_file_save;
@@ -337,6 +338,36 @@ pub mod words {
         pub const FAILED: &str = "The viewer file was not made:";
     }
 
+    /// "Bangladesh Bank reports": the window that fetches them.
+    pub mod bb_fetch {
+        pub const TITLE: &str = "Bangladesh Bank reports";
+        pub const LEAD: &str = "Fetches published reports from www.bb.org.bd into one table for each report. Nothing of yours is sent.";
+        pub const REPORTS: &str = "Reports";
+        pub const BACK: &str = "How far back";
+        pub const NEWEST: &str = "Only the newest issue";
+        pub const MONTHS_3: &str = "The last 3 months";
+        pub const MONTHS_12: &str = "The last 12 months";
+        pub const YEARS_3: &str = "The last 3 years";
+        pub const EVERYTHING: &str = "Everything (auctions from 2015)";
+        pub const OLDER: &str = "Only auctions and remittance go back for years. The PDF reports are read from these issues on: weekly March 2026, major indicators January 2026, borrowing July 2025.";
+        pub const FOLDER: &str = "Folder for the tables";
+        pub const FETCH: &str = "Fetch";
+        pub const OPEN: &str = "Open";
+        pub const CLOSE: &str = "Close";
+        pub const BUSY: &str = "A fetch is running";
+        pub const NO_REPORT: &str = "Tick a report first";
+        pub const NO_FOLDER: &str = "Choose the folder first";
+        pub const RUNNING: &str = "Fetching\u{2026} The bar below shows how far it is and has Cancel. You can close this window.";
+        pub const FETCHED: &str = "Fetched";
+        pub const PARTLY: &str = "Fetched, with gaps";
+        pub const NOT_FETCHED: &str = "Not fetched";
+        pub const LEFT_OUT: &str = "Left out";
+        pub const CHANGES: &str = "Changed figures";
+        pub const CHANGES_NOTE: &str = "Figures the bank has revised, with the old and the new value";
+        pub const ALL_DONE: &str = "Bangladesh Bank reports fetched.";
+        pub const STALE: &str = "Press Refresh on the open table to see the new figures:";
+    }
+
     /// The project saved with its data: the window that saves one, and the password window.
     pub mod project_data {
         pub const SAVE_WINDOW: &str = "Save project with its data";
@@ -457,7 +488,7 @@ pub mod words {
         pub const EDITION_OTHER_TIP: &str = "This is the other program: install it to use it";
         pub const EDITION_MP_NOTE: &str = "MicroParquet adds the Analyse tab to Data with all banking tools and uses Crore by default.";
         pub const EDITION_PIVOTRY_NOTE: &str = "Pivotry has no banking tools and shows plain numbers by default.";
-        pub const ABOUT_OFFLINE: &str = "Works fully offline. Assistant uses a local model.";
+        pub const ABOUT_OFFLINE: &str = "Works fully offline. Assistant uses a local model. Only \"Bangladesh Bank reports\" goes online, when you press Fetch.";
     }
 
     /// The Home page (v6 S2): wording as in the prototype's renderHomeWorkspace.
@@ -490,6 +521,8 @@ pub mod words {
         pub const PILL_HTML_TIP: &str = "Open the first table of an HTML file";
         pub const PILL_PDF: &str = "PDF publication";
         pub const PILL_PDF_TIP: &str = "Read a table or values from a PDF publication";
+        pub const PILL_BB: &str = "Bangladesh Bank reports";
+        pub const PILL_BB_TIP: &str = "Fetch the bank's published reports from its website into tables";
         pub const PILL_PASTE: &str = "Paste clipboard";
         pub const PILL_PASTE_TIP: &str = "Paste a table from the clipboard";
         pub const PILL_APPEND: &str = "Append folder";

@@ -76,7 +76,7 @@ fn table_1(boxes: &[PdfTextBox], issue: NaiveDate) -> Result<Vec<Figure>> {
             let so_far = if end.month() == 7 { Some(month) } else { Period::months_of_fy(fy, 7, end.month()) }.context("the month on the cover is not a date")?;
             let june = Period::month(fy - 1, 6).context("the month on the cover is not a date")?;
             let one = |indicator: String, measure: String, period: Period, value: f64, unit: &str| Figure {
-                table: TABLE.into(), indicator, measure, period, value, unit: unit.into(), status: Status::Final, issue,
+                table: TABLE.into(), indicator, measure, period, value, unit: unit.into(), status: Status::Final, issue, decimals: None,
             };
             out.push(one(format!("Outstanding borrowing, {}", name.to_lowercase()), VALUE.into(), month, outstanding, CRORE));
             out.push(one(format!("Net borrowing since July, {}", name.to_lowercase()), VALUE.into(), so_far, flow, CRORE));

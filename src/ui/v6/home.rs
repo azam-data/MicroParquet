@@ -27,6 +27,7 @@ pub enum HomeAction {
     AppendFolder,
     Stack,
     Batch,
+    BbReports,
     DirectConvert,
     LoadSample { dataset: SampleDataset, auto_explore: bool },
     ExploreActive,
@@ -427,12 +428,13 @@ fn render_home_page(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, 
         ui.painter().galley(egui::pos2(left, y), lg, c.muted);
         y += lh + theme::HOME_LABEL_GAP;
         let pad = theme::HOME_BTN_PAD_PILL;
-        let pills: [(Ic, &str, HomeAction, &str); 10] = [
+        let pills: [(Ic, &str, HomeAction, &str); 11] = [
             (Ic::E(emoji::PAGE), w::PILL_CSV, HomeAction::OpenFile, w::PILL_CSV_TIP),
             (Ic::E(emoji::BAR_CHART), w::PILL_EXCEL, HomeAction::OpenExcel, w::PILL_EXCEL_TIP),
             (Ic::P(theme::ph::BRACKETS_CURLY), w::PILL_JSON, HomeAction::OpenJson, w::PILL_JSON_TIP),
             (Ic::E(emoji::GLOBE), w::PILL_HTML, HomeAction::OpenHtml, w::PILL_HTML_TIP),
             (Ic::E(emoji::TABS), w::PILL_PDF, HomeAction::OpenPdf, w::PILL_PDF_TIP),
+            (Ic::P(theme::ph::BANK), w::PILL_BB, HomeAction::BbReports, w::PILL_BB_TIP),
             (Ic::E(emoji::CLIPBOARD), w::PILL_PASTE, HomeAction::PasteClipboard, w::PILL_PASTE_TIP),
             (Ic::E(emoji::DIVIDERS), w::PILL_APPEND, HomeAction::AppendFolder, w::PILL_APPEND_TIP),
             (Ic::P(theme::ph::STACK), w::PILL_STACK, HomeAction::Stack, w::PILL_STACK_TIP),
@@ -834,6 +836,7 @@ impl MicroParquetApp {
             HomeAction::OpenProject => self.project_request(AfterPrompt::OpenProject),
             HomeAction::Stack => self.active_tool = ActiveToolModal::StackFiles,
             HomeAction::Batch => self.batch_modal.open = true,
+            HomeAction::BbReports => self.open_bb_fetch(),
             HomeAction::DirectConvert => self.initiate_file_open(true),
             HomeAction::ToggleSamples => self.shell6.home_samples_open = !self.shell6.home_samples_open,
             HomeAction::WhatsNew => self.shell6.whats_new_open = true,

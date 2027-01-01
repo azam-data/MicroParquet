@@ -153,7 +153,7 @@ fn sentence(text: &str) -> String {
 }
 
 fn figure(table: &str, indicator: &str, period: Period, value: f64, issue: NaiveDate) -> Figure {
-    Figure { table: table.into(), indicator: indicator.into(), measure: VALUE.into(), period, value, unit: MUSD.into(), status: Status::Final, issue }
+    Figure { table: table.into(), indicator: indicator.into(), measure: VALUE.into(), period, value, unit: MUSD.into(), status: Status::Final, issue, decimals: None }
 }
 
 fn by_month(boxes: &[PdfTextBox], issue: Option<NaiveDate>) -> Result<Vec<Figure>> {

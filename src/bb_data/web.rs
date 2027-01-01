@@ -165,8 +165,36 @@ const AUCTION_HEADINGS: [&str; 16] = [
     "Standard/ Devolvement Yield",
 ];
 
-/// The auctions on the page of one month. An empty month gives an empty list.
-pub fn auctions(html: &str) -> Result<Vec<Auction>> {
+impl Auction {
+    fn numbers(&mut self) -> [&mut Option<f64>; 15] {
+        [
+            &mut self.reissue_years, &mut self.bids_received, &mut self.received_crore, &mut self.received_low, &mut self.received_high, &mut self.bids_accepted,
+            &mut self.accepted_crore, &mut self.sale_crore, &mut self.accepted_low, &mut self.accepted_high, &mut self.average_price, &mut self.cut_off_yield,
+            &mut self.standard_yield, &mut self.devolved_bb_crore, &mut self.devolved_pd_crore,
+        ]
+    }
+
+    /// The page prints some auctions twice, one of them without its re-issuance note: the two rows become one. Returns whether a
+    /// figure differs between them; such a figure is left empty.
+    fn join(&mut self, mut other: Auction) -> bool {
+        let mut differs = false;
+        for (a, b) in self.numbers().into_iter().zip(other.numbers()) {
+            match (*a, *b) {
+                (Some(x), Some(y)) if x != y => {
+                    *a = None;
+                    differs = true;
+                }
+                (None, Some(_)) => *a = *b,
+                _ => {}
+            }
+        }
+        differs
+    }
+}
+
+/// The auctions on the page of one month, and what was left out of them. An empty month gives an empty list. A misprinted figure is
+/// left empty and told; the rest of its row is kept.
+pub fn auctions(html: &str) -> Result<(Vec<Auction>, Vec<String>)> {
     let table = between(html, "<table", "</table>").into_iter().find(|t| t.contains("ISIN")).context("the table of auctions was not found")?;
     let rows = table_rows(table);
     let heads: Vec<String> = rows.iter().take(2).flatten().filter(|c| !c.is_empty()).cloned().collect();
@@ -174,7 +202,11 @@ pub fn auctions(html: &str) -> Result<Vec<Auction>> {
         bail!("the columns of the table of auctions have changed");
     }
     let mut out: Vec<Auction> = Vec::new();
+    let mut left: Vec<String> = Vec::new();
     for r in rows.iter().skip(2).filter(|r| r.iter().any(|c| !c.is_empty())) {
+        // "No bid accepted" stands across all the columns of the accepted bids.
+        let none_taken = r.get(7).is_some_and(|c| plain(c) == "nobidaccepted");
+        let r = if none_taken { r.iter().take(7).cloned().chain(["0", "0", "", "", "", "", ""].map(String::from)).collect() } else { r.clone() };
         let Ok(c) = <&[String; 14]>::try_from(r.as_slice()) else {
             // A single wide cell says that there is no data.
             if r.iter().filter(|c| !c.is_empty()).count() == 1 {
@@ -184,23 +216,30 @@ pub fn auctions(html: &str) -> Result<Vec<Auction>> {
         };
         if c[0].is_empty() {
             let who = plain(&c[7]);
-            let taken = amount(&c[8], "devolvement")?;
             let Some(a) = out.last_mut() else { bail!("a devolvement row has no auction above it") };
-            match who.as_str() {
-                "devolvementonbangladeshbank" => a.devolved_bb_crore = taken,
-                "devolvementonpds" => a.devolved_pd_crore = taken,
+            let taken = told(amount(&c[8], "devolvement"), &a.isin, &mut left);
+            let place = match who.as_str() {
+                "devolvementonbangladeshbank" => &mut a.devolved_bb_crore,
+                "devolvementonpds" => &mut a.devolved_pd_crore,
                 _ => bail!("a row of the table of auctions has no date"),
+            };
+            match (*place, taken) {
+                (Some(x), Some(y)) if x != y => bail!("the auction {} has two devolvements, {x} and {y}", a.isin),
+                (None, Some(_)) => *place = taken,
+                _ => {}
             }
             continue;
         }
         let issue_date = NaiveDate::parse_from_str(&c[0], "%d/%m/%Y").with_context(|| format!("\"{}\" is not a date", c[0]))?;
-        let (isin, note) = c[1].split_once('(').map_or((c[1].as_str(), ""), |(a, b)| (a, b));
-        let isin = isin.trim().to_string();
+        // Once the ISIN itself stood in brackets.
+        let id = c[1].trim_start_matches('(');
+        let (isin, note) = id.split_once('(').map_or((id, ""), |(a, b)| (a, b));
+        let isin = isin.trim().trim_end_matches(')').to_string();
         if isin.is_empty() || !isin.chars().all(|c| c.is_ascii_alphanumeric()) {
             bail!("the auction of {} has no proper ISIN", c[0]);
         }
         let reissue_years = match note.split_once(':') {
-            Some((_, y)) => amount(y.trim().trim_end_matches(')').trim().trim_end_matches('.').trim_end_matches("Yr").trim(), "re-issue")?,
+            Some((_, y)) => told(amount(y.trim_end_matches(|c: char| !c.is_ascii_digit()).trim(), "re-issue"), &isin, &mut left),
             None => None,
         };
         let kind = match plain(&c[3]) {
@@ -209,32 +248,53 @@ pub fn auctions(html: &str) -> Result<Vec<Auction>> {
             s if s.contains("bond") => "Treasury bond",
             _ => c[3].as_str(),
         };
-        let (received_low, received_high) = range(&c[6])?;
-        let (accepted_low, accepted_high) = range(&c[10])?;
-        out.push(Auction {
+        let (received_low, received_high) = told(range(&c[6]), &isin, &mut left);
+        let (accepted_low, accepted_high) = told(range(&c[10]), &isin, &mut left);
+        let mut get = |k: usize, what: &str| told(amount(&c[k], what), &isin, &mut left);
+        let a = Auction {
             issue_date,
-            isin,
+            isin: isin.clone(),
             kind: kind.to_string(),
             security: c[3].clone(),
             maturity: c[2].clone(),
             reissue_years,
-            bids_received: amount(&c[4], "bids received")?,
-            received_crore: amount(&c[5], "face value received")?,
+            bids_received: get(4, "bids received"),
+            received_crore: get(5, "face value received"),
             received_low,
             received_high,
-            bids_accepted: amount(&c[7], "bids accepted")?,
-            accepted_crore: amount(&c[8], "face value accepted")?,
-            sale_crore: amount(&c[9], "sale value")?,
+            bids_accepted: get(7, "bids accepted"),
+            accepted_crore: get(8, "face value accepted"),
+            sale_crore: get(9, "sale value"),
             accepted_low,
             accepted_high,
-            average_price: amount(&c[11], "average price")?,
-            cut_off_yield: amount(&c[12], "cut-off yield")?,
-            standard_yield: amount(&c[13], "standard yield")?,
+            average_price: get(11, "average price"),
+            cut_off_yield: get(12, "cut-off yield"),
+            standard_yield: get(13, "standard yield"),
             devolved_bb_crore: None,
             devolved_pd_crore: None,
-        });
+        };
+        out.push(a);
     }
-    Ok(out)
+    let mut joined: Vec<Auction> = Vec::new();
+    for a in out {
+        match joined.iter_mut().find(|o| (o.issue_date, &o.isin) == (a.issue_date, &a.isin)) {
+            Some(o) => {
+                if o.join(a) {
+                    left.push(format!("{} of {}: it is printed twice with different figures, and those were left out.", o.isin, o.issue_date.format("%d %B %Y")));
+                }
+            }
+            None => joined.push(a),
+        }
+    }
+    Ok((joined, left))
+}
+
+/// A figure, or nothing with the reason added to what was left out.
+fn told<T: Default>(r: Result<T>, isin: &str, left: &mut Vec<String>) -> T {
+    r.unwrap_or_else(|e| {
+        left.push(format!("{isin}: {e}, and was left out."));
+        T::default()
+    })
 }
 
 /// An empty cell or a dash is no figure; anything else that is not a figure is refused.
@@ -249,9 +309,13 @@ fn amount(cell: &str, what: &str) -> Result<Option<f64>> {
 
 /// "8.2489-10.4994", or one yield for both ends.
 fn range(cell: &str) -> Result<(Option<f64>, Option<f64>)> {
-    let t = cell.trim().replace('\u{2013}', "-");
+    // "0.99--1.73" has its dash typed twice.
+    let t = cell.trim().replace('\u{2013}', "-").replace("--", "-");
     match t.split_once('-').filter(|(a, _)| !a.trim().is_empty()) {
-        Some((a, b)) => Ok((amount(a.trim(), "range of yields")?, amount(b.trim(), "range of yields")?)),
+        Some((a, b)) => match (amount(a.trim(), "the range of yields"), amount(b.trim(), "the range of yields")) {
+            (Ok(a), Ok(b)) if a <= b => Ok((a, b)),
+            _ => bail!("\"{t}\" is not a range of yields"),
+        },
         None => amount(&t, "range of yields").map(|v| (v, v)),
     }
 }
@@ -276,7 +340,7 @@ pub fn remittance(html: &str, today: NaiveDate) -> Result<Vec<Figure>> {
                     if let Some(value) = amount(value, "remittances")? {
                         out.push(Figure {
                             table: BY_MONTH.into(), indicator: ALL_BANKS.into(), measure: if unit == MUSD { VALUE.into() } else { "Value in taka".into() },
-                            period, value, unit: unit.into(), status: Status::Final, issue: today,
+                            period, value, unit: unit.into(), status: Status::Final, issue: today, decimals: None,
                         });
                     }
                 }

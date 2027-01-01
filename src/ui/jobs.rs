@@ -179,6 +179,7 @@ impl MicroParquetApp {
                             self.status_message = l;
                         }
                     }
+                    JobKind::BbFetch => self.bb_fetch_failed(msg),
                     JobKind::Batch => {
                         self.batch_modal.last_report = None;
                         self.batch_modal.last_error = Some(msg);
@@ -519,6 +520,7 @@ impl MicroParquetApp {
             JobOutput::Exported(o) => {
                 self.status_message = o.message;
             }
+            JobOutput::BbFetched(done) => self.apply_bb_fetched(done),
             JobOutput::Batch(rep) => {
                 if rep.cancelled {
                     self.status_message =

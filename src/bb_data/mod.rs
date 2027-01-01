@@ -6,6 +6,8 @@ pub mod mei;
 pub mod net;
 pub mod period;
 pub mod remit_pdf;
+pub mod run;
+pub mod store;
 pub mod tables;
 pub mod web;
 pub mod weekly;

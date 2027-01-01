@@ -24,6 +24,27 @@ pub struct Figure {
     pub status: Status,
     /// The date of the issue it was read from.
     pub issue: NaiveDate,
+    /// How many decimals it was printed with, where reports are known to print it with more one time and fewer the next.
+    pub decimals: Option<i32>,
+}
+
+impl Figure {
+    /// True when both are the same figure and one is only rounded further ("5,905.3" and "5,905").
+    pub fn same_but_rounded(&self, other: &Figure) -> bool {
+        let (Some(a), Some(b)) = (self.decimals, other.decimals) else { return self.value == other.value };
+        let half = 0.5 * 10f64.powi(-a.min(b));
+        if a == b { self.value == other.value } else { (self.value - other.value).abs() <= half * (1.0 + 1e-6) }
+    }
+}
+
+/// The decimals of a printed figure. Thousands that end in ".00" count as whole: the bank rounds money tables in some months and
+/// still prints the two zeros ("27,100.7", then "27,101.00").
+fn decimals(text: &str, value: f64) -> Option<i32> {
+    let after = text.trim_end_matches(['.', ' ']).rsplit_once('.').map_or("", |(_, d)| d);
+    if value.abs() >= 1000.0 && after.chars().filter(char::is_ascii_digit).all(|c| c == '0') {
+        return Some(0);
+    }
+    i32::try_from(after.chars().filter(char::is_ascii_digit).count()).ok()
 }
 
 pub const VALUE: &str = "Value";
@@ -225,7 +246,7 @@ pub fn read_lines(t: &LinesTable, rows: &[Row]) -> Result<Reading> {
                     // Under the change columns the brackets mix signs and bases, so only those under amounts are read.
                     if c.mid() < t.flows_from {
                         let h = head(&heads, c, t)?;
-                        out.figures.push(figure(t.table, l.name, YEARLY, h, *v, "%", t.issue));
+                        out.figures.push(figure(t.table, l.name, YEARLY, h, *v, "%", t.issue, &c.text));
                     }
                 }
             }
@@ -273,7 +294,7 @@ pub fn read_lines(t: &LinesTable, rows: &[Row]) -> Result<Reading> {
                 Some(w) => format!("{name}, {}", w.to_lowercase()),
                 None => name,
             };
-            let f = figure(t.table, &name, &measure, h, *v, unit, t.issue);
+            let f = figure(t.table, &name, &measure, h, *v, unit, t.issue, &c.text);
             add_once(&mut out, f);
         }
     }
@@ -293,7 +314,11 @@ fn add_once(out: &mut Reading, f: Figure) {
         return;
     };
     let old = out.figures[i].value;
-    if old != f.value && !old.is_nan() {
+    if !old.is_nan() && out.figures[i].same_but_rounded(&f) {
+        if f.decimals > out.figures[i].decimals {
+            out.figures[i] = f;
+        }
+    } else if !old.is_nan() {
         out.problems.push(format!("{}: \"{}\" for {} is printed twice, as {old} and {}, and was left out.", f.table, f.indicator, f.period.label(), f.value));
         // Kept as an empty mark until the table is done, so a third printing is not taken as the right one.
         out.figures[i].value = f64::NAN;
@@ -326,8 +351,8 @@ fn head(heads: &Heads, c: &Cell, t: &LinesTable) -> Result<Heading> {
     }
 }
 
-fn figure(table: &str, indicator: &str, measure: &str, h: Heading, value: f64, unit: &str, issue: NaiveDate) -> Figure {
-    Figure { table: table.into(), indicator: indicator.into(), measure: measure.into(), period: h.period, value, unit: unit.into(), status: h.status, issue }
+fn figure(table: &str, indicator: &str, measure: &str, h: Heading, value: f64, unit: &str, issue: NaiveDate, printed: &str) -> Figure {
+    Figure { table: table.into(), indicator: indicator.into(), measure: measure.into(), period: h.period, value, unit: unit.into(), status: h.status, issue, decimals: decimals(printed, value) }
 }
 
 /// A column of a months table: its name, its unit, and words its heading must have (`|` between several).
@@ -389,7 +414,7 @@ pub fn read_months(t: &MonthsTable, rows: &[Row]) -> Result<Reading> {
                     let Num::Bracket(v) = n else { continue };
                     let k = nearest(m, c.mid(), t, &c.text)?;
                     if let Some((_, h)) = done.iter().find(|(d, _)| *d == k) {
-                        out.figures.push(figure(t.table, t.cols[k].name, YEARLY, *h, *v, "%", t.issue));
+                        out.figures.push(figure(t.table, t.cols[k].name, YEARLY, *h, *v, "%", t.issue, &c.text));
                     }
                 }
             }
@@ -437,7 +462,7 @@ pub fn read_months(t: &MonthsTable, rows: &[Row]) -> Result<Reading> {
             }
             done.push((k, h));
             if let Num::Value(v) = n {
-                out.figures.push(figure(t.table, t.cols[k].name, VALUE, h, *v, t.cols[k].unit, t.issue));
+                out.figures.push(figure(t.table, t.cols[k].name, VALUE, h, *v, t.cols[k].unit, t.issue, &c.text));
             }
         }
         last = Some(done);

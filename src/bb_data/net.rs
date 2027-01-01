@@ -33,6 +33,16 @@ pub trait Source {
     fn get(&self, url: &str, form: Option<(&str, &str)>, want: Want, stop: &dyn Fn() -> bool) -> Result<Vec<u8>>;
 }
 
+/// The site gave no answer at all: asking for the next report would end the same way.
+#[derive(Debug)]
+pub struct Unreachable(pub String);
+impl std::fmt::Display for Unreachable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for Unreachable {}
+
 #[derive(Default)]
 pub struct Site {
     last: Mutex<Option<Instant>>,
@@ -79,7 +89,7 @@ impl Source for Site {
                 break;
             }
         }
-        bail!("{HOST} could not be reached or stopped answering. Check the internet connection, or ask IT whether this app may open {HOST}. ({reason})")
+        Err(Unreachable(format!("{HOST} could not be reached or stopped answering. Check the internet connection, or ask IT whether this app may open {HOST}. ({reason})")).into())
     }
 }
 
