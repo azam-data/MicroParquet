@@ -19,7 +19,8 @@ Economic Indicators, Major Economic Indicators and government domestic borrowing
 - The firewall answers a refusal with a normal page, so the content is checked, not the status. A refusal is told, never worked around.
 - PDFs are kept in "Downloaded reports" and not fetched again.
 - **Windows' own web access (WinHTTP)**, so the office proxy and its certificates work as in the browser. This needs `windows-sys` as a
-  direct dependency; it was already in the build through other crates. On Mac and Linux the system's `curl` is used.
+  direct dependency; it was already in the build through other crates. Tried on a real Windows machine without a proxy: page, PDF, refusal and
+  cancel all work. Not yet tried behind the office proxy. On Mac and Linux the system's `curl` is used.
 - The app is otherwise offline, and Settings ▸ About now says so with this one exception.
 
 ## Checked on real files
