@@ -286,6 +286,70 @@ fn rf_a_pivot_whose_table_is_not_known_asks_which_one() {
     assert!(r.app.status_message.contains("is not open"), "{}", r.app.status_message);
 }
 
+/// A table from the web: its page is read again, and a page that can't be read is named in a window.
+#[test]
+fn rf_refresh_all_fetches_the_tables_from_the_web_and_names_one_it_could_not_fetch() {
+    use crate::ui::v6_web_import_tests::Page;
+    use micro_parquet::web_import::{page, saved};
+    let (mut r, _) = book("rf_web");
+    idle(&mut r);
+    let ctx = micro_parquet::jobs::JobCtx::inert();
+    let found = page::look("https://www.example.com/rates", page::How::Plain, &Page("133.27"), &Page(""), &ctx).expect("the page");
+    let g = &found.tables[1];
+    let ready = page::ready(g, 1, false, None).expect("the table");
+    let s = saved::Saved { format: 1, url: found.url.clone(), how: found.how, table: g.name.clone(), place: 1, heads: 1, groups: false, style: ready.style, columns: ready.columns.clone(), keep: saved::Keep::Newest, keys: Vec::new(), updated: chrono::Local::now().naive_local() };
+    let file = r.app.paths.root_dir.join("Rates.parquet");
+    saved::create(&file, &s, ready.frame, &ctx).expect("kept");
+    r.app.open_data_file(file, false);
+    idle(&mut r);
+    let at = r.app.tabs.iter().position(|t| t.title.starts_with("Rates")).expect("the table is open");
+    assert_eq!(r.app.tabs[at].total_rows, 2);
+
+    r.app.shell6.web.made = Some(|| (Box::new(Page("126.5")), Box::new(Page(""))));
+    r.app.activate_panel6(Panel6::DashboardStudio);
+    click(&mut r, words::REFRESH_ALL);
+    idle(&mut r);
+    assert_eq!(r.app.tabs[at].total_rows, 3, "{}", r.app.status_message);
+    assert!(r.app.shell6.refresh.not_done.is_empty(), "{:?}", r.app.shell6.refresh.not_done);
+
+    r.app.shell6.web.made = Some(|| (Box::new(Page("")), Box::new(Page(""))));
+    run(&mut r, CommandId::RefreshAll);
+    idle(&mut r);
+    assert_eq!(r.app.tabs[at].total_rows, 3);
+    let not = r.app.shell6.refresh.not_done.clone();
+    assert!(matches!(not.as_slice(), [one] if one.contains("'Rates'") && one.contains("could not be reached")), "{not:?}");
+    crate::ui::render_tests::assert_dialog_fits(&r.ctx, words::NOT_TITLE, "one table");
+    shots(&mut r, "not-updated");
+}
+
+/// The Bangladesh Bank tables come from the web too: each report whose table is open is fetched again.
+#[cfg(feature = "banking")]
+#[test]
+fn rf_refresh_all_fetches_the_bangladesh_bank_tables() {
+    use crate::ui::v6_bb_fetch_tests::Fake;
+    use micro_parquet::bb_data::run::{asks_for, fetch, Ask, Report};
+    let mut r = crate::ui::v6_rs_tests::rig("rf_bank", false);
+    let folder = r.app.paths.root_dir.join("BB");
+    let today = chrono::Local::now().date_naive();
+    fetch(&Fake, &Ask { reports: vec![Report::Auctions], since: None, folder: folder.clone() }, today, &micro_parquet::jobs::JobCtx::inert()).expect("a fetch");
+    let file = folder.join(Report::Auctions.file());
+    let asks = asks_for(&[file.clone(), folder.join("other.parquet")]);
+    assert_eq!(asks, [Ask { reports: vec![Report::Auctions], since: today.checked_sub_months(chrono::Months::new(2)), folder: folder.clone() }]);
+    r.app.open_data_file(file, false);
+    idle(&mut r);
+    r.app.shell6.bb_fetch.site = Some(|| Box::new(Fake));
+    run(&mut r, CommandId::RefreshAll);
+    idle(&mut r);
+    assert!(r.app.status_message.contains("1 table fetched from the web"), "{}", r.app.status_message);
+    // a second report the website does not give is named
+    std::fs::copy(folder.join(Report::Auctions.file()), folder.join(Report::Remittance.file())).expect("copied");
+    r.app.open_data_file(folder.join(Report::Remittance.file()), false);
+    idle(&mut r);
+    run(&mut r, CommandId::RefreshAll);
+    idle(&mut r);
+    assert!(r.app.shell6.refresh.not_done.iter().any(|l| l.contains(Report::Remittance.name()) && l.contains("did not answer")), "{:?}", r.app.shell6.refresh.not_done);
+}
+
 fn shots(r: &mut Rig, name: &str) {
     if std::env::var("RF_WRITE_SHOTS").is_err() {
         return;

@@ -11,7 +11,7 @@ use micro_parquet::bb_data::net::{Source, Unreachable, Want};
 use micro_parquet::bb_data::run::Report;
 use micro_parquet::shell6::Panel6;
 
-struct Fake;
+pub(super) struct Fake;
 impl Source for Fake {
     fn get(&self, url: &str, _: Option<(&str, &str)>, _: Want, _: &dyn Fn() -> bool) -> anyhow::Result<Vec<u8>> {
         if !url.contains("treasury") {

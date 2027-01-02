@@ -397,6 +397,7 @@ impl MicroParquetApp {
         // v6 D3: the Quick Analytics drawer is drawn here (app.rs may not grow)
         self.render_quick_analytics(ctx);
         self.render_pivot_table_ask(ctx);
+        self.render_refresh_problems(ctx);
         // a design at full size covers everything, and its Esc comes first
         self.render_full_design(ctx);
         self.take_chart_builder_request();

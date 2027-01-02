@@ -35,6 +35,7 @@ On the office laptop, because the office network decides part of this.
 - [ ] Go to the pivot. Refresh in the top bar is blue and names the pivot. Press it: the new bands show, and the total is the same as before.
 - [ ] Delete the bin column, make it again with the same name, go to the pivot and press Refresh. It works.
 - [ ] Replace a data file with a newer one of the same name and press Refresh all. The table, a card, a chart, a pivot, a dashboard, a report and a slide all show the new numbers.
+- [ ] With a table from the web open, press Refresh all on the Dashboard. It is fetched again. Then turn the internet off and press it again: a window names the table that was not updated.
 
 ## New since build 52537278144 (the last release, done)
 You finished the list on that build, and it stays finished. Do these in Pivotry, and the first and last ones in MicroParquet too.

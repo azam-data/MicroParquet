@@ -19,4 +19,15 @@ pub enum WebDone {
     Kept(PathBuf),
     /// How each update went, and the tab whose Refresh asked for it.
     Updated(Vec<(PathBuf, Result<saved::Outcome, String>)>, Option<u64>),
+    /// Refresh all went online.
+    All(Box<OnlineDone>),
+}
+
+/// What Refresh all read online, and the sheets it had read before that.
+#[derive(Debug, Default)]
+pub struct OnlineDone {
+    pub web: Vec<(PathBuf, Result<saved::Outcome, String>)>,
+    #[cfg(feature = "banking")]
+    pub bank: Vec<Result<crate::bb_data::run::Fetched, String>>,
+    pub sheets: Option<crate::file_open::AgainAsk>,
 }

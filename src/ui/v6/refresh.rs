@@ -3,25 +3,36 @@
 //! Charts, cards, measures, dashboards, reports and slides read their table as it is. A pivot tab holds its own copy of the table's
 //! source and steps, so a change to the table reaches it only here: the steps before the pivot are replaced by the table's own, and
 //! the pivot finds its fields again by name. Refresh brings the page up to the tables as they are now. Refresh all also reads every
-//! file again first.
+//! file again first, and fetches the tables that came from the web. What it could not bring up to date is told in a window, so that
+//! nobody takes an old figure for a new one.
 
+use super::web_import::update_each;
 use crate::ui::prelude::*;
 use crate::ui::window_kit as kit;
 use micro_parquet::file_open::{AgainAsk, OpenAsk};
 use micro_parquet::shell6::Panel6;
 use micro_parquet::steps_edit::pipeline_hash;
+use micro_parquet::web_import::{saved, OnlineDone, WebDone};
+use std::path::Path;
 
 pub mod words {
     pub const REFRESH: &str = "Refresh";
     pub const REFRESH_ALL: &str = "Refresh all";
     pub const REFRESH_TIP: &str = "Work this page out again from its tables as they are now. On the Data page: read the open table's files again";
-    pub const REFRESH_ALL_TIP: &str = "Read every file again and work out every table, pivot, chart, card, measure, report and slide. Tables from the web keep their saved copy: press Refresh on the table to fetch it again";
+    pub const REFRESH_ALL_TIP: &str = "Read every file again, fetch the tables from the web, and work out every table, pivot, chart, card, measure, report and slide";
     pub const NO_TABLE: &str = "Open a table first.";
     pub const READ_ONLY: &str = "Viewer mode is read-only. Switch to Author mode to refresh.";
     pub const ASK_TITLE: &str = "Which table is this pivot made from?";
     pub const ASK_BOX: &str = "Table";
     pub const ASK_NOTE: &str = "The table has changed since the pivot was made, so the app can't tell by itself. The pivot takes the steps of the table you pick.";
     pub const CANCEL: &str = "Cancel";
+    pub const NOT_TITLE: &str = "Not everything is up to date";
+    pub const NOT_LEAD: &str = "These could not be refreshed and still show what they had before:";
+    pub const NOT_NOTE: &str = "Everything else was refreshed.";
+    pub const OK: &str = "OK";
+    pub const GOING: &str = "The tables from the web are being fetched already.";
+    pub const ONLINE: &str = "Fetching the tables from the web";
+    pub const KEEPS_OLD: &str = "was not updated from the web and shows what it had.";
 }
 
 /// The table a pivot was made from.
@@ -46,6 +57,8 @@ pub struct RefreshUi {
     /// The pivots whose table has to be asked for, and the table picked for the first.
     pub asking: Vec<u64>,
     pub picked: u64,
+    /// What the last Refresh all could not bring up to date; shown in a window until it is closed.
+    pub not_done: Vec<String>,
 }
 
 /// "3 tables", "1 table".
@@ -240,7 +253,7 @@ impl MicroParquetApp {
             self.rebuild_tabs(&done);
             self.forget_worked_out();
             let pivots = if done.is_empty() { String::new() } else { format!(" {} brought up to date.", count(done.len(), "pivot")) };
-            self.status_message = with_problems(format!("Refreshed {}.{pivots}", self.shell6.active_panel.label()), &not);
+            self.status_message = with_problems(format!("Refreshed {} from the tables as they are now.{pivots} Refresh all also reads the files and the web again.", self.shell6.active_panel.label()), &not);
         } else {
             self.refresh_data();
         }
@@ -272,6 +285,11 @@ impl MicroParquetApp {
             self.status_message = words::READ_ONLY.to_string();
             return;
         }
+        if self.jobs.kind_busy(JobKind::Web) {
+            self.status_message = words::GOING.to_string();
+            return;
+        }
+        self.shell6.refresh.not_done.clear();
         let mut sheets: Vec<micro_parquet::file_open::SheetCopy> = Vec::new();
         for t in self.tabs.iter().filter(|t| !self.chart_tabs.contains_key(&t.id)) {
             // (a file that is not there is said at the end, with the rest)
@@ -288,8 +306,83 @@ impl MicroParquetApp {
         }
     }
 
+    /// The sheets are read: the tables from the web are fetched next, if any is open.
     pub(super) fn refresh_all_after(&mut self, done: Option<&AgainAsk>) {
-        let (_, mut not) = self.refresh_pivots(&self.pivot_ids());
+        let mut files: Vec<PathBuf> = Vec::new();
+        for f in self.tabs.iter().flat_map(|t| t.source.files()) {
+            if !files.contains(&f) {
+                files.push(f);
+            }
+        }
+        // (one whose small file is gone is asked for too, and says why it can't be fetched)
+        let listed = |f: &Path| self.settings.web_tables.iter().any(|t| Path::new(t) == f);
+        let web: Vec<PathBuf> = files.iter().filter(|f| saved::recipe_path(f).is_file() || (f.is_file() && listed(f))).cloned().collect();
+        #[cfg(feature = "banking")]
+        let bank = micro_parquet::bb_data::run::asks_for(&files);
+        #[cfg(feature = "banking")]
+        let nothing = web.is_empty() && bank.is_empty();
+        #[cfg(not(feature = "banking"))]
+        let nothing = web.is_empty();
+        let mut online = OnlineDone { sheets: done.cloned(), ..Default::default() };
+        if nothing {
+            self.refresh_all_read(online, Vec::new(), Vec::new());
+            return;
+        }
+        #[cfg(feature = "banking")]
+        let site = self.shell6.bb_fetch.site.unwrap_or(|| Box::new(micro_parquet::bb_data::net::Site::default()));
+        let now = chrono::Local::now().naive_local();
+        self.status_message = format!("{}\u{2026}", words::ONLINE);
+        self.web_job(words::ONLINE, move |s, b, ctx| {
+            online.web = update_each(web, s, b, now, ctx);
+            #[cfg(feature = "banking")]
+            for ask in bank {
+                let went = micro_parquet::bb_data::run::fetch_and_renew(site().as_ref(), &ask, now.date(), ctx);
+                online.bank.push(went.map_err(|e| {
+                    let names: Vec<&str> = ask.reports.iter().map(|r| r.name()).collect();
+                    let why = if ctx.is_cancelled() { "Stopped by you.".to_string() } else { format!("{e:#}") };
+                    format!("{}: {} {why}", names.join(", "), words::KEEPS_OLD)
+                }));
+            }
+            Ok(WebDone::All(Box::new(online)))
+        });
+    }
+
+    /// The web was read: what could not be fetched is kept for the window, and the rest of Refresh all follows.
+    pub(crate) fn refresh_all_online_done(&mut self, done: OnlineDone) {
+        // `notes`: an update that went well, with something to know about it; said in the status line, not in the window
+        let (mut not, mut notes): (Vec<String>, Vec<String>) = Default::default();
+        for (p, went) in &done.web {
+            let name = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            match went {
+                Err(e) => not.push(format!("'{name}' {} {e}", words::KEEPS_OLD)),
+                Ok(o) => notes.extend(o.notes.iter().map(|n| format!("'{name}': {n}"))),
+            }
+        }
+        #[cfg(feature = "banking")]
+        for went in &done.bank {
+            match went {
+                Err(e) => not.push(e.clone()),
+                Ok(f) => {
+                    for d in &f.done {
+                        match &d.error {
+                            Some(e) => not.push(format!("'{}' {} {e}", d.report.name(), words::KEEPS_OLD)),
+                            None => notes.extend(d.problems.iter().map(|p| format!("'{}', left out: {p}", d.report.name()))),
+                        }
+                    }
+                    if let Some(Err(e)) = &f.analysis {
+                        not.push(format!("The Bangladesh Bank master file was not made again. {e}"));
+                    }
+                }
+            }
+        }
+        self.refresh_all_read(done, not, notes);
+    }
+
+    /// The last part of Refresh all: every source is as new as it gets, so everything is read and worked out again.
+    fn refresh_all_read(&mut self, online: OnlineDone, mut not: Vec<String>, notes: Vec<String>) {
+        let done = online.sheets.as_ref();
+        not.extend(self.refresh_pivots(&self.pivot_ids()).1);
+        let mut copies: Vec<String> = Vec::new();
         let (mut tables, mut pivots) = (0, 0);
         let mut again: Vec<u64> = Vec::new();
         for (i, t) in self.tabs.iter().enumerate() {
@@ -298,7 +391,8 @@ impl MicroParquetApp {
             }
             let pivot = self.tab_is_pivot(i);
             match self.files_to_read(&t.title, &t.source.files(), done) {
-                Ok(_) => {
+                Ok(f) => {
+                    copies.extend(f.copies.into_iter().filter(|_| !pivot).map(|c| format!("'{c}'")));
                     again.push(t.id);
                     if pivot { pivots += 1 } else { tables += 1 }
                 }
@@ -309,7 +403,40 @@ impl MicroParquetApp {
         }
         self.rebuild_tabs(&again);
         self.forget_worked_out();
-        self.status_message = with_problems(format!("Refreshed {} and {}, and everything made from them.", count(tables, "table"), count(pivots, "pivot")), &not);
+        let fetched = online.web.iter().filter(|(_, o)| o.is_ok()).count();
+        #[cfg(feature = "banking")]
+        let fetched = fetched + online.bank.iter().flatten().flat_map(|f| &f.done).filter(|d| d.error.is_none()).count();
+        let from_web = if fetched == 0 { String::new() } else { format!(" {} fetched from the web.", count(fetched, "table")) };
+        copies.dedup();
+        let kept = if copies.is_empty() { String::new() } else { format!(" No file to read again, so as before: {}.", copies.join(", ")) };
+        let notes = if notes.is_empty() { String::new() } else { format!(" Good to know: {}", notes.join(" ")) };
+        self.status_message = with_problems(format!("Refreshed {} and {}, and everything made from them.{from_web}{kept}{notes}", count(tables, "table"), count(pivots, "pivot")), &not);
+        self.shell6.refresh.not_done = not;
+        self.web_note_updates(online.web);
+    }
+
+    /// The window that names what Refresh all could not bring up to date.
+    pub(crate) fn render_refresh_problems(&mut self, ctx: &egui::Context) {
+        let not = self.shell6.refresh.not_done.clone();
+        if not.is_empty() {
+            return;
+        }
+        let (mut open, mut close) = (true, false);
+        theme::modal(words::NOT_TITLE).small().open(&mut open).show(ctx, |d| {
+            d.body(|ui| {
+                ui.label(words::NOT_LEAD);
+                kit::gap(ui);
+                for line in &not {
+                    kit::strip(ui, kit::Tone::Look, line);
+                    kit::gap(ui);
+                }
+                kit::note(ui, words::NOT_NOTE);
+            });
+            d.footer(|ui| close = kit::main_button(ui, words::OK, None));
+        });
+        if close || !open {
+            self.shell6.refresh.not_done.clear();
+        }
     }
 
     /// The window that asks which table a pivot was made from.

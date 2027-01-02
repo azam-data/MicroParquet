@@ -47,7 +47,7 @@ pub mod words {
     pub const REMOVE_TIP: &str = "Takes it off this list. The table's file stays.";
     pub const CHANGES: &str = "Changed values";
     pub const NONE_YET: &str = "No table from the web yet. Bring one in under \"New table\".";
-    pub const MINE_LEAD: &str = "Update reads the page again. An open table also updates when you press Refresh on the Data page.";
+    pub const MINE_LEAD: &str = "Update reads the page again. An open table also updates when you press Refresh on the Data page, or Refresh all.";
     pub const BUSY: &str = "Something is being loaded";
     pub const NOT_LOADED: &str = "Load a page first";
     pub const KEEPS: [(super::Keep, &str); 3] = [
@@ -162,6 +162,16 @@ fn said(o: &Outcome) -> String {
         t.push_str(note);
     }
     t
+}
+
+/// Updates the tables one by one. Cancel stops them all; those that are done stay done, and each of the others says so.
+pub(super) fn update_each(tables: Vec<PathBuf>, s: &dyn Source, b: &dyn Browser, now: chrono::NaiveDateTime, ctx: &JobCtx) -> Vec<(PathBuf, Result<Outcome, String>)> {
+    let each = |t: PathBuf| {
+        let went = if ctx.is_cancelled() { Err(anyhow::anyhow!("")) } else { saved::update(&t, s, b, now, ctx) };
+        let went = went.map_err(|e| if ctx.is_cancelled() { "Stopped by you. The table is as it was.".to_string() } else { format!("{e:#}") });
+        (t, went)
+    };
+    tables.into_iter().map(each).collect()
 }
 
 /// The first rows as the page has them: a figure keeps all its decimals.
@@ -449,7 +459,7 @@ impl MicroParquetApp {
         self.shell6.web.made.unwrap_or(|| (Box::new(Internet), Box::new(Installed(None))))
     }
 
-    fn web_job(&mut self, title: &str, work: impl FnOnce(&dyn Source, &dyn Browser, &JobCtx) -> anyhow::Result<WebDone> + Send + 'static) {
+    pub(super) fn web_job(&mut self, title: &str, work: impl FnOnce(&dyn Source, &dyn Browser, &JobCtx) -> anyhow::Result<WebDone> + Send + 'static) {
         let made = self.web_sources();
         self.shell6.web.error = None;
         self.jobs.submit(JobKey::unique(JobKind::Web), title, true, move |ctx| {
@@ -497,17 +507,7 @@ impl MicroParquetApp {
         let title = if tables.len() == 1 { format!("Updating {}", tables.first().map(|t| stem(t)).unwrap_or_default()) } else { "Updating the web tables".to_string() };
         self.status_message = format!("{title}\u{2026}");
         self.web_job(&title, move |s, b, ctx| {
-            let mut out = Vec::with_capacity(tables.len());
-            for t in tables {
-                let went = saved::update(&t, s, b, now, ctx);
-                // Cancel stops them all; those that are done stay done
-                if ctx.is_cancelled() && went.is_err() {
-                    out.push((t, Err("Stopped by you. The table is as it was.".to_string())));
-                    break;
-                }
-                out.push((t, went.map_err(|e| format!("{e:#}"))));
-            }
-            Ok(WebDone::Updated(out, refresh))
+            Ok(WebDone::Updated(update_each(tables, s, b, now, ctx), refresh))
         });
     }
 
@@ -533,6 +533,7 @@ impl MicroParquetApp {
                 self.open_web_table(&table, nick);
             }
             WebDone::Updated(went, refresh) => self.web_updated(went, refresh),
+            WebDone::All(done) => self.refresh_all_online_done(*done),
         }
     }
 
@@ -558,6 +559,11 @@ impl MicroParquetApp {
         for i in others {
             self.refresh_tab_at(i, true, None);
         }
+        self.web_note_updates(went);
+    }
+
+    /// "My web tables" tells how each went.
+    pub(super) fn web_note_updates(&mut self, went: Vec<(PathBuf, Result<Outcome, String>)>) {
         let d = &mut self.shell6.web;
         d.updated.retain(|(p, _)| !went.iter().any(|(q, _)| q == p));
         d.updated.extend(went);
