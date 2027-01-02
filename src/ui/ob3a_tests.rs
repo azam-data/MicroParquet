@@ -715,15 +715,15 @@ fn group_g_about_box_matches_edition() {
 
     #[cfg(feature = "banking")]
     {
-        assert!(all.contains("MicroParquet \u{2014} 1.16.0"), "MicroParquet About: {all}");
+        assert!(all.contains("MicroParquet \u{2014} 1.17.0"), "MicroParquet About: {all}");
         assert!(all.contains("portable_data"), "MicroParquet About: {all}");
     }
     #[cfg(not(feature = "banking"))]
     {
         let lower = all.to_ascii_lowercase();
-        assert!(all.contains("Pivotry \u{2014} 0.3.0"), "Pivotry About: {all}");
+        assert!(all.contains("Pivotry \u{2014} 0.4.0"), "Pivotry About: {all}");
         assert!(all.contains("pivotry_data"), "Pivotry About: {all}");
-        for forbidden in ["1.16.0", "treasury", "alm", "crore", "lakh", "bdt"] {
+        for forbidden in ["1.17.0", "treasury", "alm", "crore", "lakh", "bdt"] {
             assert!(
                 !lower.contains(forbidden),
                 "Pivotry About box leaked '{forbidden}': {all}"

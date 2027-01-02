@@ -7,7 +7,21 @@ check: the real Windows app, real Microsoft Office, and your own eyes.
 Use `synthetic_2000_rows.csv`, one Excel file with two sheets, and one PDF table. Keep them off GitHub.
 Projects saved by build 51839135584 or earlier are refused with a plain message. Projects saved by the final build keep opening in every later version.
 
-## Pivotry 0.3.0 and MicroParquet 1.16.0: only this
+## Pivotry 0.4.0 and MicroParquet 1.17.0: only this
+About 30 minutes on the office laptop. What you ticked before stays ticked. Unzip into a **new** folder and keep the released app beside it.
+
+- [ ] Settings ▸ About shows **MicroParquet 1.17.0** and **Pivotry 0.4.0**.
+- [ ] **Old project.** Open a copy of a project saved with the released app. One chart, one pivot and one card show the numbers you know. Only a division by zero differs: blank, where it was "inf".
+- [ ] **Recovery.** Open a CSV, add a step and a pivot, and don't save. Wait two minutes. Task Manager ▸ the app ▸ End task. Start it again: the window "Work that was not saved" shows. Open it: the step and the pivot are there.
+- [ ] Save a project, close the app normally and start it: that window does not show.
+- [ ] **Joined table.** Join two tables, then change a filter on one of them. On the joined table Refresh is blue. Press it: the row count is right for the new filter.
+- [ ] **Office network:** the section "From web" below.
+- [ ] **Bangladesh Bank reports** (MicroParquet): Home ▸ BB reports, "Only the newest issue", Fetch. Compare three figures with the PDFs in "Downloaded reports".
+- [ ] **Refresh:** the section "Refresh, and editing bin steps" below.
+- [ ] **KPI cards page:** Send to Slides puts the selected card on a slide.
+- [ ] **Dark theme** of the new screens: From web, BB reports, the Refresh buttons, the window of Refresh all, and the recovery window. Everything can be read.
+
+## Pivotry 0.3.0 and MicroParquet 1.16.0 (released 1 January, done)
 About 30 minutes on the office laptop. What you ticked for the last release stays ticked. Unzip into a **new** folder and keep the released app beside it.
 
 - [ ] Settings ▸ About shows **MicroParquet 1.16.0** and **Pivotry 0.3.0**.
@@ -20,7 +34,7 @@ About 30 minutes on the office laptop. What you ticked for the last release stay
 - [ ] **Protected viewer file:** the section of that name below.
 - [ ] **Python,** only if you use it: your present pack still works. Then try the new, smaller pack in place of it.
 
-## From web (next release, both apps)
+## From web (both apps)
 On the office laptop, because the office network decides part of this.
 
 - [ ] Home ▸ From web. Load `https://www.bb.org.bd/en/index.php/econdata/exchangerate`. Its tables are listed, and the first rows equal the page in your browser.
@@ -29,7 +43,7 @@ On the office laptop, because the office network decides part of this.
 - [ ] Load a page you know fills itself in with scripts, or tick "Read it through the browser" on the page above. The tables are listed. If not, note the message: IT may block it.
 - [ ] Turn the internet off and press Refresh. The table stays as it was, and the message says so.
 
-## Refresh, and editing bin steps (next release, both apps)
+## Refresh, and editing bin steps (both apps)
 
 - [ ] Make a Bin / Bucket column on an interest rate, then a pivot on it. Right-click the bin step ▸ Edit…, change the edges, Save. The step keeps its place in the list.
 - [ ] Go to the pivot. Refresh in the top bar is blue and names the pivot. Press it: the new bands show, and the total is the same as before.

@@ -67,8 +67,8 @@ fn ob4_docs_notices_governance_and_release_workflow_are_complete() {
         assert!(notices.contains(needle), "THIRD_PARTY_NOTICES.md missing: {needle}");
     }
 
-    let rel_notes = std::fs::read_to_string(root.join("docs/release-notes/pivotry-v0.3.0.md"))
-        .expect("docs/release-notes/pivotry-v0.3.0.md must exist");
+    let rel_notes = std::fs::read_to_string(root.join("docs/release-notes/pivotry-v0.4.0.md"))
+        .expect("docs/release-notes/pivotry-v0.4.0.md must exist");
     assert!(rel_notes.contains("Pivotry-Windows-x64-Portable.zip"));
     assert!(rel_notes.contains("Pivotry-macOS-AppleSilicon-App.zip"));
 
