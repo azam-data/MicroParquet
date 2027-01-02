@@ -778,7 +778,7 @@ fn compute_facets(lf: LazyFrame, spec: &ChartSpec, facet: &str) -> Result<Vec<Fa
 fn number_column(lf: &LazyFrame, schema: &Schema, name: &str, what: &str) -> Result<Vec<Option<f64>>> {
     let Some(dt) = schema.get(name) else { bail!("Chart: the {} column '{}' was not found. Choose another column.", what, name) };
     if !crate::chart::is_number(dt) {
-        bail!("Chart: the {} column '{}' is {}, not a number. Set it to a number in Columns and types, or choose another column.", what, name, crate::chart::type_word(dt));
+        bail!("Chart: the {} column '{}' is {}, not a number. Set it to a number in Columns and types, or choose another column.", what, name, crate::model::type_word(dt));
     }
     let df = lf.clone().select([col(name).cast(DataType::Float64).alias("__x")]).collect().with_context(|| format!("Chart: could not read '{}'", name))?;
     let v: Vec<Option<f64>> = df.column("__x")?.f64()?.into_iter().collect();

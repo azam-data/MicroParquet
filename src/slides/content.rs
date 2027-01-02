@@ -128,7 +128,7 @@ impl TableText {
         let kinds: Vec<CellKind> = (0..values.len()).map(|k| t.kind_of(k)).collect();
         let names: Vec<String> = values.iter().map(|c| c.name().to_string()).collect();
         let mut out = TableText {
-            head: heads.iter().cloned().chain(names.iter().zip(&kinds).map(|(n, k)| heading_with_unit(n, *k, u))).collect(),
+            head: heads.iter().cloned().chain(names.iter().zip(&kinds).enumerate().map(|(i, (n, k))| heading_with_unit(&t.value_head(i, n), *k, u))).collect(),
             labels: heads.len(),
             names,
             unit,

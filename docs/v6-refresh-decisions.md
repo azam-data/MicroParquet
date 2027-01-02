@@ -28,11 +28,11 @@ measures, KPIs, charts, dashboards, reports and slides.
   table was last written. Refresh on a page does not go online, except on the Data page for its own table; its message says so.
 - **What Refresh all could not update is named in a window**, with the reason; the table keeps what it had. Small notes about an
   update that went well, and tables pasted in (nothing to read again), are only in the status line.
-- **A project saved with its data inside** reads its own copies, so its web tables are not fetched; the status line names them.
+- **A project saved with its data inside** has its web tables fetched too (changed 2 Jan 2027, `v6-prerelease-check-decisions.md`).
 - **Viewer mode** has no Refresh buttons.
 - **No change of the file format.** The link from a pivot to its table is not saved. A pivot saved while it was up to date finds
   its table again by its steps. One saved while it was behind asks once which table it was made from.
-- Tables joined, appended or summarised from another table still hold that table as it was when they were made.
+- Tables joined, appended or summarised from another table follow it on Refresh, as pivots do (changed 2 Jan 2027).
 
 ## Not in the prototype
 - The two top bar buttons (the prototype has none) use its small button style. In a narrow window they become icons.

@@ -123,7 +123,11 @@ fn shown(raw: &str) -> String {
 
 /// The labels of a bin step with these edges, lowest first: "< 6", "6 – 9", "≥ 9".
 pub fn bin_labels(edges: &[f64]) -> Vec<String> {
-    let text = |v: f64| format_with_commas(v, if v.fract() == 0.0 { 0 } else { 2 });
+    // two decimals, or as many as an edge was given with: 0.001 and 0.002 are two bins, not "0.00" twice
+    let text = |v: f64| {
+        let given = format!("{v}").split_once('.').map_or(0, |(_, d)| d.len());
+        format_with_commas(v, if given == 0 { 0 } else { given.clamp(2, 15) })
+    };
     let (Some(first), Some(last)) = (edges.first(), edges.last()) else { return Vec::new() };
     let mut out = vec![format!("< {}", text(*first))];
     out.extend(edges.windows(2).filter_map(|w| Some(format!("{} \u{2013} {}", text(*w.first()?), text(*w.get(1)?)))));
@@ -210,7 +214,7 @@ pub(crate) fn apply(mut lf: LazyFrame, step: &TransformStep) -> Result<LazyFrame
             let schema = schema_of(&mut lf, "Bin / Bucket")?;
             let dtype = need(&schema, column, "Bin / Bucket")?;
             if !dtype.is_numeric() {
-                bail!("Bin / Bucket: '{column}' holds {dtype}, not numbers.");
+                bail!("Bin / Bucket: '{column}' holds {}, not numbers.", crate::model::type_word(&dtype));
             }
             free(&schema, new_col, "Bin / Bucket")?;
             let (edges, labels) = (edges.clone(), bin_labels(edges));

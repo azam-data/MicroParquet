@@ -43,7 +43,7 @@ fn text_columns(lf: &mut LazyFrame, columns: &[String], what: &str) -> Result<Ve
         match schema.get(c) {
             None => bail!("{what}: the column '{c}' does not exist at this step. Pick the column again, or check an earlier rename."),
             Some(DataType::String) => {}
-            Some(dt) => bail!("{what}: the column '{c}' holds {dt}, not text. {what} works on text columns only."),
+            Some(dt) => bail!("{what}: the column '{c}' holds {}, not text. {what} works on text columns only.", crate::model::type_word(&dt)),
         }
     }
     Ok(columns.to_vec())
@@ -108,7 +108,7 @@ pub fn column_total(lf: &LazyFrame, column: &str) -> Result<f64> {
     let schema = lf.collect_schema().context("Could not read the column types for Check total")?;
     match schema.get(column) {
         None => bail!("Check total: the column '{column}' does not exist at this step. Pick the column again, or check an earlier rename."),
-        Some(dt) if !dt.is_numeric() => bail!("Check total: the column '{column}' holds {dt}, not numbers. Check total works on number columns."),
+        Some(dt) if !dt.is_numeric() => bail!("Check total: the column '{column}' holds {}, not numbers. Check total works on number columns.", crate::model::type_word(&dt)),
         Some(_) => {}
     }
     let df = lf.select([col(column).cast(DataType::Float64).sum()]).collect().context("Check total: could not add up the column")?;

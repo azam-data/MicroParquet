@@ -344,6 +344,7 @@ fn m2_the_calendar_tab_is_saved_as_a_recipe_not_rows_and_the_calendar_the_links_
         chart: None,
         chart_tab: None,
         kept: None,
+        made: None,
     };
     let calendar = TabSnapshot { id: 2, key: Some("t2".into()), title: "Calendar".into(), nickname: None, source: TabSource::Calendar { settings: july_sunday(), first_year: 2026, last_year: 2027 }, ..accounts.clone() };
     let pfile = root.join("proj/cal.mpproj");

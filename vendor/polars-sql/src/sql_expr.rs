@@ -474,7 +474,12 @@ impl SQLExprVisitor<'_> {
 
         Ok(match op {
             SQLBinaryOperator::And => lhs.and(rhs),
-            SQLBinaryOperator::Divide => lhs / rhs,
+            // Changed from 0.43.1: a division by 0 is blank, not inf or NaN.
+            SQLBinaryOperator::Divide => match &rhs {
+                Expr::Literal(LiteralValue::Int(n)) if *n != 0 => lhs / rhs,
+                Expr::Literal(LiteralValue::Float(n)) if *n != 0.0 => lhs / rhs,
+                _ => when(rhs.clone().neq(lit(0))).then(lhs / rhs).otherwise(lit(Null)),
+            },
             SQLBinaryOperator::DuckIntegerDivide => lhs.floor_div(rhs).cast(DataType::Int64),
             SQLBinaryOperator::Eq => lhs.eq(rhs),
             SQLBinaryOperator::Gt => lhs.gt(rhs),

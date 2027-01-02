@@ -65,13 +65,9 @@ impl MicroParquetApp {
             Some(n) => n.values.get_columns().iter().collect(),
             None => flat.iter().skip(t.label_columns).collect(),
         };
-        // the Columns value, then the value's own name ("CASA \u{b7} Balance (Sum)"); a rate's percent sign is on its numbers
+        // a rate's percent sign is on its numbers
         let value_heads: Vec<String> = values.iter().enumerate().map(|(k, c)| {
-            let name = match t.nested.as_ref().and_then(|n| n.heads.get(k)) {
-                Some((over, chip)) if !over.is_empty() && !chip.is_empty() => format!("{over} \u{b7} {chip}"),
-                Some((_, chip)) if !chip.is_empty() => chip.clone(),
-                _ => c.name().to_string(),
-            };
+            let name = t.value_head(k, c.name());
             if t.kind_of(k) == CellKind::Share { name } else { heading_with_unit(&name, t.kind_of(k), unit) }
         }).collect();
         let value_text = |k: usize, i: usize| -> String {

@@ -90,7 +90,7 @@ pub fn step_for(column: &str, dt: &DataType, pick: TypePick) -> Result<Transform
 fn refusal(column: &str, dt: &DataType, to: NewType) -> Option<String> {
     let dates = dt.is_temporal();
     match to {
-        NewType::Date if !matches!(dt, DataType::Datetime(..) | DataType::Date | DataType::String) => Some(format!("'{column}' holds {dt}, which is not a date. Change it to Text first if its digits are a date.")),
+        NewType::Date if !matches!(dt, DataType::Datetime(..) | DataType::Date | DataType::String) => Some(format!("'{column}' holds {}, which is not a date. Change it to Text first if its digits are a date.", crate::model::type_word(dt))),
         NewType::Whole | NewType::Decimal if dates => Some(format!("'{column}' holds dates, not numbers. Date Parts gives the year, month or day as a number.")),
         _ if matches!(dt, DataType::List(_) | DataType::Binary) => Some(format!("'{column}' holds {dt}, which has no other type to change to.")),
         _ => None,

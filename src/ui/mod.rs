@@ -194,6 +194,10 @@ mod v6_t1_tests;
 #[cfg(test)]
 mod v6_refresh_tests;
 #[cfg(test)]
+mod v6_prerelease_tests;
+#[cfg(test)]
+mod v6_leftovers_tests;
+#[cfg(test)]
 mod v6_t2_tests;
 #[cfg(test)]
 mod v6_q4_tests;
@@ -398,6 +402,7 @@ impl MicroParquetApp {
         self.render_quick_analytics(ctx);
         self.render_pivot_table_ask(ctx);
         self.render_refresh_problems(ctx);
+        self.render_recovery(ctx);
         // a design at full size covers everything, and its Esc comes first
         self.render_full_design(ctx);
         self.take_chart_builder_request();

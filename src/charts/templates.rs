@@ -221,7 +221,7 @@ fn strs(t: Template, df: &DataFrame, col: &str) -> Result<Vec<Option<String>>> {
 fn nums(t: Template, df: &DataFrame, col: &str) -> Result<Vec<Option<f64>>> {
     let c = df.column(col).map_err(|_| missing(t, col))?;
     if !(c.dtype().is_numeric() || matches!(c.dtype(), DataType::Decimal(..))) {
-        bail!("{}: the column '{}' is {}, not a number. Set it to a number in Columns and types first.", t.name(), col, c.dtype());
+        bail!("{}: the column '{}' is {}, not a number. Set it to a number in Columns and types first.", t.name(), col, crate::model::type_word(&c.dtype()));
     }
     Ok(c.cast(&DataType::Float64)?.f64()?.into_iter().collect())
 }

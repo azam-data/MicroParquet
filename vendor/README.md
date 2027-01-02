@@ -37,6 +37,9 @@ each marked "Changed from 0.43.1".
 
 `HAVING Total > 1500` and `ORDER BY Total`, by the name given with `AS`, were always right.
 
+Also changed, for any query: `SUM` over only blanks (or no rows) is blank, as the SQL standard says, not 0; and a division by 0 is blank, not inf.
+`tests/v6_blank_results.rs` fails without it.
+
 **The correction.** Totals in `HAVING` and `ORDER BY` are worked out per group, as hidden columns. `tests/v6_sql_totals.rs` fails without it.
 
 ## `polars-expr`

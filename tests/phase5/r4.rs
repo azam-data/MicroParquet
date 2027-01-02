@@ -163,7 +163,7 @@ fn r4_bad_values_stop_the_run_with_the_count_and_the_first_five_accounts() {
     // a text column for the date, a text column for the days
     let df = DataFrame::new(vec![acct(1), Series::new("Since".into(), &["31/07/2026"]), Series::new("DPD".into(), &["92"])]).expect("book");
     let e = format!("{:#}", run("r4f3", &df, &step(Some("Since"), None, None, None, "2026-10-31")).err().expect("text date"));
-    assert!(e.contains("is String, not a date") || e.contains("not a date"), "{e}");
+    assert!(e.contains("is text, not a date") || e.contains("not a date"), "{e}");
     let e = format!("{:#}", run("r4f4", &df, &step(None, Some("DPD"), None, None, "2026-10-31")).err().expect("text days"));
     assert!(e.contains("not a number"), "{e}");
     // a missing column, no cutoff, neither period column

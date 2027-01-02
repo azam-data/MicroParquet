@@ -1068,7 +1068,7 @@ fn u5_a_text_value_column_is_refused_in_the_chart_with_its_type_and_open_as_tab_
         rig.app.chart.spec.value = Some("Risk".into());
         let p = rig.draw(10);
         let err = rig.app.chart.error.clone().unwrap_or_else(|| panic!("{what}: the chart refused a text value"));
-        assert!(err.contains("'Risk'") && err.contains("Text") && err.contains("Sum"), "{what}: {err}");
+        assert!(err.contains("'Risk' is text") && err.contains("Sum"), "{what}: {err}");
         assert!(p.boxes.iter().any(|(t, _)| t.contains("needs a number column")), "{what}: the reason is on screen");
         assert!(rig.app.chart.rects.plot.is_none(), "{what}: no plot is drawn from a wrong choice");
         // back to a number: the chart returns

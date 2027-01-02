@@ -24,7 +24,7 @@ pub(crate) fn ensure_date(mut lf: LazyFrame, col_name: &str) -> Result<LazyFrame
         other => bail!(
             "Column '{}' is {}, not a date. Set it to a Date type in the Columns and types window.",
             col_name,
-            other
+            crate::model::type_word(&other)
         ),
     }
 }
@@ -188,7 +188,7 @@ pub fn apply_rate_band(lf: LazyFrame, rate_col: &str, def: &RateBandDef, new_col
         anyhow::bail!(
             "Rate column '{}' is {}, not a number. Set it to a number in the schema first; a text rate cannot be put into bands.",
             rate_col,
-            dtype
+            crate::model::type_word(&dtype)
         );
     }
     let labels = def.labels()?;
@@ -472,7 +472,7 @@ pub fn build_repricing_gap_betas(lf: LazyFrame, spec: &RateShockSpec, betas: &[c
     let schema = lf.collect_schema().context("Could not read the columns for the repricing gap")?;
     let dt = schema.get(spec.bal_col.as_str()).cloned().ok_or_else(|| anyhow!("Column '{}' was not found. Choose the balance column again.", spec.bal_col))?;
     if !dt.is_numeric() {
-        bail!("The balance column '{}' is {}, not a number. Set it to a number in the schema first.", spec.bal_col, dt);
+        bail!("The balance column '{}' is {}, not a number. Set it to a number in the schema first.", spec.bal_col, crate::model::type_word(&dt));
     }
     let shocked = apply_rate_shock_betas(lf, spec, betas)?;
     let (shocked, sign) = direction_sign(shocked, spec.side_col.as_deref())?;
@@ -1991,7 +1991,7 @@ pub fn build_cl_migration_with(prev: LazyFrame, curr: LazyFrame, spec: &ClMigrat
         }
         let dt = schema.get(spec.bal_col.as_str()).cloned().unwrap_or(DataType::String);
         if !dt.is_numeric() {
-            bail!("CL migration: the balance column '{}' of the {} is {}, not a number. Set it to a number in the schema first.", spec.bal_col, name, dt);
+            bail!("CL migration: the balance column '{}' of the {} is {}, not a number. Set it to a number in the schema first.", spec.bal_col, name, crate::model::type_word(&dt));
         }
         let blank_keys = lf
             .clone()
@@ -2355,7 +2355,7 @@ pub fn build_gap_ladder_behaviour(
         let schema = lf.collect_schema().context("Could not read the columns of a tab of the gap ladder")?;
         let amount_dt = schema.get(spec.amount_col.as_str()).cloned().ok_or_else(|| anyhow!("Gap ladder: a tab has no column '{}'. Choose its amount column again.", spec.amount_col))?;
         if !amount_dt.is_numeric() {
-            bail!("Gap ladder: the amount column '{}' is {}, not a number. Set it to a number in the schema first.", spec.amount_col, amount_dt);
+            bail!("Gap ladder: the amount column '{}' is {}, not a number. Set it to a number in the schema first.", spec.amount_col, crate::model::type_word(&amount_dt));
         }
         let product_col: Option<String> = match behaviour {
             Some(b) => {

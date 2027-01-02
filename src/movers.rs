@@ -195,11 +195,11 @@ pub fn build_movers(lf: LazyFrame, spec: &MoversSpec) -> Result<(DataFrame, Vec<
     match need(&spec.date_col, "date")? {
         DataType::Date => {}
         DataType::Datetime(..) => bail!("Top movers: '{}' is a Date and time column. Convert it to a Date (Convert column type) in the data tab first.", spec.date_col),
-        other => bail!("Top movers: the date column '{}' is {}, not a Date. Set it to a Date in Columns and types.", spec.date_col, other),
+        other => bail!("Top movers: the date column '{}' is {}, not a Date. Set it to a Date in Columns and types.", spec.date_col, crate::model::type_word(&other)),
     }
     let bt = need(&spec.bal_col, "balance")?;
     if !(bt.is_numeric() || matches!(bt, DataType::Decimal(..))) {
-        bail!("Top movers: the balance column '{}' is {}, not a number. Set it to a number type in Columns and types.", spec.bal_col, bt);
+        bail!("Top movers: the balance column '{}' is {}, not a number. Set it to a number type in Columns and types.", spec.bal_col, crate::model::type_word(&bt));
     }
     for k in &spec.key_cols {
         need(k, "key")?;

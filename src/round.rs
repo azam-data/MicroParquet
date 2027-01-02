@@ -103,7 +103,7 @@ pub fn apply_round(lf: LazyFrame, column: &str, mode: RoundMode, places: u8) -> 
         return Ok(lf);
     }
     if !dt.is_float() && !matches!(dt, DataType::Decimal(..)) {
-        bail!("Round: the column '{column}' holds {dt}, not numbers. Round works on number columns only; use Text \u{2192} number first if it holds amounts as text.");
+        bail!("Round: the column '{column}' holds {}, not numbers. Round works on number columns only; use Text \u{2192} number first if it holds amounts as text.", crate::model::type_word(&dt));
     }
     let expr = col(column)
         .cast(DataType::Float64)

@@ -101,7 +101,7 @@ Test: `guide_cl_migration`
 
 - "CL status column 'CL_Status' has codes not in cl_code_map.json: 'XYZ', … Add each code with its grade (STD, SMA, SS, DF or BL) to that file." Both months are checked and all missing codes are listed together.
 - "CL migration: the previous month has no column 'X'. Choose columns that both months have."
-- "CL migration: the balance column 'Balance' of the previous month is String, not a number. Set it to a number in the schema first."
+- "CL migration: the balance column 'Balance' of the previous month is text, not a number. Set it to a number in the schema first."
 - "CL migration: the account key column 'Actnum' has N blank value(s) in the current month. Every row needs an account key."
 - "Choose two different tabs: the previous month and the current month." in the dialog.
 

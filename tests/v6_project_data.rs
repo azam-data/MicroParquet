@@ -41,7 +41,7 @@ fn file(path: &Path, is_parquet: bool) -> TabSource {
 }
 
 fn tab(id: u64, title: &str, source: TabSource) -> TabSnapshot {
-    TabSnapshot { id, key: None, title: title.into(), nickname: None, source, steps: vec![], exec_steps: 0, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None }
+    TabSnapshot { id, key: None, title: title.into(), nickname: None, source, steps: vec![], exec_steps: 0, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None, made: None }
 }
 
 fn build(p: &Place, tabs: &[TabSnapshot], with_data: bool) -> SavedProject {
@@ -182,5 +182,39 @@ fn a_file_of_the_first_format_opens() {
     let t = tables(&p, &o, &at);
     assert_eq!((t.len(), t[0].height()), (1, 10));
     assert_eq!(t[0].column("Balance").expect("column").cast(&DataType::Float64).expect("numbers").sum::<f64>().expect("sum"), 47.5);
+    let _ = std::fs::remove_dir_all(&p.root);
+}
+
+#[test]
+fn a_table_from_the_web_keeps_its_update_recipe_and_a_project_without_one_still_opens_in_the_earlier_release() {
+    use micro_parquet::web_import::saved::recipe_path;
+    let p = place("web");
+    let table = |at: PathBuf, v: f64| {
+        ParquetWriter::new(std::fs::File::create(&at).expect("file")).finish(&mut df!("Rate" => [v]).expect("df")).expect("parquet");
+        at
+    };
+    // two tables of one name from two pages, and one that is not from the web
+    let (one, two, own) = (table(p.root.join("a/Rates.parquet"), 1.0), table(p.root.join("b/Rates.parquet"), 2.0), table(p.root.join("a/Own.parquet"), 3.0));
+    std::fs::write(recipe_path(&one), "page one").expect("recipe");
+    std::fs::write(recipe_path(&two), "page two").expect("recipe");
+    let format_in = |at: &Path| {
+        let mut zip = ::zip::ZipArchive::new(std::io::Cursor::new(crypt::unlock(&std::fs::read(at).expect("reads"), SECRET).expect("opens"))).expect("zip");
+        let v: serde_json::Value = serde_json::from_reader(zip.by_name("manifest.json").expect("facts")).expect("json");
+        v["format"].as_u64()
+    };
+    let plain = p.root.join("plain.mpfull");
+    save(&plain, &build(&p, &[tab(1, "Own", file(&own, true))], true).project);
+    assert_eq!(format_in(&plain), Some(1));
+    open(&p, &plain, SECRET).expect("the earlier form opens");
+
+    let at = p.root.join("web.mpfull");
+    save(&at, &build(&p, &[tab(1, "One", file(&one, true)), tab(2, "Two", file(&two, true)), tab(3, "Own", file(&own, true))], true).project);
+    assert_eq!(format_in(&at), Some(2));
+    let o = open(&p, &at, SECRET).expect("opens");
+    let files: Vec<PathBuf> = o.project.tabs.iter().map(|t| match &t.recipe { Recipe::File(f) => PathBuf::from(&f.source.file.path), _ => panic!("a file") }).collect();
+    let recipes: Vec<Option<String>> = files.iter().map(|f| std::fs::read_to_string(recipe_path(f)).ok()).collect();
+    assert_eq!(recipes, [Some("page one".to_string()), Some("page two".to_string()), None]);
+    assert_eq!(files[0].parent(), files[2].parent(), "tables of different names are together");
+    drop(o);
     let _ = std::fs::remove_dir_all(&p.root);
 }

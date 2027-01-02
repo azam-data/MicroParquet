@@ -14,7 +14,7 @@ Reads five published reports from Bangladesh Bank's website, www.bb.org.bd, and 
 
 ## 3. Before you start
 
-- The PC needs the internet. The app goes online only when you press "Fetch".
+- The PC needs the internet. The app goes online only when you press "Fetch", or "Refresh all" in a project that uses these tables.
 - Choose one folder and keep using it: the tables in it grow with every fetch.
 
 ## 4. Columns you need

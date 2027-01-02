@@ -453,6 +453,8 @@ pub struct TabSnapshot {
     pub chart_tab: Option<(ChartSpec, u64)>,
     /// A tab that did not open: the recipe it was to be built from, kept so saving does not lose it.
     pub kept: Option<ProjectTab>,
+    /// A table made from other tables: what it was made from, each named by its tab's id (see `recipe_of`).
+    pub made: Option<ToolRun>,
 }
 
 /// A tab left out of the project, and why.
@@ -621,6 +623,16 @@ pub fn build_project_for(tabs: &[TabSnapshot], active: Option<u64>, project_dir:
 }
 
 #[allow(clippy::too_many_arguments)]
+/// A run whose sources are named by tab id, named by key. `None`: one of the tabs is closed.
+fn named_by_key(run: &ToolRun, key_of_id: &dyn Fn(u64) -> Option<String>) -> Option<ToolRun> {
+    let (mut run, mut all) = (run.clone(), true);
+    run.each_source_name(&mut |n| match n.parse().ok().and_then(key_of_id) {
+        Some(k) => *n = k,
+        None => all = false,
+    });
+    all.then_some(run)
+}
+
 fn recipe_of(t: &TabSnapshot, key_of_id: &dyn Fn(u64) -> Option<String>, env: &ProjectEnv, project_dir: &Path, paths: &PortablePaths, cache: &mut HashCache, progress: HashProgress, with_data: bool) -> std::result::Result<Recipe, String> {
     let temp_file = |p: &Path| if with_data { None } else { temp_file_reason(p, &paths.temp_dir) };
     if let Some(k) = &t.kept {
@@ -644,7 +656,9 @@ fn recipe_of(t: &TabSnapshot, key_of_id: &dyn Fn(u64) -> Option<String>, env: &P
         }
         source => {
             // a tool's result: its run, with the sources named by key; the tab's own steps are kept apart
-            let run = ToolRun::from_source(source, &[], env).map_err(|e| format!("{:#}", e))?;
+            // (the steps of its tables changed since, and Refresh was not pressed: it is saved by the tables it was made from, and is
+            // made from them as they are when the project opens)
+            let run = ToolRun::from_source(source, &[], env).or_else(|e| t.made.as_ref().and_then(|m| named_by_key(m, key_of_id)).ok_or(e)).map_err(|e| format!("{:#}", e))?;
             let mut stack_files = Vec::new();
             for f in run.files() {
                 if let Some(why) = temp_file(&f.path) {
@@ -953,7 +967,7 @@ pub fn chart_tab_source(base: &TabSource, steps: &[TransformStep], spec: &ChartS
         (crate::chart::ChartData { spec: spec.clone(), ..Default::default() }, polars::prelude::DataFrame::new(vec![polars::prelude::Series::new_empty("Chart".into(), &polars::prelude::DataType::String)])?)
     } else {
         let lf = crate::pivot_table::without_total_rows(lf, steps);
-        let spec = crate::charts::closing::mark(spec.clone(), &lf, base)?;
+        let spec = crate::charts::closing::mark(crate::stack::chart_follows_labels(spec.clone(), steps), &lf, base)?;
         let data = crate::charts::calc::compute(lf, &spec)?;
         let df = crate::chart::chart_table(&data)?;
         (data, df)

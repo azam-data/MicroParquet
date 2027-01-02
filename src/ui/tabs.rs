@@ -311,6 +311,7 @@ impl MicroParquetApp {
             tab.col_formats.insert(c, spec);
         }
         tab.steps[idx] = step;
+        micro_parquet::stack::follow_step_labels(&mut tab.steps);
         tab.viewport_offset = 0;
         let mut change = crate::ui::change::Change::tab(tab_id, before, label);
         change.page = page;

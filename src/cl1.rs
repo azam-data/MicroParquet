@@ -224,7 +224,7 @@ pub fn build_cl1_frame(df: &DataFrame, spec: &Cl1Spec, template: &Cl1Template, c
         };
         let c = df.column(&col).map_err(|_| anyhow!("{}: the column '{}' for '{}' was not found. Choose it again.", who, col, m.label))?;
         if !c.dtype().is_numeric() {
-            bail!("{}: the column '{}' for '{}' is {}, not a number. Set it to a number in the Columns and types window.", who, col, m.label, c.dtype());
+            bail!("{}: the column '{}' for '{}' is {}, not a number. Set it to a number in the Columns and types window.", who, col, m.label, crate::model::type_word(&c.dtype()));
         }
         let c = c.cast(&DataType::Float64)?;
         let mut vals = vec![0.0; height];

@@ -130,6 +130,16 @@ impl MicroParquetApp {
     /// Refresh: reads the active table's files again (an Excel sheet is read into its copy again), then rebuilds every tab that
     /// reads any of them, with the control total taken again from the source.
     pub(crate) fn refresh_data(&mut self) {
+        // a table made from other tables takes their steps as they are now
+        if let Some(id) = self.tabs.get(self.active_tab).map(|t| t.id) {
+            let (done, not) = self.refresh_derived(&self.derived_chain(id));
+            self.rebuild_tabs(&done);
+            self.shell6.refresh.checked_at = None;
+            if let Some(why) = not.first() {
+                self.status_message = format!("Not refreshed. {why}");
+                return;
+            }
+        }
         let web = self.web_files(self.active_tab);
         match self.tabs.get(self.active_tab) {
             // a table from the web is read from its page first

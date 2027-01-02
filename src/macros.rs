@@ -1046,13 +1046,10 @@ pub fn generate_python_polars_code(
                         }
                     }
                 };
-                py.push_str(&format!(
-                    "lf = lf.with_columns(\n    (pl.col(\"{}\").cast(pl.Float64) {} {}).alias(\"{}\")\n)\n\n",
-                    left_col,
-                    op.symbol(),
-                    rhs,
-                    new_col
-                ));
+                let sum = format!("pl.col(\"{}\").cast(pl.Float64) {} {}", left_col, op.symbol(), rhs);
+                // a division by 0 gives a blank, as in the app
+                let sum = if *op == crate::models::MathOp::Div && *right_is_col { format!("pl.when({rhs} != 0).then({sum})") } else { format!("({sum})") };
+                py.push_str(&format!("lf = lf.with_columns(\n    {sum}.alias(\"{new_col}\")\n)\n\n"));
             }
             TransformStep::NormalizeEntity {
                 source_col,

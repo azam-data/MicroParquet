@@ -48,7 +48,7 @@ fn rows_hash(source: &TabSource, steps: &[TransformStep], temp: &Path) -> String
 
 fn snap(id: u64, title: &str, source: TabSource, steps: Vec<TransformStep>) -> TabSnapshot {
     let n = steps.len();
-    TabSnapshot { id, key: None, title: title.to_string(), nickname: None, source, steps, exec_steps: n, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None }
+    TabSnapshot { id, key: None, title: title.to_string(), nickname: None, source, steps, exec_steps: n, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None, made: None }
 }
 
 fn pivot_step() -> TransformStep {

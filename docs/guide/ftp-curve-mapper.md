@@ -106,7 +106,7 @@ Test: `guide_ftp_curve_mapper`
 - "Curve file X.json: The currency is missing…" Add `"currency": "BDT"` to the file.
 - Status bar: "skipped N curve(s) in another currency than BDT: 2026-03-01 (USD)". Not an error; those curves were not used.
 - "Curve file 2026-03-01.json: …" a curve file in the store cannot be used (the reason follows). Fix or delete it; the step does not guess.
-- "Column 'X' is String, not a date. Set it to a Date type…"
+- "Column 'X' is text, not a date. Set it to a Date type…"
 - Status-bar warning about rows with a missing open or maturity date: fix the dates in the source or exclude those rows.
 
 ## 10. Limits and assumptions

@@ -66,7 +66,7 @@ Test: `guide_duration_dv01_eve`
 ## 9. Common messages and fixes
 
 - "Side column 'X' has values that are neither asset nor liability…" Fix the side codes (see ΔNII).
-- "Column 'X' is String, not a date. Set it to a Date type…" Type the maturity column as a Date.
+- "Column 'X' is text, not a date. Set it to a Date type…" Type the maturity column as a Date.
 - "Cutoff Date must be YYYY-MM-DD".
 
 ## 10. Limits and assumptions

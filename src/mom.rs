@@ -118,20 +118,20 @@ fn month(lf: LazyFrame, spec: &MomSpec, which: &str) -> Result<Month> {
     }
     let bt = need(&spec.bal_col, "balance")?;
     if !numeric(&bt) {
-        bail!("MoM variance: the balance column '{}' of the {} is {}, not a number. Set it to a number type in Columns and types.", spec.bal_col, which, bt);
+        bail!("MoM variance: the balance column '{}' of the {} is {}, not a number. Set it to a number type in Columns and types.", spec.bal_col, which, crate::model::type_word(&bt));
     }
     let rate = spec.rate_col.as_deref().map(str::trim).filter(|c| !c.is_empty());
     if let Some(r) = rate {
         let rt = need(r, "rate")?;
         if !numeric(&rt) {
-            bail!("MoM variance: the rate column '{}' of the {} is {}, not a number. Set it to a number type in Columns and types.", r, which, rt);
+            bail!("MoM variance: the rate column '{}' of the {} is {}, not a number. Set it to a number type in Columns and types.", r, which, crate::model::type_word(&rt));
         }
     }
     let cnt = spec.count_col.as_deref().map(str::trim).filter(|c| !c.is_empty());
     if let Some(c) = cnt {
         let ct = need(c, "count")?;
         if !numeric(&ct) {
-            bail!("MoM variance: the count column '{}' of the {} is {}, not a number.", c, which, ct);
+            bail!("MoM variance: the count column '{}' of the {} is {}, not a number.", c, which, crate::model::type_word(&ct));
         }
     }
     let mut sel: Vec<Expr> = spec.key_cols.iter().enumerate().map(|(i, k)| col(k.as_str()).cast(DataType::String).alias(format!("__k{i}"))).collect();

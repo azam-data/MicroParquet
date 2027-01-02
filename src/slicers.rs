@@ -11,6 +11,7 @@
 
 use crate::dashboard::PageFilter;
 use crate::models::{CondOp, FilterCondition};
+use crate::sort_lists::{order_sort_keys, SortOrder};
 use anyhow::{bail, Context, Result};
 use polars::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -256,7 +257,7 @@ pub fn for_pivot(lf: LazyFrame, picks: &[(PageFilter, Vec<String>)]) -> Result<(
             }
             SlicerKind::DateRange => {
                 let kept = with_field(crate::engine::filter_by_conditions(lf.clone(), std::slice::from_ref(&c)).with_context(|| format!("The slicer '{}' could not be applied", f.label))?, f, false)?;
-                let mut days = distinct(kept, f, None)?;
+                let mut days = distinct(kept, f, &SortOrder::Natural, None)?;
                 if days.is_empty() {
                     // no date of the table is in the range: a date that is not there keeps no rows, an empty list would keep them all
                     days.push(format!("no date {}", pick_words(f.kind, v)));
@@ -295,9 +296,13 @@ fn marked(lf: LazyFrame, c: &FilterCondition, name: &str) -> Result<LazyFrame> {
     Ok(if temps.is_empty() { lf } else { lf.drop(temps) })
 }
 
-/// The distinct values of a field as text, in order.
-fn distinct(lf: LazyFrame, f: &PageFilter, limit: Option<u32>) -> Result<Vec<String>> {
-    let lf = lf.select([col(f.field.as_str()).cast(DataType::String).alias("__v")]).filter(col("__v").is_not_null()).unique(None, UniqueKeepStrategy::First).sort(["__v"], Default::default());
+/// The distinct values of a field as text: numbers and dates by value, text in `order` (numbers inside it by value too).
+fn distinct(mut lf: LazyFrame, f: &PageFilter, order: &SortOrder, limit: Option<u32>) -> Result<Vec<String>> {
+    let schema = lf.collect_schema().context("Could not read the column types of the slicer's table")?;
+    let is_text = matches!(schema.get(f.field.as_str()), Some(DataType::String) | None);
+    let lf = lf.select([col(f.field.as_str()).alias("__o")]).filter(col("__o").is_not_null()).unique(None, UniqueKeepStrategy::First).with_column(col("__o").cast(DataType::String).alias("__v"));
+    let (by, down): (Vec<Expr>, Vec<bool>) = if is_text { order_sort_keys("__v", order, false).into_iter().unzip() } else { (vec![col("__o")], vec![false]) };
+    let lf = lf.sort_by_exprs(by, SortMultipleOptions::default().with_order_descending_multi(down).with_nulls_last(true)).select([col("__v")]);
     let lf = match limit {
         Some(n) => lf.limit(n),
         None => lf,
@@ -312,7 +317,9 @@ pub(crate) fn offered(base: &crate::models::TabSource, steps: &[crate::models::T
     if f.kind.is_range() {
         return Ok((bounds(lf, f)?, false));
     }
-    let mut values = distinct(with_field(lf, f, false)?, f, Some(most as u32 + 1))?;
+    // a table's own column in the order its steps give it (bins from the lowest edge, months in time)
+    let order = f.model.is_none().then(|| crate::stack::column_orders(steps).remove(&f.field)).flatten().unwrap_or_default();
+    let mut values = distinct(with_field(lf, f, false)?, f, &order, Some(most as u32 + 1))?;
     let cut = values.len() > most;
     values.truncate(most);
     Ok((values, cut))
@@ -340,6 +347,18 @@ mod tests {
 
     fn p(a: &str, b: &str) -> Vec<String> {
         vec![a.into(), b.into()]
+    }
+
+    /// Numbers and dates are listed by value, text with the numbers inside it by value, bins from their lowest edge.
+    #[test]
+    fn the_values_are_listed_in_their_own_order() {
+        let t = df!("Balance" => [10i64, 2, 1, 2, 30], "Term" => ["10 Days", "2 Days", "1 Day", "", "30 Days"]).expect("a table");
+        let of = |field: &str, order: &SortOrder, n| distinct(t.clone().lazy(), &PageFilter { field: field.into(), ..f(SlicerKind::Values) }, order, n).expect("values");
+        assert_eq!(of("Balance", &SortOrder::Natural, None), ["1", "2", "10", "30"]);
+        assert_eq!(of("Balance", &SortOrder::Natural, Some(3)), ["1", "2", "10"], "a cut list keeps the first ones");
+        assert_eq!(of("Term", &SortOrder::Natural, None), ["1 Day", "2 Days", "10 Days", "30 Days", ""]);
+        let own = SortOrder::List { name: "Bins".into(), values: vec!["30 Days".into(), "2 Days".into()], case_insensitive: false };
+        assert_eq!(of("Term", &own, None), ["30 Days", "2 Days", "1 Day", "10 Days", ""]);
     }
 
     #[test]

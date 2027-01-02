@@ -19,6 +19,7 @@ A KPI card shows one number from the model for the month of the as-of date, how 
 5. Choose the unit and decimals. Automatic means Crore for money and percent for a ratio.
 6. **Add limit** (at most two): "Below 80.00 amber". The first limit that matches colours the number; "Below" is strictly below. Limits are in the card's unit.
 7. Tick **Sparkline** for the last twelve months. A month that cannot be worked out is a gap in the line, never a zero.
+8. On the **KPI cards** page, **Send to Slides**, **Send to Dashboard** and **Send to Report** send the selected card.
 
 ![A KPI card with its change, arrow, limit colour and trend line](img/dashboard-kpi.png)
 ![The same, dark](img/dashboard-kpi-dark.png)

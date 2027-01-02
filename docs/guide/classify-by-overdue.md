@@ -81,7 +81,7 @@ Test: `guide_classify_by_overdue`
 - "Classify by overdue: the overdue-since date is after the cutoff … on N row(s); the first 5 values of Account_No: …" The date is later than the cutoff date: fix the data or the cutoff.
 - "… the overdue amount in 'X' is above 0 but the overdue date (or days past due) is blank …" Fill the date for those accounts (the first 5 are named).
 - "… the days past due in 'X' is negative / is not a whole number of days / is above 36,500 (about 100 years) …", "… the overdue-since date in 'X' is outside the calendar …" Fix the data.
-- "… is String, not a date" / "… not a number." Set the column type in Columns and types.
+- "… is text, not a date" / "… not a number." Set the column type in Columns and types.
 - "There is no cl_overdue file dated on or before the cutoff …" The cutoff is before 1 April 2025, or the folder has no file; add one.
 - "The rule file … must grow", "… is not one of STD-0, …" The rule file is edited wrongly; fix it or delete it to get the built-in copy back.
 - "… already has a column 'CL_Final'" Remove the earlier step that made it.

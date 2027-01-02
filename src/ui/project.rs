@@ -48,6 +48,41 @@ pub struct ProjectRects {
     pub message: Option<egui::Rect>,
 }
 
+/// A project's pages and settings: all of it but the tabs, which are built on a worker.
+pub(crate) struct ProjectPages {
+    model: micro_parquet::model::Model,
+    dashboard: Option<micro_parquet::dashboard::Dashboard>,
+    extended_charts: Vec<micro_parquet::project::SavedExtendedChart>,
+    report_design: Option<micro_parquet::report_studio::ReportDesign>,
+    slides: micro_parquet::slides::SlideBook,
+    report_ids: std::collections::HashSet<u64>,
+    visual_only_ids: std::collections::HashSet<u64>,
+    step_log: Vec<micro_parquet::change::LogLine>,
+    pub saved_code: Vec<micro_parquet::saved_code::SavedCode>,
+    viewer_only: bool,
+}
+
+impl ProjectPages {
+    /// `keys`: the key each tab has in `project`.
+    pub(crate) fn put(self, project: &mut Project, keys: &[(u64, String)]) {
+        let of = |ids: std::collections::HashSet<u64>| {
+            let mut v: Vec<String> = keys.iter().filter(|(id, _)| ids.contains(id)).map(|(_, k)| k.clone()).collect();
+            v.sort();
+            v
+        };
+        project.model = self.model;
+        project.dashboard = self.dashboard;
+        project.extended_charts = self.extended_charts;
+        project.report_design = self.report_design;
+        project.slides = self.slides;
+        project.report_tabs = of(self.report_ids);
+        project.visual_only_tabs = of(self.visual_only_ids);
+        project.step_log = self.step_log;
+        project.saved_code = self.saved_code;
+        project.viewer_only = self.viewer_only;
+    }
+}
+
 /// The Sources dialog: the project, and the files relinked so far.
 pub struct SourcesDraft {
     pub project: Project,
@@ -223,6 +258,12 @@ impl MicroParquetApp {
             // (a chart tab's own table is made again from its source, so it is left out)
             if !self.chart_tabs.contains_key(&t.id) {
                 format!("{:?}", t.source).hash(&mut h);
+                // data kept inside the project is a part of it: a table fetched again is a change to save
+                if let Some(data) = &self.project.data {
+                    for f in t.source.files().iter().filter(|f| f.starts_with(data.folder.path())) {
+                        micro_parquet::project::file_stamp(f).ok().hash(&mut h);
+                    }
+                }
             }
             for s in &t.steps {
                 format!("{:?}", s).hash(&mut h);
@@ -277,7 +318,7 @@ impl MicroParquetApp {
         self.project.active && self.project.opening.is_none() && self.project_fingerprint() != self.project.saved_fp
     }
 
-    fn project_snapshots(&self) -> Vec<TabSnapshot> {
+    pub(crate) fn project_snapshots(&self) -> Vec<TabSnapshot> {
         self.tabs
             .iter()
             .map(|t| TabSnapshot {
@@ -294,6 +335,7 @@ impl MicroParquetApp {
                 chart: self.settings.chart.get(&tab_key(t)).cloned(),
                 chart_tab: self.chart_tabs.get(&t.id).and_then(|i| i.source_tab.map(|s| (i.next_spec.clone().unwrap_or_else(|| i.data.spec.clone()), s))),
                 kept: self.project.kept.get(&t.id).cloned(),
+                made: self.shell6.refresh.derived.get(&t.id).cloned(),
             })
             .collect()
     }
@@ -311,6 +353,7 @@ impl MicroParquetApp {
         self.model_scope_refresh();
         self.pivot_report_tick();
         self.refresh_tick(ctx);
+        self.recovery_tick(ctx);
         if self.project.active {
             let now = ctx.input(|i| i.time);
             if now - self.project.fp_checked_at > 0.4 { // not a size: seconds between two checks of the unsaved marker
@@ -568,26 +611,29 @@ impl MicroParquetApp {
         });
     }
 
+    /// What a project file holds besides its tabs, as it is now.
+    pub(crate) fn project_pages(&self) -> ProjectPages {
+        ProjectPages {
+            model: self.project.model.clone(),
+            dashboard: self.project.dashboard.clone(),
+            extended_charts: self.project.extended_charts.clone(),
+            report_design: (!self.shell6.report.is_blank()).then(|| self.shell6.report.clone()),
+            slides: self.shell6.slides.clone(),
+            report_ids: self.project.report_ids.clone(),
+            visual_only_ids: self.project.visual_only_ids.clone(),
+            step_log: self.project.step_log.clone(),
+            saved_code: self.project.saved_code.clone(),
+            viewer_only: self.project.viewer_only,
+        }
+    }
+
     /// The worker built the project: written at once, or the tabs that were left out are listed first.
     pub(crate) fn apply_project_built(&mut self, b: ProjectBuilt) {
         self.project.saving = false;
         self.project.hash_cache.extend(b.cache);
         let mut project = b.saved.project;
-        project.model = self.project.model.clone();
-        project.dashboard = self.project.dashboard.clone();
-        project.extended_charts = self.project.extended_charts.clone();
-        project.report_design = (!self.shell6.report.is_blank()).then(|| self.shell6.report.clone());
-        project.slides = self.shell6.slides.clone();
-        let mut sent: Vec<String> = b.saved.keys.iter().filter(|(id, _)| self.project.report_ids.contains(id)).map(|(_, k)| k.clone()).collect();
-        sent.sort();
-        project.report_tabs = sent;
-        let mut kept: Vec<String> = b.saved.keys.iter().filter(|(id, _)| self.project.visual_only_ids.contains(id)).map(|(_, k)| k.clone()).collect();
-        kept.sort();
-        project.visual_only_tabs = kept;
         self.apply_pending_changes();
-        project.step_log = self.project.step_log.clone();
-        project.saved_code = self.project.saved_code.clone();
-        project.viewer_only = self.project.viewer_only;
+        self.project_pages().put(&mut project, &b.saved.keys);
         let draft = SaveDraft { project, excluded: b.saved.excluded, keys: b.saved.keys, path: b.path };
         if draft.excluded.is_empty() {
             self.project_commit(draft);
@@ -696,12 +742,16 @@ impl MicroParquetApp {
             self.set_shell_mode(micro_parquet::shell6::AppMode::Viewer);
         }
         self.project.active = true;
-        self.project.path = Some(draft.path.clone());
+        // work an earlier run did not save opens without a file: Save asks for one
+        let recovered = self.recovery_starting(&draft.path);
+        self.project.path = recovered.is_none().then(|| draft.path.clone());
         self.project.data = draft.data;
-        self.project.name = project_name(&draft.path);
+        self.project.name = recovered.clone().unwrap_or_else(|| project_name(&draft.path));
         self.project.dirty = false;
         self.project.last_summary.clear();
-        push_recent(&mut self.settings.recent_projects, &draft.path);
+        if recovered.is_none() {
+            push_recent(&mut self.settings.recent_projects, &draft.path);
+        }
         self.save_settings();
         let opener = Opener::new(draft.project, &draft.path, draft.relinks.clone(), self.paths.clone());
         let order = opener.order();
@@ -884,8 +934,9 @@ impl MicroParquetApp {
         }
         self.selected_column = None;
         self.selected_step = None;
-        self.project.saved_fp = self.project_fingerprint();
-        self.project.dirty = false;
+        let recovered = self.recovered_name(&op.path).is_some();
+        self.project.saved_fp = if recovered { String::new() } else { self.project_fingerprint() };
+        self.project.dirty = recovered;
         self.project.last_summary = summary.clone();
         self.status_message = summary.clone();
         // the broken links are added to this line when their key checks are back

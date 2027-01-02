@@ -389,14 +389,14 @@ pub fn rows_from_df(df: &DataFrame, spec: &LiqSpec) -> Result<Vec<GlRow>> {
     let gl = df.column(spec.gl_col.trim()).map_err(|_| anyhow!("{}: the GL code column '{}' was not found. Choose it again.", who, spec.gl_col))?.cast(&DataType::String)?;
     let bal = df.column(spec.balance_col.trim()).map_err(|_| anyhow!("{}: the balance column '{}' was not found. Choose it again.", who, spec.balance_col))?;
     if !bal.dtype().is_numeric() {
-        bail!("{}: the balance column '{}' is {}, not a number. Set it to a number in the Columns and types window.", who, spec.balance_col, bal.dtype());
+        bail!("{}: the balance column '{}' is {}, not a number. Set it to a number in the Columns and types window.", who, spec.balance_col, crate::model::type_word(&bal.dtype()));
     }
     let bal = bal.cast(&DataType::Float64)?;
     let mat = match spec.maturity_col.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
         Some(c) => {
             let s = df.column(c).map_err(|_| anyhow!("{}: the residual maturity column '{}' was not found. Choose it again.", who, c))?;
             if !s.dtype().is_numeric() {
-                bail!("{}: the residual maturity column '{}' is {}, not a number. Set it to a number in the Columns and types window.", who, c, s.dtype());
+                bail!("{}: the residual maturity column '{}' is {}, not a number. Set it to a number in the Columns and types window.", who, c, crate::model::type_word(&s.dtype()));
             }
             Some(s.cast(&DataType::Float64)?)
         }

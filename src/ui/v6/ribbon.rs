@@ -141,11 +141,11 @@ impl MicroParquetApp {
             .to_string());
         };
         match id {
-            CommandId::Round if !dt.is_numeric() => Some(format!("'{c}' holds {dt}, not numbers. Round works on number columns.")),
+            CommandId::Round if !dt.is_numeric() => Some(format!("'{c}' holds {}, not numbers. Round works on number columns.", micro_parquet::model::type_word(&dt))),
             CommandId::Round if dt.is_integer() => Some(format!("'{c}' holds whole numbers: there are no decimals to round.")),
-            CommandId::TextToNumber if dt != DataType::String => Some(format!("'{c}' is already {dt}, not text.")),
-            CommandId::TrimClean | CommandId::Uppercase if dt != DataType::String => Some(format!("'{c}' holds {dt}, not text.")),
-            CommandId::CheckTotal if !dt.is_numeric() => Some(format!("'{c}' holds {dt}, not numbers. Check total adds up a number column.")),
+            CommandId::TextToNumber if dt != DataType::String => Some(format!("'{c}' is already {}, not text.", micro_parquet::model::type_word(&dt))),
+            CommandId::TrimClean | CommandId::Uppercase if dt != DataType::String => Some(format!("'{c}' holds {}, not text.", micro_parquet::model::type_word(&dt))),
+            CommandId::CheckTotal if !dt.is_numeric() => Some(format!("'{c}' holds {}, not numbers. Check total adds up a number column.", micro_parquet::model::type_word(&dt))),
             _ => None,
         }
     }

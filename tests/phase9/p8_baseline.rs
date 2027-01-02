@@ -148,7 +148,7 @@ fn rows_hash(source: &TabSource, steps: &[TransformStep], temp: &Path) -> String
 
 fn snap(id: u64, title: &str, source: TabSource, steps: Vec<TransformStep>) -> TabSnapshot {
     let n = steps.len();
-    TabSnapshot { id, key: None, title: title.to_string(), nickname: None, source, steps, exec_steps: n, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None }
+    TabSnapshot { id, key: None, title: title.to_string(), nickname: None, source, steps, exec_steps: n, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None, made: None }
 }
 
 /// The project's tabs: a file, a file with steps, the branch file, a join, a pivot tab, a gap ladder run and a chart tab

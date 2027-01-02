@@ -32,6 +32,9 @@ pub fn planned_name(key: &str) -> Option<&str> {
     key.strip_prefix("\u{1}plan:")
 }
 
+/// What the Pivots page calls a table whose project key it did not have ("plain:3": the table with tab id 3).
+pub const PLAIN_KEY: &str = "plain:";
+
 /// The stand-in key of a table that has no project key yet: the app gives it one when the change is applied.
 const PENDING: &str = "\u{1}tab";
 
@@ -68,7 +71,8 @@ impl Names {
         if let Some(n) = planned_name(key) {
             return Ok(n.to_string());
         }
-        let Some((name, _, _)) = self.tables.iter().find(|(_, k, id)| k.as_deref() == Some(key) || pending_id(key) == Some(*id)) else {
+        let by_id = pending_id(key).or_else(|| key.strip_prefix(PLAIN_KEY)?.parse().ok());
+        let Some((name, _, _)) = self.tables.iter().find(|(_, k, id)| k.as_deref() == Some(key) || by_id == Some(*id)) else {
             anyhow::bail!("The model names a table that is not open (project key {key}). Open the project's tables first.");
         };
         if self.tables.iter().filter(|(n, _, _)| n == name).count() > 1 {

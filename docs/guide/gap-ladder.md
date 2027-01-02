@@ -114,8 +114,8 @@ Test: `guide_gap_ladder`
 
 - "Gap ladder: add at least one tab (assets or liabilities)." Add a line for a tab.
 - "Type the cutoff date as YYYY-MM-DD (for example 2026-10-31)." in the dialog; "Cutoff Date must be in YYYY-MM-DD format" from the bucketer.
-- "Gap ladder: the amount column 'X' is String, not a number. Set it to a number in the schema first."
-- "Column 'X' is String, not a date. Set it to a Date type in the Columns and types settings." for the maturity column.
+- "Gap ladder: the amount column 'X' is text, not a number. Set it to a number in the schema first."
+- "Column 'X' is text, not a date. Set it to a Date type in the Columns and types settings." for the maturity column.
 - "Side column 'X' has values that are neither asset nor liability: … Use A/ASSET for assets and L/LIABILITY/DEPOSIT/BORROWING for liabilities."
 - "The gap limits file … has a limit for 'X', which is not a bucket of the preset 'Y'." / "has two limits for 'X'." / "is not valid". Fix the file; bucket names must be written exactly as the bucketer writes them.
 - "Gap ladder: total assets are 0, so the limits (percent of total assets) cannot be checked. Add an asset tab with amounts."

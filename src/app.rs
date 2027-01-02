@@ -745,6 +745,7 @@ impl eframe::App for MicroParquetApp {
             self.pivot_save_popout_rect();
         }
         micro_parquet::charts::echarts::clean_chart_temp(&self.paths.temp_dir);
+        self.recovery_close();
         micro_parquet::fast_rows::close(&self.paths.temp_dir);
         // the view the window was in comes back next time
         if let Some(m) = self.window_maximized_now {

@@ -57,7 +57,7 @@ pub mod words {
     /// "Grid: 2 per row".
     /// The name a new bookmark starts with (the prototype's prompt default).
     pub fn new_bookmark(n: usize) -> String {
-        format!("Custom ALCO View {n}")
+        format!("Custom {}View {n}", if micro_parquet::edition::HAS_BANKING { "ALCO " } else { "" })
     }
     pub fn layout_grid(n: usize) -> String {
         format!("Grid: {n} per row")

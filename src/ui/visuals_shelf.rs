@@ -13,7 +13,7 @@ impl MicroParquetApp {
 // ------------------------------------------------------------------------------------------------ closing balance on a plain table
 
 /// The start of the key of a plain table (outside a project) in the model the workers read: "plain:<tab id>".
-pub(crate) const PLAIN_KEY: &str = "plain:";
+pub(crate) use micro_parquet::steps_lang::pages::PLAIN_KEY;
 
 /// The date columns of a table, in its order.
 pub(crate) fn date_columns(tab: &TabState) -> Vec<String> {

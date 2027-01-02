@@ -152,6 +152,22 @@ impl MicroParquetApp {
         self.code_store(false);
     }
 
+    /// The saved code with what is typed in the open editor, as `code_keep` would keep it; nothing in the app changes.
+    pub(crate) fn code_as_typed(&self) -> Vec<SavedCode> {
+        let mut out = self.project.saved_code.clone();
+        let Some(ed) = self.shell6.step_editor.as_ref().filter(|ed| ed.kind != Kind::Steps && ed.py_chart.is_none()) else { return out };
+        let kind = kind_of(ed);
+        match &ed.note {
+            Some(name) => out.iter_mut().filter(|c| c.kind == kind && c.name == *name).for_each(|c| c.cells = cells_of(kind, &ed.text)),
+            None if ed.text != ed.shown && !ed.text.trim().is_empty() => {
+                let name = code::free_name(&out, kind, &ed.draft);
+                out.push(SavedCode { name, kind, table: ed.table.1.clone(), cells: cells_of(kind, &ed.text) });
+            }
+            None => {}
+        }
+        out
+    }
+
     /// `code_keep`, where `all` also names and keeps new code that was not changed.
     fn code_store(&mut self, all: bool) {
         let Some(mut ed) = self.shell6.step_editor.take() else { return };

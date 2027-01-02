@@ -70,6 +70,7 @@ pub mod words {
     pub const LAST_SLIDE: &str = "This is the last slide.";
 
     pub const SENT: &str = "Added as the last slide";
+    pub const NO_CARDS: &str = "There is no KPI card to send. Make one with \"+ New KPI card\" first.";
     pub const SEND: &str = "Send to Slides";
 
     pub fn n_slides(n: usize) -> String {

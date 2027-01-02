@@ -336,7 +336,7 @@ fn numbers(df: &DataFrame, name: &str, what: &str) -> Result<Vec<Option<f64>>> {
     let c = df.column(name).map_err(|_| anyhow!("There is no column '{}' in the table. Choose the column again.", name))?;
     let dt = c.dtype();
     if !(dt.is_numeric() || matches!(dt, DataType::Decimal(..))) {
-        bail!("{}: the column '{}' is {}, not a number. Set its type in Columns and types.", what, name, dt);
+        bail!("{}: the column '{}' is {}, not a number. Set its type in Columns and types.", what, name, crate::model::type_word(&dt));
     }
     Ok(c.cast(&DataType::Float64)?.f64()?.into_iter().map(|v| v.filter(|x| x.is_finite())).collect())
 }

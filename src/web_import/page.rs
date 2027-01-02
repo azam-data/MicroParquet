@@ -155,6 +155,9 @@ fn csv(text: &str, name: &str) -> Result<Grid> {
     let Some(first) = text.lines().find(|l| !l.trim().is_empty()) else { bail!("The file at this address is empty.") };
     let delim = ['\t', ',', ';', '|'].into_iter().rev().max_by_key(|d| first.matches(*d).count()).unwrap_or(',');
     let mut rows: Vec<Vec<Cell>> = crate::connectors::split_pasted(text, delim).into_iter().map(|r| r.into_iter().map(|c| cell(c.split_whitespace().collect::<Vec<_>>().join(" "))).collect()).collect();
+    // blank lines at the top are not the headings
+    let blank = rows.iter().take_while(|r| r.iter().all(|c| c.text.is_empty())).count();
+    rows.drain(..blank);
     let width = rows.iter().map(Vec::len).max().unwrap_or(0);
     rows.iter_mut().for_each(|r| r.resize(width, Cell::default()));
     Ok(Grid { name: name.to_string(), rows, heads: 1, ..Default::default() })

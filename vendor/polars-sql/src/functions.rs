@@ -1245,7 +1245,11 @@ impl SQLFunctionVisitor<'_> {
             Median => self.visit_unary(Expr::median),
             Min => self.visit_unary_with_opt_cumulative(Expr::min, Expr::cum_min),
             StdDev => self.visit_unary(|e| e.std(1)),
-            Sum => self.visit_unary_with_opt_cumulative(Expr::sum, Expr::cum_sum),
+            // Changed from 0.43.1: the total of only blanks, or of no rows, is blank (as the SQL standard says), not 0.
+            Sum => self.visit_unary_with_opt_cumulative(
+                |e| when(e.clone().count().gt(lit(0))).then(e.sum()).otherwise(lit(Null)),
+                Expr::cum_sum,
+            ),
             Variance => self.visit_unary(|e| e.var(1)),
 
             // ----

@@ -1251,7 +1251,7 @@ pub(crate) fn apply_renames(lf: LazyFrame, config: &IngestionConfig) -> Result<L
                 anyhow::bail!("Columns and types: Reverse sign is set on the column '{}', which is not in the file. Open Columns and types and check it.", name);
             };
             if !dt.is_numeric() {
-                anyhow::bail!("Columns and types: Reverse sign is set on '{}', which is not a number column ({}). Untick it or change the type.", name, dt);
+                anyhow::bail!("Columns and types: Reverse sign is set on '{}', which is not a number column ({}). Untick it or change the type.", name, crate::model::type_word(dt));
             }
             flips.push(when(col(*name).eq(lit(0))).then(col(*name)).otherwise(col(*name) * lit(-1)).alias(*name));
         }
@@ -2745,7 +2745,7 @@ pub(crate) fn apply_single_step(lf: LazyFrame, step: &TransformStep) -> Result<L
                 MathOp::Add => l + r,
                 MathOp::Sub => l - r,
                 MathOp::Mul => l * r,
-                MathOp::Div => l / r,
+                MathOp::Div => when(r.clone().neq(lit(0.0))).then(l / r).otherwise(lit(NULL)),
             };
             Ok(lf.with_column(res.alias(new_col)))
         }
@@ -3071,7 +3071,7 @@ pub fn apply_clean_line_breaks(lf: LazyFrame, columns: &[String], trim_all: bool
             match schema.get(c.as_str()) {
                 None => anyhow::bail!("Clean line breaks: the column '{}' was not found. Choose the columns again.", c),
                 Some(DataType::String) => {}
-                Some(other) => anyhow::bail!("Clean line breaks: the column '{}' is {}, not text. Choose text columns only.", c, other),
+                Some(other) => anyhow::bail!("Clean line breaks: the column '{}' is {}, not text. Choose text columns only.", c, crate::model::type_word(&other)),
             }
         }
         columns.to_vec()
@@ -4129,8 +4129,8 @@ pub fn control_totals_state_for(lf: Result<LazyFrame>, control_col: Option<&str>
             Some(dt) if !dt.is_numeric() => (
                 None,
                 Some(format!(
-                    "Control column '{}' is {:?}, not a number, so it has no sum. Choose a numeric control column.",
-                    c, dt
+                    "Control column '{}' is {}, not a number, so it has no sum. Choose a numeric control column.",
+                    c, crate::model::type_word(dt)
                 )),
             ),
             Some(_) => (Some(c), None),

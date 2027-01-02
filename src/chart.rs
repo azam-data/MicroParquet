@@ -22,17 +22,6 @@ pub(crate) fn is_number(dt: &DataType) -> bool {
     dt.is_numeric() || matches!(dt, DataType::Decimal(..))
 }
 
-/// The value-column check with the column's type in the message.
-pub(crate) fn type_word(dt: &DataType) -> String {
-    if dt.is_string() {
-        "Text".to_string()
-    } else if matches!(dt, DataType::Date | DataType::Datetime(_, _)) {
-        "a Date".to_string()
-    } else {
-        format!("{}", dt)
-    }
-}
-
 /// Stops with a plain message when the settings do not fit the columns.
 pub fn validate_chart(schema: &Schema, spec: &ChartSpec) -> Result<()> {
     if spec.category.trim().is_empty() {
@@ -61,7 +50,7 @@ pub fn validate_chart(schema: &Schema, spec: &ChartSpec) -> Result<()> {
                 "Chart: {} needs a number column, but '{}' is {}. Set it to a number in Columns and types (or with Set to Number), choose another column, or choose Count.",
                 spec.agg.label(),
                 v,
-                type_word(dt)
+                crate::model::type_word(dt)
             );
         }
     }
@@ -73,7 +62,7 @@ pub fn validate_chart(schema: &Schema, spec: &ChartSpec) -> Result<()> {
             bail!("Chart: the weight column '{}' was not found. Choose another column.", w);
         };
         if !is_number(dt) {
-            bail!("Chart: the weight column '{}' is {}, not a number.", w, type_word(dt));
+            bail!("Chart: the weight column '{}' is {}, not a number.", w, crate::model::type_word(dt));
         }
     }
     if spec.top_n == 0 {
