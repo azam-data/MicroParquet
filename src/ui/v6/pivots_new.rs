@@ -15,7 +15,8 @@ pub fn next_pivot_title(titles: &[String]) -> String {
 
 impl MicroParquetApp {
     /// The data tab a pivot tab was made from: a table (not a pivot, not a chart) with the same source and the steps before the
-    /// pivot step. `None` when it is closed or its steps have changed since.
+    /// pivot step. `None` when it is closed or its steps have changed since
+    /// (`pivot_table_of` still knows the table then).
     pub(crate) fn pivot_origin_tab(&self, tab_id: u64) -> Option<u64> {
         let tab = self.tabs.iter().find(|t| t.id == tab_id)?;
         let i = tab.steps.iter().rposition(|s| s.is_pivot())?;
@@ -73,7 +74,8 @@ impl MicroParquetApp {
         let title = next_pivot_title(&titles);
         let mut steps = tab.steps.clone();
         steps.push(step);
-        self.create_tab_from_source_with(title.clone(), tab.source.clone(), steps, formats, None);
+        let id = self.create_tab_from_source_with(title.clone(), tab.source.clone(), steps, formats, None);
+        self.shell6.refresh.made_from.insert(id, tab.id);
         self.apply(crate::ui::change::Change::no_undo(Panel6::Pivots, format!("New pivot '{title}' from '{}'", tab.title)));
         self.activate_panel6(Panel6::Pivots);
         self.status_message = format!("New pivot '{title}' from '{}': drag fields into Rows, Columns and Values on the right.", tab.title);

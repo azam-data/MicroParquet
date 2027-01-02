@@ -9,6 +9,9 @@ use crate::ui::prelude::*;
 use micro_parquet::commands::CommandId;
 
 pub mod words {
+    /// Under a greyed-out "Edit…": why, and what to do.
+    pub const EDIT_AS_TEXT: &str = "No window for this step: change it with Edit Full Pipeline Script";
+    pub const TURN_ON_TO_EDIT: &str = "Turn the step on to edit it";
     pub const EDIT_PIPELINE: &str = "Edit Full Pipeline Script";
     pub const EDIT_PIPELINE_TIP: &str = "Open every step of this table as text in the step editor";
     pub const DELETE_TIP: &str = "Delete step (Ctrl+Z brings it back)";
@@ -103,6 +106,9 @@ impl MicroParquetApp {
                         }
                     };
                     item(ui, editable, "Edit\u{2026}", CardAct::Edit(i));
+                    if !editable {
+                        ui.label(egui::RichText::new(if skipped { words::TURN_ON_TO_EDIT } else { words::EDIT_AS_TEXT }).size(theme::TEXT_CONTROL_SMALL).color(c.muted));
+                    }
                     item(ui, i > 0, "Move up", CardAct::Up(i));
                     item(ui, i + 1 < n, "Move down", CardAct::Down(i));
                     item(ui, !unavailable, if skipped { "Turn on" } else { "Turn off (skip)" }, CardAct::Skip(i));

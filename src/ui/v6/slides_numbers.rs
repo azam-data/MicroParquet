@@ -75,6 +75,13 @@ pub struct SlidesWork {
     scenes: HashMap<(String, usize), (u64, Arc<ChartLayout>)>,
 }
 
+impl SlidesWork {
+    /// The numbers are asked for again on the next frame.
+    pub(crate) fn forget(&mut self) {
+        self.asked = 0;
+    }
+}
+
 fn hash_debug(h: &mut DefaultHasher, v: &dyn std::fmt::Debug) {
     let _ = write!(HashWriter(h), "{v:?}");
 }

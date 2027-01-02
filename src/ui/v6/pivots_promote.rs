@@ -61,7 +61,7 @@ impl MicroParquetApp {
         let Some((_, spec)) = self.active_pivot() else { return };
         let Some((pivot_id, title)) = self.tabs.get(self.active_tab).map(|t| (t.id, t.title.clone())) else { return };
         let Some(src) = self.pivot_origin_tab(pivot_id).and_then(|id| self.tab_position(id)) else {
-            self.status_message = "Promote to Chart: the table this pivot was made from is not open, or its steps have changed since.".to_string();
+            self.status_message = "Promote to Chart: the table this pivot was made from is not open, or it has changed since. Press Refresh, then try again.".to_string();
             return;
         };
         let src_id = self.tabs[src].id;

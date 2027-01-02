@@ -174,6 +174,8 @@ const HOME_PAGE_COMMANDS: &[CommandId] = &[CommandId::OpenFile, CommandId::FromW
 /// the rail, the Home page, and the Settings dialog (the units, zoom and display commands that never had a button).
 pub fn shell_reachable_commands() -> Vec<CommandId> {
     let mut v: Vec<CommandId> = shell_top_bar_commands();
+    // the top bar's Refresh all (its Refresh is on the Data ribbon too)
+    v.push(CommandId::RefreshAll);
     v.extend(GO_COMMANDS);
     // "Dashboard…" opens the Dashboard page, as the rail's Dashboard does (v6 V1: it was in the old Visuals Share menu)
     v.push(CommandId::Dashboard);

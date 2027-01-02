@@ -276,6 +276,22 @@ pub struct PivotSpec {
 }
 
 impl PivotSpec {
+    /// The columns of the table the pivot reads: its fields, weights and filters, without what it makes itself (date parts) or
+    /// reads from the model (linked fields, measures).
+    pub fn table_columns(&self) -> Vec<String> {
+        let measure = |v: &PivotValue| v.agg == PivotAgg::Formula || v.time.is_some_and(|t| t.agg == TimeAgg::Measure);
+        let values = self.values.iter().filter(|v| !measure(v)).flat_map(|v| std::iter::once(&v.field).chain(v.weight_col.as_ref()));
+        let named = self.rows.iter().chain(&self.columns).chain(self.filters.iter().map(|f| &f.field)).chain(values);
+        let made = |n: &str| self.date_fields.iter().any(|d| d.name == n) || self.model_fields.iter().any(|m| m.name == n);
+        let mut out: Vec<String> = Vec::new();
+        for n in named.filter(|n| !made(n)).chain(self.date_fields.iter().map(|d| &d.column)) {
+            if !out.contains(n) {
+                out.push(n.clone());
+            }
+        }
+        out
+    }
+
     /// True when a value is a time aggregation.
     pub fn has_time_values(&self) -> bool {
         self.values.iter().any(|v| v.time.is_some())

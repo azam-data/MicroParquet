@@ -21,6 +21,7 @@ pub(super) const BIN_PRESETS: [(&str, &str); 2] = [("Balance tiers", "25000000, 
 
 pub mod words {
     pub const APPLY_COLUMN: &str = "Apply & Add Column";
+    pub const SAVE_STEP: &str = "Save step";
     pub const CANCEL: &str = crate::ui::window_kit::words::CANCEL;
     pub const NOTE: &str = crate::ui::window_kit::words::UNDO;
     pub const PREVIEW: &str = "LIVE 6-ROW OUTPUT PREVIEW";
@@ -52,7 +53,7 @@ pub struct DataToolState {
     pub(super) delimiter: String,
     pub(super) parts: String,
     pub(super) preset: usize,
-    pub(super) edges: String,
+    pub(crate) edges: String,
     pub(super) start: String,
     pub(super) step: String,
     pub(super) func: WindowFunc,
@@ -121,11 +122,67 @@ impl DataToolState {
         self.preview = p;
     }
 
-    /// The Calculated Column window, with a step's name and expression.
-    pub(crate) fn set_formula(&mut self, new_col: String, formula: String) {
-        self.kind = Some(CommandId::CalcColumn);
-        self.new_col = new_col;
-        self.formula = formula;
+    /// The window of a step this module makes, filled in with the step's settings (the inverse of `build`).
+    pub(crate) fn set_from_step(&mut self, step: &TransformStep) {
+        self.count = "100".into();
+        self.first = "1".into();
+        let kind = match step.clone() {
+            TransformStep::FormulaColumn { new_col, formula } => {
+                self.new_col = new_col;
+                self.formula = formula;
+                CommandId::CalcColumn
+            }
+            TransformStep::KeepRows { keep, first, count } => {
+                self.count = count.to_string();
+                if keep == KeepWhich::Range {
+                    self.first = first.to_string();
+                }
+                match keep {
+                    KeepWhich::Top => CommandId::KeepTopRows,
+                    KeepWhich::Bottom => CommandId::KeepBottomRows,
+                    KeepWhich::Range => CommandId::KeepRowRange,
+                }
+            }
+            TransformStep::Unpivot { columns, others } => {
+                self.picked = columns;
+                self.others = others;
+                CommandId::Unpivot
+            }
+            TransformStep::SplitColumn { column, delimiter, parts } => {
+                self.column = column;
+                self.delimiter = delimiter;
+                self.parts = parts.to_string();
+                CommandId::SplitColumn
+            }
+            TransformStep::BinColumn { column, new_col, edges } => {
+                self.column = column;
+                self.new_col = new_col;
+                // the preset with these edges is ticked; edges of one's own tick none
+                self.preset = BIN_PRESETS.iter().position(|(_, e)| ts::parse_edges(e).is_ok_and(|e| e == edges)).unwrap_or(BIN_PRESETS.len());
+                self.edges = edges.iter().map(f64::to_string).collect::<Vec<_>>().join(", ");
+                CommandId::BinColumn
+            }
+            TransformStep::IndexColumn { new_col, start, step } => {
+                self.new_col = new_col;
+                self.start = start.to_string();
+                self.step = step.to_string();
+                CommandId::IndexColumn
+            }
+            TransformStep::DuplicateColumn { column, new_col } => {
+                self.column = column;
+                self.new_col = new_col;
+                CommandId::DuplicateColumn
+            }
+            TransformStep::WindowColumn { func, partition, order, new_col } => {
+                self.func = func;
+                self.partition = partition;
+                self.column = order;
+                self.new_col = new_col;
+                CommandId::WindowColumn
+            }
+            _ => return,
+        };
+        self.kind = Some(kind);
     }
 
     pub(super) fn numbers(&self) -> Vec<String> {
@@ -363,6 +420,8 @@ impl MicroParquetApp {
             CommandId::SplitColumn => "Split column".to_string(),
             _ => "Keep rows".to_string(),
         };
+        let editing = self.editing.is_some();
+        let main = if editing { words::SAVE_STEP.to_string() } else { main };
         let halves = matches!(kind, CommandId::Unpivot | CommandId::SplitColumn);
         let window = theme::modal(title(kind)).beside(self.table_beside()).open(&mut open);
         let says = |r: &kit::Drawn| match kind {
@@ -381,7 +440,7 @@ impl MicroParquetApp {
                     view.show_with(ui, says);
                 });
             }
-            d.footer_note(if append { kit::words::NEW_TAB } else { kit::words::UNDO }, |ui| {
+            d.footer_note(if append { kit::words::NEW_TAB } else if editing { kit::words::EDIT } else { kit::words::UNDO }, |ui| {
                 go = kit::main_button(ui, &main, problem.as_deref());
                 cancel = ui.button(words::CANCEL).clicked();
             });

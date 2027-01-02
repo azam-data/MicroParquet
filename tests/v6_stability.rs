@@ -253,7 +253,7 @@ fn an_excel_sheet_is_read_by_the_worker_as_it_was_by_the_window() {
     assert!(read_parquet_is(&t.copy, &df!["Branch" => ["Dhaka & Co", "Sylhet"], "Balance" => [10.5, 20.0]].expect("table")));
     // Refresh puts the new rows in the same copy
     book("Khulna");
-    let again = AgainAsk { tab: 1, title: "x".into(), sheets: vec![SheetCopy { origin: at.clone(), sheet: t.sheet.clone(), copy: t.copy.clone() }] };
+    let again = AgainAsk { tab: 1, title: "x".into(), sheets: vec![SheetCopy { origin: at.clone(), sheet: t.sheet.clone(), copy: t.copy.clone() }], ..Default::default() };
     read(OpenAsk::Again(again.clone()), &d, &ctx).expect("read again");
     let new = df!["Branch" => ["Dhaka & Co", "Khulna"], "Balance" => [10.5, 20.0]].expect("table");
     assert!(read_parquet_is(&t.copy, &new));

@@ -135,6 +135,7 @@ pub struct Shell6Ui {
     /// v6 M2: the Measures page (search, syntax help, the list's values).
     pub measures_page: crate::ui::v6::measures::MeasuresPageUi,
     pub pivots_page: crate::ui::v6::pivots_inspector::PivotsPageUi,
+    pub refresh: crate::ui::v6::refresh::RefreshUi,
     /// v6 V1: the Visuals page (inspector tab, field list, the boxes being typed in, the pop-out).
     pub visuals_page: crate::ui::v6::visuals_inspector::VisualsPageUi,
     pub kpis_page: crate::ui::v6::kpis::KpisPageUi,
@@ -222,6 +223,7 @@ impl Default for Shell6Ui {
             explain_for: String::new(),
             measures_page: Default::default(),
             pivots_page: Default::default(),
+            refresh: Default::default(),
             visuals_page: Default::default(),
             kpis_page: Default::default(),
             slides: Default::default(),

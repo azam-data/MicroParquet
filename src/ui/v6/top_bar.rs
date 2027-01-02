@@ -6,6 +6,7 @@
 //! window. Every item is placed at a measured spot, so nothing overlaps at any window width: the search narrows first, then
 //! the name box, then the app's name goes.
 
+use super::refresh::words as rw;
 use super::words as w;
 use crate::ui::emoji;
 use crate::ui::prelude::*;
@@ -307,10 +308,16 @@ impl MicroParquetApp {
                 let save_w = if author { xs_button_w(ui, &save_text) } else { 0.0 };
                 let share_w = if author { 0.0 } else { xs_button_w(ui, w::viewer::BUTTON) };
                 let undo_w = if author { theme::SHELL_UNDO_LEAD + 2.0 * theme::SHELL_UNDO.x + theme::SHELL_UNDO_GAP } else { 0.0 };
+                let (now_text, all_text) = (format!("{} {}", theme::ph::ARROW_CLOCKWISE, rw::REFRESH), rw::REFRESH_ALL.to_string());
+                let refresh_w = [xs_button_w(ui, &now_text), xs_button_w(ui, &all_text)];
                 let items_w = if save.is_some() { gap + pill_w } else { 0.0 } + if author { 3.0 * gap + projects_w + save_w + undo_w } else { gap + share_w };
                 let x0 = full.left();
                 let logo_w = 2.0 * theme::SHELL_LOGO_PAD.x + theme::SHELL_LOGO;
                 let brand_w = theme::SHELL_LOGO_GAP + brand.size().x;
+                // Refresh and Refresh all keep their words while the name box and the search still fit at their least
+                let least = x0 + logo_w + 2.0 * gap + slash.size().x + gap + theme::SHELL_NAME_MIN_W + items_w + gap + theme::SHELL_SEARCH_MIN_W;
+                let refresh_words = least + refresh_w.iter().sum::<f32>() + 2.0 * gap <= search_right;
+                let items_w = items_w + if !author { 0.0 } else if refresh_words { refresh_w.iter().sum::<f32>() + 2.0 * gap } else { 2.0 * (theme::SHELL_UNDO.x + theme::SHELL_UNDO_GAP) };
                 // a small window gives way in this order: the search narrows to its glass, the name box to its least, the
                 // app's name goes, then the name box
                 let mut over = (x0 + logo_w + brand_w + 2.0 * gap + slash.size().x + gap + theme::SHELL_NAME_W + items_w + gap + theme::SHELL_SEARCH.x - search_right).max(0.0);
@@ -397,6 +404,34 @@ impl MicroParquetApp {
                         }
                         rects.push((name.to_string(), r));
                         x = r.right() + theme::SHELL_UNDO_GAP;
+                    }
+                    if refresh_words {
+                        x += gap - theme::SHELL_UNDO_GAP;
+                    }
+                    let behind = self.refresh_tip();
+                    let open = !self.tabs.is_empty();
+                    for (i, (label, glyph, tip, id)) in [(&now_text, theme::ph::ARROW_CLOCKWISE, behind.as_deref().unwrap_or(rw::REFRESH_TIP), CommandId::RefreshData), (&all_text, theme::ph::ARROWS_CLOCKWISE, rw::REFRESH_ALL_TIP, CommandId::RefreshAll)].into_iter().enumerate() {
+                        let r = if refresh_words { xs_button_rect(x, cy, refresh_w[i]) } else { egui::Rect::from_min_size(egui::pos2(x, cy - theme::SHELL_UNDO.y * theme::HALF), theme::SHELL_UNDO) };
+                        // a pivot behind its table colours Refresh
+                        let marked = behind.is_some() && i == 0;
+                        let button = if refresh_words {
+                            let ink = if marked { super::ShellColours { text: c.accent, border: c.accent, ..c } } else { c };
+                            xs_button(ctx, label, &ink)
+                        } else {
+                            egui::Button::new(egui::RichText::new(glyph).size(theme::TEXT_SHELL_UNDO).color(if marked { c.accent } else { c.text2 })).frame(false)
+                        };
+                        let resp = ui
+                            .scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
+                                ui.spacing_mut().button_padding = if refresh_words { theme::SHELL_BTN_PAD } else { egui::Vec2::ZERO };
+                                ui.spacing_mut().interact_size.y = 0.0;
+                                ui.add_enabled(open, button.min_size(r.size())).on_hover_text(tip).on_disabled_hover_text(rw::NO_TABLE)
+                            })
+                            .inner;
+                        if resp.clicked() {
+                            self.run_command(ctx, id);
+                        }
+                        rects.push((if i == 0 { rw::REFRESH } else { rw::REFRESH_ALL }.to_string(), r));
+                        x = r.right() + if refresh_words { gap } else { theme::SHELL_UNDO_GAP };
                     }
                 }
                 if !author {

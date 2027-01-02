@@ -192,6 +192,8 @@ mod v6_rs_tests;
 #[cfg(test)]
 mod v6_t1_tests;
 #[cfg(test)]
+mod v6_refresh_tests;
+#[cfg(test)]
 mod v6_t2_tests;
 #[cfg(test)]
 mod v6_q4_tests;
@@ -394,6 +396,7 @@ impl MicroParquetApp {
     pub(crate) fn render_active_tool_modal(&mut self, ctx: &egui::Context) {
         // v6 D3: the Quick Analytics drawer is drawn here (app.rs may not grow)
         self.render_quick_analytics(ctx);
+        self.render_pivot_table_ask(ctx);
         // a design at full size covers everything, and its Esc comes first
         self.render_full_design(ctx);
         self.take_chart_builder_request();

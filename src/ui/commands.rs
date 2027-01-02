@@ -39,7 +39,8 @@ pub fn command_icon(id: CommandId) -> &'static str {
         CommandId::TrimClean => ph::BROOM,
         CommandId::Uppercase => ph::TEXT_AA,
         CommandId::CheckTotal => ph::CHECK_CIRCLE,
-        CommandId::RefreshData => ph::ARROWS_CLOCKWISE,
+        CommandId::RefreshData => ph::ARROW_CLOCKWISE,
+        CommandId::RefreshAll => ph::ARROWS_CLOCKWISE,
         CommandId::Parameters => ph::SLIDERS,
         CommandId::ToggleQuality | CommandId::ToggleDistribution => ph::CHART_BAR,
         CommandId::ToggleFormulaBar => ph::FUNCTION,
@@ -391,7 +392,8 @@ impl MicroParquetApp {
             | CommandId::IndexColumn
             | CommandId::DuplicateColumn
             | CommandId::WindowColumn => self.open_data_tool(id),
-            CommandId::RefreshData => self.refresh_data(),
+            CommandId::RefreshData => self.refresh_this_page(),
+            CommandId::RefreshAll => self.refresh_all(),
             CommandId::Parameters => self.open_parameters(),
             CommandId::ToggleQuality => self.shell6.data.view.quality ^= true,
             CommandId::ToggleDistribution => self.shell6.data.view.distribution ^= true,
