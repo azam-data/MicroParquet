@@ -83,4 +83,4 @@ On 1 January 2027 the newest issues gave these cut-off yields for the auctions o
 - Bar charts of the ready project show the last 36 months; lines and pivots show all months. Change the filter "Months back" to see more.
 - Figures are kept as the bank printed them. Its pages have misprints, mostly in older auctions (an average price of 0, for example), so check an odd figure before using it.
 - When the bank changes a report's layout, that table is refused until the app is updated.
-- A table that is already open shows its old rows until you press Refresh.
+- A table that is already open shows its old rows until you press Refresh. Refresh all fetches the reports of the open tables again by itself.

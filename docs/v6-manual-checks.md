@@ -29,6 +29,14 @@ On the office laptop, because the office network decides part of this.
 - [ ] Load a page you know fills itself in with scripts, or tick "Read it through the browser" on the page above. The tables are listed. If not, note the message: IT may block it.
 - [ ] Turn the internet off and press Refresh. The table stays as it was, and the message says so.
 
+## Refresh, and editing bin steps (next release, both apps)
+
+- [ ] Make a Bin / Bucket column on an interest rate, then a pivot on it. Right-click the bin step ▸ Edit…, change the edges, Save. The step keeps its place in the list.
+- [ ] Go to the pivot. Refresh in the top bar is blue and names the pivot. Press it: the new bands show, and the total is the same as before.
+- [ ] Delete the bin column, make it again with the same name, go to the pivot and press Refresh. It works.
+- [ ] Replace a data file with a newer one of the same name and press Refresh all. The table, a card, a chart, a pivot, a dashboard, a report and a slide all show the new numbers.
+- [ ] With a table from the web open, press Refresh all on the Dashboard. It is fetched again. Then turn the internet off and press it again: a window names the table that was not updated.
+
 ## New since build 52537278144 (the last release, done)
 You finished the list on that build, and it stays finished. Do these in Pivotry, and the first and last ones in MicroParquet too.
 

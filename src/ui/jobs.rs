@@ -336,7 +336,10 @@ impl MicroParquetApp {
             }
             JobOutput::ReportMeasures(r) => {
                 self.shell6.report_live_loading = false;
-                self.shell6.report_live_sig = r.sig;
+                // (empty: a Refresh asked for them again while these were being worked out)
+                if !self.shell6.report_live_sig.is_empty() {
+                    self.shell6.report_live_sig = r.sig;
+                }
                 self.shell6.report_live_values = r.values;
                 self.shell6.report_errors = r.errors;
                 self.shell6.report_as_of = r.as_of;
@@ -357,7 +360,9 @@ impl MicroParquetApp {
             }
             JobOutput::ChartsAbc(r) => {
                 self.shell6.charts_abc.loading = false;
-                self.shell6.charts_abc.sig = r.sig;
+                if !self.shell6.charts_abc.sig.is_empty() {
+                    self.shell6.charts_abc.sig = r.sig;
+                }
                 self.shell6.charts_abc.columns = r.columns;
                 self.shell6.charts_abc.data = Some(r.data);
             }

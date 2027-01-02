@@ -14,7 +14,7 @@ use micro_parquet::web_import::browser::Browser;
 use micro_parquet::web_import::net::{Answer, Source};
 use micro_parquet::web_import::saved::Keep;
 
-struct Page(&'static str);
+pub(super) struct Page(pub &'static str);
 
 impl Source for Page {
     fn get(&self, url: &str, _: &JobCtx) -> anyhow::Result<Answer> {

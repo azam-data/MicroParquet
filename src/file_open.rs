@@ -28,6 +28,8 @@ pub struct AgainAsk {
     pub tab: u64,
     pub title: String,
     pub sheets: Vec<SheetCopy>,
+    /// Refresh all: the sheets of every table, not only those of `tab`.
+    pub all: bool,
 }
 
 #[derive(Clone, Debug)]

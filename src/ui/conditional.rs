@@ -153,7 +153,7 @@ impl MicroParquetApp {
         let (close, go) = sheet(
             ctx,
             &ink,
-            &Sheet { heading: "Conditional Column (IF / ELSE)", table: &table_name, new_col: &new_col, ready },
+            &Sheet { heading: "Conditional Column (IF / ELSE)", table: &table_name, new_col: &new_col, ready, editing: at.is_some() },
             &mut |ui| {
                 text_field(ui, "New Column Name", &mut cond.new_col, false, &ink);
                 ui.add_space(theme::AC_LABEL_GAP);

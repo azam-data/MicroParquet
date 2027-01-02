@@ -22,7 +22,7 @@ Use "PDF publication" on Home for a PDF.
    - **Keep a copy from every day, with the date**: each day's table is added, with a column "Fetched on". A second update on one day replaces that day's rows.
 5. Check the name and the folder, then press Import.
 
-To update: open the table and press Refresh on the Data page. Or Home ▸ "From web" ▸ "My web tables" ▸ Update, or Update all.
+To update: open the table and press Refresh on the Data page, or Refresh all on any page (it names every table it could not update). Or Home ▸ "From web" ▸ "My web tables" ▸ Update, or Update all.
 
 ## 4. Example
 

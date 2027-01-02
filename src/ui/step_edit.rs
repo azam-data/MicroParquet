@@ -10,13 +10,21 @@
 use crate::ui::prelude::*;
 
 /// The modal that makes (and edits) a step. `None`: filters and sorts (their own editors),
-/// Set to Number and SQL steps (no modal), and turned-off steps (turn them on to edit).
+/// steps with nothing to set or made from a column's menu (Set to Number, Trim ...), SQL and Python steps (no modal), and
+/// turned-off steps (turn them on to edit).
 pub fn step_modal(step: &TransformStep) -> Option<ActiveToolModal> {
     Some(match step {
         TransformStep::SelectAndReorderColumns { .. } | TransformStep::RenameColumn { .. } => ActiveToolModal::ManageColumns,
         TransformStep::ConditionalColumn { .. } => ActiveToolModal::ConditionalCol,
         TransformStep::MathFormula { .. } => ActiveToolModal::MathFormula,
-        TransformStep::FormulaColumn { .. } => ActiveToolModal::DataTool,
+        TransformStep::FormulaColumn { .. }
+        | TransformStep::KeepRows { .. }
+        | TransformStep::Unpivot { .. }
+        | TransformStep::SplitColumn { .. }
+        | TransformStep::BinColumn { .. }
+        | TransformStep::IndexColumn { .. }
+        | TransformStep::DuplicateColumn { .. }
+        | TransformStep::WindowColumn { .. } => ActiveToolModal::DataTool,
         TransformStep::NormalizeEntity { .. } => ActiveToolModal::NormalizeEntity,
         TransformStep::CleanLineBreaks { .. } => ActiveToolModal::CleanLineBreaks,
         #[cfg(feature = "banking")]
@@ -52,17 +60,10 @@ pub fn step_modal(step: &TransformStep) -> Option<ActiveToolModal> {
         | TransformStep::CheckTotal { .. }
         | TransformStep::RemoveBlankRows {}
         | TransformStep::RemoveDuplicateRows { .. }
-        | TransformStep::KeepRows { .. }
         | TransformStep::PromoteHeaders {}
-        | TransformStep::Unpivot { .. }
         | TransformStep::FillDown { .. }
         | TransformStep::ConvertToDate { .. }
         | TransformStep::ChangeType { .. }
-        | TransformStep::SplitColumn { .. }
-        | TransformStep::BinColumn { .. }
-        | TransformStep::IndexColumn { .. }
-        | TransformStep::DuplicateColumn { .. }
-        | TransformStep::WindowColumn { .. }
         | TransformStep::SqlQuery { .. }
         | TransformStep::PythonScript { .. }
         | TransformStep::Skipped { .. }
@@ -290,9 +291,16 @@ impl MicroParquetApp {
                 self.cond.as_float = output_as_float;
                 self.cond.set_blank_rule(&blank_result);
             }
-            TransformStep::FormulaColumn { new_col, formula } => {
+            TransformStep::FormulaColumn { .. }
+            | TransformStep::KeepRows { .. }
+            | TransformStep::Unpivot { .. }
+            | TransformStep::SplitColumn { .. }
+            | TransformStep::BinColumn { .. }
+            | TransformStep::IndexColumn { .. }
+            | TransformStep::DuplicateColumn { .. }
+            | TransformStep::WindowColumn { .. } => {
                 self.data_tool = Default::default();
-                self.data_tool.set_formula(new_col, formula);
+                self.data_tool.set_from_step(step);
             }
             TransformStep::MathFormula { new_col, left_col, op, right_is_col, right_val_or_col } => {
                 self.calc.new_col = new_col;
@@ -547,9 +555,9 @@ impl MicroParquetApp {
             return false;
         };
         // the window's live preview reads the table as it is before this step
-        if let TransformStep::FormulaColumn { new_col, formula } = &step {
+        if tool == ActiveToolModal::DataTool {
             self.data_tool = self.table_before(Some(i));
-            self.data_tool.set_formula(new_col.clone(), formula.clone());
+            self.data_tool.set_from_step(&step);
         }
         let tab_id = self.tabs.get(self.active_tab).map(|t| t.id).unwrap_or_default();
         self.editing = Some(EditingStep { tab_id, index: i, columns, tool });

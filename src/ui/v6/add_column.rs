@@ -226,6 +226,8 @@ pub(crate) struct Sheet<'a> {
     pub(crate) new_col: &'a str,
     /// The step can be added.
     pub(crate) ready: bool,
+    /// A step that is there is being changed, not added.
+    pub(crate) editing: bool,
 }
 
 pub(crate) fn ink_of(dark: bool) -> Ink {
@@ -305,14 +307,14 @@ pub(crate) fn sheet(ctx: &egui::Context, ink: &Ink, w: &Sheet, left_side: &mut d
         ui.painter().hline(whole.x_range(), foot.top() + 0.5, theme::line(ink.border));
         let mut f = ui.new_child(egui::UiBuilder::new().max_rect(foot.shrink2(egui::vec2(theme::AC_PAD, 0.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
         f.spacing_mut().item_spacing.x = theme::AC_BTN_GAP;
-        if f.add_enabled_ui(w.ready, |ui| theme::primary_button(ui, words::APPLY_COLUMN)).inner.clicked() {
+        if f.add_enabled_ui(w.ready, |ui| theme::primary_button(ui, if w.editing { words::SAVE_STEP } else { words::APPLY_COLUMN })).inner.clicked() {
             go = true;
         }
         if f.button(words::CANCEL).clicked() {
             close = true;
         }
         f.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            ui.add(egui::Label::new(egui::RichText::new(words::NOTE).size(theme::AC_TABLE_TEXT).color(ink.muted)).truncate());
+            ui.add(egui::Label::new(egui::RichText::new(if w.editing { crate::ui::window_kit::words::EDIT } else { words::NOTE }).size(theme::AC_TABLE_TEXT).color(ink.muted)).truncate());
         });
     });
     (close, go)
@@ -336,7 +338,7 @@ impl MicroParquetApp {
         let (mut close, go) = sheet(
             ctx,
             &ink,
-            &Sheet { heading: heading(kind), table: &table_name, new_col: &new_col, ready: built.is_ok() },
+            &Sheet { heading: heading(kind), table: &table_name, new_col: &new_col, ready: built.is_ok(), editing: self.editing.is_some() },
             &mut |ui| {
                 fields(ui, &mut state, kind, &ink);
                 if let Err(why) = &built {

@@ -83,6 +83,31 @@ pub struct Ask {
     pub folder: PathBuf,
 }
 
+/// What has to be fetched to bring `files` up to date, one fetch for each folder they are in; files of other kinds are passed over.
+/// A file made from several reports needs every report whose table is there. Issues are looked for from two months before the oldest
+/// of those tables was written, so that none that came out meanwhile is missed.
+pub fn asks_for(files: &[PathBuf]) -> Vec<Ask> {
+    let made = [CHANGES_FILE, super::master::MASTER_FILE, super::master::LATEST_FILE, super::master::HEADLINE_FILE];
+    let mut out: Vec<Ask> = Vec::new();
+    for f in files {
+        let (Some(folder), Some(name)) = (f.parent(), f.file_name().and_then(|n| n.to_str())) else { continue };
+        let reports: Vec<Report> = Report::ALL.into_iter().filter(|r| name == r.file() || (made.contains(&name) && folder.join(r.file()).is_file())).collect();
+        if reports.is_empty() {
+            continue;
+        }
+        match out.iter_mut().find(|a| a.folder == folder) {
+            Some(a) => a.reports.extend(reports),
+            None => out.push(Ask { reports, since: None, folder: folder.to_path_buf() }),
+        }
+    }
+    for a in &mut out {
+        a.reports = Report::ALL.into_iter().filter(|r| a.reports.contains(r)).collect();
+        let written = a.reports.iter().filter_map(|r| std::fs::metadata(a.folder.join(r.file())).and_then(|m| m.modified()).ok()).min();
+        a.since = written.and_then(|t| chrono::DateTime::<chrono::Local>::from(t).date_naive().checked_sub_months(chrono::Months::new(2)));
+    }
+    out
+}
+
 /// What came of one report.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Done {

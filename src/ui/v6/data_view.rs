@@ -73,6 +73,16 @@ fn is_snapshot(path: &Path, temp_dir: &Path) -> bool {
     path.starts_with(temp_dir)
 }
 
+/// The files a refresh reads again.
+#[derive(Default)]
+pub(super) struct FilesToRead {
+    pub read: Vec<PathBuf>,
+    /// Tables that are a copy with no file to read again, by title.
+    pub copies: Vec<String>,
+    /// Excel sheets that have to be read into their copies first.
+    pub sheets: Vec<SheetCopy>,
+}
+
 impl MicroParquetApp {
     /// Counts the active tab's columns on the worker when Quality or Distribution is on and no count is current.
     pub(crate) fn ensure_profile(&mut self) {
@@ -135,6 +145,9 @@ impl MicroParquetApp {
 
     /// `done`: the Excel sheets that were read again for this refresh. Without it they are read first, on the worker.
     pub(crate) fn refresh_after(&mut self, done: Option<&AgainAsk>) {
+        if done.is_some_and(|d| d.all) {
+            return self.refresh_all_after(done);
+        }
         let at = done.map_or(Some(self.active_tab), |d| self.tab_position(d.tab));
         self.refresh_from(at.unwrap_or(usize::MAX), done, None);
     }
@@ -147,35 +160,15 @@ impl MicroParquetApp {
             }
             return;
         };
-        let mut again = AgainAsk { tab: tab.id, title: tab.title.clone(), sheets: Vec::new() };
-        let (title, files) = (tab.title.clone(), tab.source.files());
-        let temp = self.paths.temp_dir.clone();
-        let mut read: Vec<PathBuf> = Vec::new();
-        let mut copies: Vec<String> = Vec::new();
-        for file in &files {
-            if is_snapshot(file, &temp) {
-                let origin = self
-                    .tabs
-                    .iter()
-                    .find(|t| t.import_source_path.is_some() && matches!(&t.source, micro_parquet::models::TabSource::SingleFile { path, .. } if path == file))
-                    .and_then(|t| Some((t.import_source_path.clone()?, t.import_sheet_name.clone(), t.title.clone())));
-                match origin {
-                    Some((from, sheet, _)) if from.extension().is_some_and(|e| e.eq_ignore_ascii_case("xlsx")) => {
-                        if !done.is_some_and(|d| d.sheets.iter().any(|s| s.copy == *file)) {
-                            again.sheets.push(SheetCopy { origin: from, sheet, copy: file.clone() });
-                        }
-                        read.push(file.clone());
-                    }
-                    Some((_, _, name)) => copies.push(name),
-                    None => copies.push(title.clone()),
-                }
-            } else if file.is_file() {
-                read.push(file.clone());
-            } else {
-                self.status_message = format!("Could not refresh '{title}': {} is not there. Put the file back, or use Projects \u{25b8} Sources and next month to point to it.", file.display());
+        let (id, title, files) = (tab.id, tab.title.clone(), tab.source.files());
+        let FilesToRead { read, copies, sheets } = match self.files_to_read(&title, &files, done) {
+            Ok(f) => f,
+            Err(why) => {
+                self.status_message = format!("Could not refresh {why}");
                 return;
             }
-        }
+        };
+        let again = AgainAsk { tab: id, title: title.clone(), sheets, all: false };
         if !again.sheets.is_empty() {
             self.open_on_worker(OpenAsk::Again(again));
             return;
@@ -194,6 +187,40 @@ impl MicroParquetApp {
             self.refresh_tab_at(i, true, None);
         }
         self.refresh_tab_at(active, true, Some(message));
+        self.forget_worked_out();
+    }
+
+    /// What a refresh of a table reads. `Err`: a file is not there ("'Loans': C:\\... is not there. ...").
+    pub(super) fn files_to_read(&self, title: &str, files: &[PathBuf], done: Option<&AgainAsk>) -> Result<FilesToRead, String> {
+        let gone = |f: &std::path::Path| format!("'{title}': {} is not there. Put the file back, or use Projects \u{25b8} Sources and next month to point to it.", f.display());
+        let mut out = FilesToRead::default();
+        for file in files {
+            if is_snapshot(file, &self.paths.temp_dir) {
+                let origin = self
+                    .tabs
+                    .iter()
+                    .find(|t| t.import_source_path.is_some() && matches!(&t.source, micro_parquet::models::TabSource::SingleFile { path, .. } if path == file))
+                    .and_then(|t| Some((t.import_source_path.clone()?, t.import_sheet_name.clone(), t.title.clone())));
+                match origin {
+                    Some((from, sheet, _)) if from.extension().is_some_and(|e| e.eq_ignore_ascii_case("xlsx")) => {
+                        if !done.is_some_and(|d| d.sheets.iter().any(|s| s.copy == *file)) {
+                            if !from.is_file() {
+                                return Err(gone(&from));
+                            }
+                            out.sheets.push(SheetCopy { origin: from, sheet, copy: file.clone() });
+                        }
+                        out.read.push(file.clone());
+                    }
+                    Some((_, _, name)) => out.copies.push(name),
+                    None => out.copies.push(title.to_string()),
+                }
+            } else if file.is_file() {
+                out.read.push(file.clone());
+            } else {
+                return Err(gone(file));
+            }
+        }
+        Ok(out)
     }
 
     pub(crate) fn open_parameters(&mut self) {

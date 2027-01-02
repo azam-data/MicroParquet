@@ -671,7 +671,7 @@ impl MicroParquetApp {
     /// Opens the editor for step `i`, prefilled (its tool modal, the filter or the sort editor).
     pub(crate) fn edit_step_dialog(&mut self, i: usize) {
         if !self.open_step_editor(i) {
-            self.status_message = "This step has no editor (Set to Number, SQL): delete it and add it again.".to_string();
+            self.status_message = "This step has no window of its own. Change it with Edit Full Pipeline Script, under the steps.".to_string();
         }
     }
 

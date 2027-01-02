@@ -71,6 +71,7 @@ pub enum CommandId {
     /// v6 T1: the Data page's row and column tools.
     AppendTabs,
     RefreshData,
+    RefreshAll,
     Parameters,
     ToggleQuality,
     ToggleDistribution,
@@ -325,7 +326,8 @@ pub const COMMANDS: &[Command] = &[
     c(I::TrimClean, "Trim & Clean the selected column", G::Transform, "trim spaces clean whitespace strip table.trim", N::Tab),
     c(I::Uppercase, "UPPERCASE the selected column", G::Transform, "upper capitals case text.upper", N::Tab),
     c(I::CheckTotal, "Check total of the selected column\u{2026}", G::Transform, "control total stop reconcile check.total balance", N::Tab),
-    c(I::RefreshData, "Refresh the table from its files", G::File, "reload read again update data", N::Tab),
+    c(I::RefreshData, "Refresh this page", G::File, "reload read again update data", N::Tab),
+    c(I::RefreshAll, "Refresh all: tables, pivots, charts, cards, reports and slides", G::File, "reload read again update data pivots recalculate", N::Tab),
     c(I::Parameters, "Query parameters\u{2026}", G::View, "as-of date parameter", N::Nothing),
     c(I::ToggleQuality, "Show or hide column quality", G::View, "valid empty blank error line heading", N::Nothing),
     c(I::ToggleDistribution, "Show or hide column distribution", G::View, "distinct unique values heading", N::Nothing),
