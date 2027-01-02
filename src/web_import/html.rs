@@ -59,13 +59,24 @@ struct RawCell {
 }
 
 #[derive(Debug, Default)]
+struct RawRow {
+    head: bool,
+    part: usize,
+    cells: Vec<RawCell>,
+}
+
+#[derive(Debug, Default)]
 struct Open {
     label: String,
     caption: String,
     above: String,
-    rows: Vec<(bool, Vec<RawCell>)>,
-    row: Option<(bool, Vec<RawCell>)>,
+    rows: Vec<RawRow>,
+    row: Option<RawRow>,
     cell: Option<RawCell>,
+    /// Counts the parts of the table (thead, tbody, tfoot): a cell several rows high ends with its part.
+    part: usize,
+    /// Rows the page does not show.
+    unseen: usize,
     /// Another table stands inside one of its cells.
     layout: bool,
     /// `aria-rowcount`: how many rows the full table has.
@@ -74,17 +85,14 @@ struct Open {
 
 impl Open {
     fn end_cell(&mut self) {
-        if let (Some(c), Some((_, row))) = (self.cell.take(), self.row.as_mut()) {
-            row.push(c);
+        if let (Some(c), Some(row)) = (self.cell.take(), self.row.as_mut()) {
+            row.cells.push(c);
         }
     }
     fn end_row(&mut self) {
         self.end_cell();
-        if let Some(r) = self.row.take() {
-            if !r.1.is_empty() {
-                self.rows.push(r);
-            }
-        }
+        // (a row without cells counts too: a cell above it may be that many rows high)
+        self.rows.extend(self.row.take());
     }
 }
 
@@ -298,7 +306,10 @@ impl Reader {
         match name {
             "td" | "th" => self.close_within(&[Kind::Cell]),
             "tr" => self.close_within(&[Kind::Cell, Kind::Row]),
-            "thead" | "tbody" | "tfoot" => self.close_within(&[Kind::Cell, Kind::Row, Kind::Head]),
+            "thead" | "tbody" | "tfoot" => {
+                self.close_within(&[Kind::Cell, Kind::Row, Kind::Head]);
+                self.next_part();
+            }
             _ => {}
         }
         let role = attr(t.attrs, "role").unwrap_or_default().to_ascii_lowercase();
@@ -337,13 +348,15 @@ impl Reader {
                 let head = self.elements.iter().rev().take_while(|e| e.kind != Kind::Table).any(|e| e.kind == Kind::Head);
                 if let Some((_, o)) = self.open.last_mut() {
                     o.end_row();
-                    o.row = Some((head, Vec::new()));
+                    o.unseen += usize::from(is_hidden(t.attrs));
+                    o.row = Some(RawRow { head, part: o.part, cells: Vec::new() });
                 }
             }
             Kind::Cell => {
                 if let Some((_, o)) = self.open.last_mut() {
                     o.end_cell();
-                    o.row.get_or_insert_with(Default::default);
+                    let part = o.part;
+                    o.row.get_or_insert_with(|| RawRow { part, ..Default::default() });
                     let n = |keys: [&str; 2], least: usize| keys.iter().find_map(|k| attr(t.attrs, k)).and_then(|v| v.trim().parse::<usize>().ok()).unwrap_or(1).max(least);
                     o.cell = Some(RawCell {
                         text: String::new(),
@@ -375,6 +388,15 @@ impl Reader {
             return;
         }
         self.pop_to(p);
+        if matches!(name, "thead" | "tbody" | "tfoot") {
+            self.next_part();
+        }
+    }
+
+    fn next_part(&mut self) {
+        if let Some((_, o)) = self.open.last_mut() {
+            o.part += 1;
+        }
     }
 
     fn pop_to(&mut self, at: usize) {
@@ -432,7 +454,17 @@ fn tidy(s: &str) -> String {
 /// Puts every cell in its column and finds the heading rows. `None` when it is no table of data.
 fn laid_out(t: Open) -> Option<Grid> {
     let mut notes = Vec::new();
+    match t.unseen {
+        0 => {}
+        1 => notes.push("The page hides one row of this table. It is included here.".to_string()),
+        n => notes.push(format!("The page hides {n} rows of this table. They are included here.")),
+    }
     let high = t.rows.len();
+    // where the part of each row ends
+    let mut ends: Vec<usize> = vec![high; high];
+    for i in (1..high).rev() {
+        ends[i - 1] = if t.rows[i - 1].part == t.rows[i].part { ends[i] } else { i };
+    }
     let mut rows: Vec<Vec<Cell>> = Vec::with_capacity(high);
     let mut facts: Vec<(bool, bool)> = Vec::with_capacity(high);
     // a cell several rows high: its column → (rows left, its words when they are repeated)
@@ -442,9 +474,16 @@ fn laid_out(t: Open) -> Option<Grid> {
     let mut width = 0usize;
     let mut cells = 0usize;
     let mut numbers_once = 0usize;
-    let whole_width = t.rows.iter().map(|(_, r)| r.iter().map(|c| c.wide).sum::<usize>()).max().unwrap_or(0).min(MOST_COLUMNS);
+    let whole_width = t.rows.iter().map(|r| r.cells.iter().map(|c| c.wide).sum::<usize>()).max().unwrap_or(0).min(MOST_COLUMNS);
     let mut full: Vec<bool> = Vec::new();
-    for (i, (in_head, raw)) in t.rows.into_iter().enumerate() {
+    for (RawRow { head: in_head, cells: raw, .. }, rows_left) in t.rows.into_iter().zip(ends.into_iter().enumerate().map(|(i, e)| e - i)) {
+        if raw.is_empty() {
+            above.retain(|_, (left, _)| {
+                *left -= 1;
+                *left > 0
+            });
+            continue;
+        }
         let single = raw.len() == 1 && above.is_empty() && raw.first().is_some_and(|c| c.wide >= whole_width) && whole_width > 1;
         let header = in_head || raw.iter().all(|c| c.header);
         let mut row: Vec<Cell> = Vec::new();
@@ -473,7 +512,7 @@ fn laid_out(t: Open) -> Option<Grid> {
             };
             next = waiting.next();
             let text = tidy(&c.text);
-            let rows_high = if c.high == 0 { high - i } else { c.high.min(high - i) };
+            let rows_high = if c.high == 0 { rows_left } else { c.high.min(rows_left) };
             for k in 0..c.wide {
                 let col = row.len();
                 if col >= MOST_COLUMNS {

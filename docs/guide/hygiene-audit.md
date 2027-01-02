@@ -77,7 +77,7 @@ Test: `guide_hygiene_audit`
 
 - "Hygiene audit: enter at least one active status code (for example ACT, ACTIVE, A, OPEN)."
 - "Hygiene audit: the rate outlier bounds a% to b% are not a valid range (the lower bound must not exceed the upper)."
-- "Column 'X' is String, not a date. Set it to a Date type…" for any of the three date columns.
+- "Column 'X' is text, not a date. Set it to a Date type…" for any of the three date columns.
 - "Cutoff Date must be YYYY-MM-DD".
 
 ## 10. Limits and assumptions

@@ -129,7 +129,7 @@ Test: `guide_rate_shock_nii`
 ## 9. Common messages and fixes
 
 - "Side column 'X' has values that are neither asset nor liability: 'Loan', … Use A/ASSET for assets and L/LIABILITY/DEPOSIT/BORROWING for liabilities." Fix the codes (the message lists up to 10) or add a mapped side column. Note "Loan" starts with L and is read as a liability, so check it.
-- "Column 'X' is String, not a date. Set it to a Date type…" for the maturity or the repricing date column.
+- "Column 'X' is text, not a date. Set it to a Date type…" for the maturity or the repricing date column.
 - "Cutoff Date must be YYYY-MM-DD".
 - "ΔNII: choose the product column the beta file is read against." Pick the Product Col.
 - "ΔNII: N row(s) have no current rate in 'Int Rate', and a floor of 0% is set… The first 5 values of Account No: A1, A2, …" With a floor the step needs every row's current rate, because it cannot tell whether the shocked rate would go under the floor. Fill the rate on those rows, or remove the floor. The message names the column the account numbers come from: the first column named like an account number (Actnum, Account No, A/C), for example "first 5 values of Account_No". Without such a column it lists the rows ("first 5 rows: row 12, …"). Without a floor a blank rate counts as 0, as before.

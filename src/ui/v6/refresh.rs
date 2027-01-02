@@ -165,6 +165,7 @@ impl MicroParquetApp {
         if let Some(p) = self.tabs.get_mut(at) {
             p.source = source;
             p.steps.splice(..i, steps);
+            micro_parquet::stack::follow_step_labels(&mut p.steps);
             p.exec_steps = p.steps.len();
             p.parse_failures = failures;
             p.join_status = join;

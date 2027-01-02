@@ -462,6 +462,16 @@ impl TableData {
     pub fn kind_of(&self, k: usize) -> CellKind {
         self.kinds.get(k).copied().unwrap_or(CellKind::Money)
     }
+
+    /// The heading of value column `k`, the same on the dashboard, in a report and on a slide: the Columns value, then the value's
+    /// own name ("CASA \u{b7} Balance (Sum)"); `column` (the column's name) when the pivot gives no heads.
+    pub fn value_head(&self, k: usize, column: &str) -> String {
+        match self.nested.as_ref().and_then(|n| n.heads.get(k)) {
+            Some((over, chip)) if !over.is_empty() && !chip.is_empty() => format!("{over} \u{b7} {chip}"),
+            Some((_, chip)) if !chip.is_empty() => chip.clone(),
+            _ => column.to_string(),
+        }
+    }
 }
 
 impl DashItem {
@@ -1190,7 +1200,8 @@ pub fn compute_item(req: &ItemRequest) -> Result<ItemData> {
         ItemSource::Chart { base, steps, spec } => {
             let lf = crate::engine::compile_tab_lazy(base, steps, &req.temp_dir)?;
             let lf = crate::pivot_table::without_total_rows(lf, steps);
-            let spec = crate::charts::closing::mark(chart_spec_with(&chart_spec_drilled(spec, &req.drill), &req.picks), &lf, base)?;
+            let spec = crate::stack::chart_follows_labels(spec.clone(), steps);
+            let spec = crate::charts::closing::mark(chart_spec_with(&chart_spec_drilled(&spec, &req.drill), &req.picks), &lf, base)?;
             let mut data = crate::charts::calc::compute(lf, &spec)?;
             // v6 RS: a card made from an older chart tab gets the Visuals page's look (the default Style Preset) when that look
             // can draw it; one it can't (series, small multiples, a forecast) keeps the chart studio's

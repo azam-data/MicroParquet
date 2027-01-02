@@ -557,7 +557,11 @@ impl MicroParquetApp {
                     None => src.map(|s| self.visual_fields_of(s)).unwrap_or_default().iter().any(|(n, k)| *n == name && *k == FieldKind::Text),
                 };
                 // a linked column sorts as its own table declares (a Calendar's months in time)
-                let order = linked.as_ref().and_then(|(f, _)| self.model_declared_order(f));
+                // and one of its own as its steps do (bins from the lowest edge, months in time)
+                let order = match &linked {
+                    Some((f, _)) => self.model_declared_order(f),
+                    None => src.and_then(|s| self.tabs.iter().find(|t| t.id == s)).and_then(|t| micro_parquet::engine::column_orders(&t.steps).remove(&name)),
+                };
                 let level = linked.map(|(f, _)| DrillLevel::of_model(&f)).unwrap_or_else(|| DrillLevel::column(&name));
                 self.visual_edit(id, format!("Add {name} to the X axis"), |s| {
                     if s.category.trim().is_empty() {

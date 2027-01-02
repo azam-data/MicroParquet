@@ -672,7 +672,7 @@ impl MicroParquetApp {
                         .resizable(true)
                         .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
                         .column(Column::initial(theme::SCHEMA_COL_KEEP_W).at_least(theme::SCHEMA_COL_KEEP_W))
-                        .column(Column::initial(theme::SCHEMA_COL_NAME_W).at_least(theme::SCHEMA_COL_MIN_W).clip(true))
+                        .column(Column::initial(theme::SCHEMA_COL_NAME_W).at_least(theme::SCHEMA_COL_NAME_MIN_W).clip(true))
                         .column(Column::initial(theme::SCHEMA_COL_RENAME_W).at_least(theme::SCHEMA_COL_MIN_W))
                         .column(Column::initial(theme::SCHEMA_COL_TYPE_W).at_least(theme::SCHEMA_COL_MIN_W))
                         .column(Column::initial(theme::SCHEMA_COL_TREAT_W).at_least(theme::SCHEMA_COL_MIN_W))
@@ -680,7 +680,7 @@ impl MicroParquetApp {
                     if show_sign {
                         tb = tb.column(Column::initial(theme::SCHEMA_COL_SIGN_W).at_least(theme::SCHEMA_COL_MIN_W));
                     }
-                    tb.column(Column::initial(theme::SCHEMA_COL_REVERSE_W).at_least(theme::SCHEMA_COL_MIN_W))
+                    tb.column(Column::initial(theme::SCHEMA_COL_REVERSE_W).at_least(theme::SCHEMA_COL_REVERSE_W))
                         .column(Column::initial(theme::SCHEMA_COL_FAIL_W).at_least(theme::SCHEMA_COL_MIN_W))
                         .column(Column::remainder().at_least(theme::SCHEMA_COL_MIN_W).clip(true))
                         .header(theme::SCHEMA_HEAD_H, |mut header| {

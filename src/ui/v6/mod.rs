@@ -497,9 +497,9 @@ pub mod words {
         pub const EDITION_MP_NOTE: &str = "MicroParquet adds the Analyse tab to Data with all banking tools and uses Crore by default.";
         pub const EDITION_PIVOTRY_NOTE: &str = "Pivotry has no banking tools and shows plain numbers by default.";
         #[cfg(feature = "banking")]
-        pub const ABOUT_OFFLINE: &str = "Works fully offline. Assistant uses a local model. Only \"From web\" and \"Bangladesh Bank reports\" go online, when you press Load, Fetch, Update or Refresh on a table from the web.";
+        pub const ABOUT_OFFLINE: &str = "Works fully offline. Assistant uses a local model. Only \"From web\" and \"Bangladesh Bank reports\" go online, when you press Load, Fetch, Update or Refresh all, or Refresh on a table from the web.";
         #[cfg(not(feature = "banking"))]
-        pub const ABOUT_OFFLINE: &str = "Works fully offline. Assistant uses a local model. Only \"From web\" goes online, when you press Load, Update or Refresh on a table from the web.";
+        pub const ABOUT_OFFLINE: &str = "Works fully offline. Assistant uses a local model. Only \"From web\" goes online, when you press Load, Update or Refresh all, or Refresh on a table from the web.";
     }
 
     /// The Home page (v6 S2): wording as in the prototype's renderHomeWorkspace.

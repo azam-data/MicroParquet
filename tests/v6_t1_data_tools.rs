@@ -139,3 +139,11 @@ fn t1_steps_read_back_from_the_step_language_and_the_python_names_them() {
         assert!(ts::python(step).starts_with(['l', '_']), "{step:?}");
     }
 }
+
+/// Edges closer than a hundredth are told apart; the usual labels are as they were.
+#[test]
+fn bins_with_small_edges_keep_their_own_names() {
+    use micro_parquet::table_steps::bin_labels;
+    assert_eq!(bin_labels(&[0.001, 0.002]), ["< 0.001", "0.001 \u{2013} 0.002", "\u{2265} 0.002"]);
+    assert_eq!(bin_labels(&[6.5, 9.0, 1_000_000.0]), ["< 6.50", "6.50 \u{2013} 9", "9 \u{2013} 1,000,000", "\u{2265} 1,000,000"]);
+}

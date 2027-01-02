@@ -75,7 +75,7 @@ Test: `guide_maturity_bucketer`
 ## 9. Common messages and fixes
 
 - "Column 'X' was not found. Check the date column chosen in this step." The column was renamed or dropped before this step. Pick the column again (Edit on the step).
-- "Column 'X' is String, not a date. Set it to a Date type in the Columns and types settings." Re-open the file and set the column type to a Date format, or add Set to Number / date typing first.
+- "Column 'X' is text, not a date. Set it to a Date type in the Columns and types settings." Re-open the file and set the column type to a Date format, or add Set to Number / date typing first.
 - "Cutoff Date must be in YYYY-MM-DD format (e.g., 2026-10-31)". Type the date with four-digit year first.
 
 ## 10. Limits and assumptions

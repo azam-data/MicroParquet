@@ -537,8 +537,10 @@ pub const PREVIEW_GRID_H: f32 = HEADER_ROW_H + PREVIEW_ROWS as f32 * (DATA_ROW_H
 pub const SCHEMA_COMBO_W: f32 = 96.0;
 /// The Keep column holds the "Keep all" box and its words.
 pub const SCHEMA_COL_KEEP_W: f32 = 84.0;
-pub const SCHEMA_COL_REVERSE_W: f32 = 92.0;
+pub const SCHEMA_COL_REVERSE_W: f32 = 108.0;
 pub const SCHEMA_COL_NAME_W: f32 = 160.0;
+/// Room for the heading "Column name" and a usual name.
+pub const SCHEMA_COL_NAME_MIN_W: f32 = 116.0;
 pub const SCHEMA_COL_RENAME_W: f32 = 120.0;
 pub const SCHEMA_COL_TYPE_W: f32 = 104.0;
 pub const SCHEMA_COL_TREAT_W: f32 = 104.0; // v6 D2 "Treat as"

@@ -518,7 +518,7 @@ pub fn check_date_column(name: &str, dtype: &DataType) -> Result<()> {
         DataType::Date | DataType::Datetime(_, _) => Ok(()),
         DataType::String => anyhow::bail!("'{}' is text. Set it to Date in Columns and types (D/M/Y) first.", name),
         other if other.is_numeric() => anyhow::bail!("'{}' is a number, not a date. Set it to Date in Columns and types (D/M/Y) first.", name),
-        other => anyhow::bail!("'{}' is {}, not a date. Set it to Date in Columns and types (D/M/Y) first.", name, other),
+        other => anyhow::bail!("'{}' is {}, not a date. Set it to Date in Columns and types (D/M/Y) first.", name, crate::model::type_word(other)),
     }
 }
 

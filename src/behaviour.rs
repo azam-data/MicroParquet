@@ -407,7 +407,7 @@ pub fn history_from_lazy(lf: polars::prelude::LazyFrame, date_col: &str, product
     }
     let dt = schema.get(balance_col).cloned().unwrap_or(DataType::Null);
     if !dt.is_numeric() {
-        bail!("The balance column '{}' is {}, not a number. Set it to a number in the schema first.", balance_col, dt);
+        bail!("The balance column '{}' is {}, not a number. Set it to a number in the schema first.", balance_col, crate::model::type_word(&dt));
     }
     let lf = crate::banking::ensure_date(lf, date_col).map_err(|e| anyhow::anyhow!("The history's date column: {:#}", e))?;
     let df = lf

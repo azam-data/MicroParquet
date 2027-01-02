@@ -126,7 +126,7 @@ fn b1_the_page_shape_switch_and_a_bookmark() {
     // + Bookmark: a name, Save; the Bookmarks select lists it
     click(&mut r, "Bookmark");
     click(&mut r, "Bookmark name");
-    assert_eq!(r.app.dashboard_ui.v6.bookmark.as_ref().map(|b| b.0.clone()).as_deref(), Some("Custom ALCO View 1"), "the prototype's default name");
+    assert_eq!(r.app.dashboard_ui.v6.bookmark.as_ref().map(|b| b.0.clone()).as_deref(), Some(super::v6::dashboard::words::new_bookmark(1).as_str()), "the prototype's default name");
     r.step(vec![egui::Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }]);
     r.step(vec![egui::Event::Text("Month end".into())]);
     r.draw(2);

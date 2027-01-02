@@ -2,7 +2,7 @@
 //! `micro_parquet::charts::layout` (one rectangle per mark, one per text, every collision checked);
 //! this file draws it with the egui painter at the window's scale, in light and dark, and adds the
 //! interaction: an outline and tooltip on the mark under the pointer, a crosshair with every series'
-//! value on lines and areas, and the Table view. It is not egui_plot: egui_plot cannot meet the mark
+//! value on lines and areas, and the Table view. The app draws it itself: egui_plot cannot meet the mark
 //! specs (rounded data-ends, 2 px gaps, collision-checked labels).
 
 use crate::ui::prelude::*;

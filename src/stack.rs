@@ -146,20 +146,85 @@ fn declared_orders(step: &TransformStep) -> Vec<(String, crate::sort_lists::Sort
         // Split date: its text parts are in the Calendar order of the step's own week start
         TransformStep::SplitDate { calendar, .. } => step.split_date_names().into_iter().filter_map(|(part, name)| part.sort_order(calendar).map(|o| (name, o))).collect(),
         // v6 T1: bin labels sort lowest edge first, not as text
-        TransformStep::BinColumn { new_col, edges, .. } => vec![(new_col.clone(), crate::sort_lists::SortOrder::List { name: "Bins".to_string(), values: crate::table_steps::bin_labels(edges), case_insensitive: false })],
+        TransformStep::BinColumn { new_col, edges, .. } => vec![(new_col.clone(), crate::sort_lists::SortOrder::List { name: BINS.to_string(), values: crate::table_steps::bin_labels(edges), case_insensitive: false })],
         // an unnumbered rate band column (W3): its labels in band order (a numbered one sorts as text)
         #[cfg(feature = "banking")]
         TransformStep::RateBand { band_def, new_col, .. } if !band_def.numbered => match band_def.band_order() {
-            Ok(values) => vec![(new_col.clone(), crate::sort_lists::SortOrder::List { name: "Rate bands".to_string(), values, case_insensitive: false })],
+            Ok(values) => vec![(new_col.clone(), crate::sort_lists::SortOrder::List { name: RATE_BANDS.to_string(), values, case_insensitive: false })],
             Err(_) => Vec::new(),
         },
         _ => Vec::new(),
     }
 }
 
+/// The names of the lists a step makes itself (no list of the user's).
+const BINS: &str = "Bins";
+const RATE_BANDS: &str = "Rate bands";
+
+/// An order taken from a step is the list of its labels on that day. When the step's edges change, the list becomes today's; an order
+/// the user chose stays.
+fn follow(order: &mut crate::sort_lists::SortOrder, field: &str, declared: &std::collections::HashMap<String, crate::sort_lists::SortOrder>) {
+    use crate::sort_lists::SortOrder::List;
+    if let (List { name, .. }, Some(now @ List { name: made, .. })) = (&*order, declared.get(field)) {
+        if name == made && (name == BINS || name == RATE_BANDS) {
+            *order = now.clone();
+        }
+    }
+}
+
+/// Pivots and sorts after a bin or band step take its labels as they are now.
+pub fn follow_step_labels(steps: &mut [TransformStep]) {
+    for i in 1..steps.len() {
+        let (before, rest) = steps.split_at_mut(i);
+        match rest.first_mut() {
+            Some(TransformStep::PivotTable { field_orders, .. }) if !field_orders.is_empty() => {
+                let declared = column_orders(before);
+                field_orders.iter_mut().for_each(|o| follow(&mut o.order, &o.field, &declared));
+            }
+            Some(TransformStep::SortRows { levels }) => {
+                let declared = column_orders(before);
+                levels.iter_mut().for_each(|l| follow(&mut l.order, &l.column, &declared));
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The same for a chart of a table with these steps.
+pub fn chart_follows_labels(mut spec: crate::charts::spec::ChartSpec, steps: &[TransformStep]) -> crate::charts::spec::ChartSpec {
+    let declared = column_orders(steps);
+    if !declared.is_empty() {
+        let category = spec.category.clone();
+        follow(&mut spec.order, &category, &declared);
+        for (field, order) in [(spec.series.clone(), &mut spec.series_order), (spec.facet.clone(), &mut spec.facet_order)] {
+            if let (Some(f), Some(o)) = (field, order.as_mut()) {
+                follow(o, &f, &declared);
+            }
+        }
+    }
+    spec
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Edges changed in the step: the order taken from it follows, a list of the user's does not.
+    #[test]
+    fn an_order_taken_from_a_bin_step_follows_its_edges() {
+        use crate::sort_lists::SortOrder;
+        let bin = |edges: Vec<f64>| TransformStep::BinColumn { column: "Rate".into(), new_col: "Band".into(), edges };
+        let sort = |order| TransformStep::SortRows { levels: vec![crate::models::SortLevel { column: "Band".into(), descending: false, order }] };
+        let order = |s: &[TransformStep]| column_orders(s)["Band"].clone();
+        let (old, new) = (order(&[bin(vec![6.0, 9.0])]), order(&[bin(vec![6.0, 9.0, 12.0])]));
+        let mut steps = vec![bin(vec![6.0, 9.0, 12.0]), sort(old)];
+        follow_step_labels(&mut steps);
+        assert!(matches!(&steps[1], TransformStep::SortRows { levels } if levels[0].order == new));
+        let own = SortOrder::List { name: "Mine".into(), values: vec!["< 6".into()], case_insensitive: true };
+        let mut steps = vec![bin(vec![6.0, 9.0, 12.0]), sort(own.clone())];
+        follow_step_labels(&mut steps);
+        assert!(matches!(&steps[1], TransformStep::SortRows { levels } if levels[0].order == own));
+    }
 
     fn count(lf: LazyFrame) -> Option<u32> {
         lf.select([len().alias("n")]).collect().ok()?.column("n").ok()?.u32().ok()?.get(0)

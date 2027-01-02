@@ -194,6 +194,8 @@ mod v6_t1_tests;
 #[cfg(test)]
 mod v6_refresh_tests;
 #[cfg(test)]
+mod v6_prerelease_tests;
+#[cfg(test)]
 mod v6_t2_tests;
 #[cfg(test)]
 mod v6_q4_tests;

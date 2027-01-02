@@ -1924,7 +1924,7 @@ pub fn pivot_table_text(t: &crate::dashboard::TableData, unit: crate::dashboard:
     let cols = t.df.get_columns();
     let value_k = |ci: usize| ci.checked_sub(t.label_columns);
     let headers = cols.iter().enumerate().map(|(ci, c)| match value_k(ci) {
-        Some(k) => heading_with_unit(c.name(), t.kind_of(k), unit),
+        Some(k) => heading_with_unit(&t.value_head(k, c.name()), t.kind_of(k), unit),
         None => c.name().to_string(),
     }).collect();
     let rows = (0..t.df.height())

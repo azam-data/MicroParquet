@@ -169,7 +169,7 @@ fn p4_range_consistency_allowed_values_and_uniqueness_on_two_columns() {
 fn p4_bad_rules_and_bad_columns_stop_with_a_message_that_names_the_fix() {
     let df = DataFrame::new(vec![Series::new("Name".into(), &["a"]), Series::new("Open".into(), &[1i64]), Series::new("When".into(), &[1i32]).cast(&DataType::Date).expect("date"), Series::new("Rate".into(), &[1.0f64])]).expect("frame");
     let run = |k: DqKind| format!("{:#}", run_scorecard(&df, &Default::default(), &DqRuleSet { rules: vec![DqRule { name: "r".into(), kind: k }], ..Default::default() }, &[]).expect_err("an error"));
-    assert!(run(DqKind::Range { column: "Name".into(), min: Some(0.0), max: None }).contains("is str, not a number") || run(DqKind::Range { column: "Name".into(), min: Some(0.0), max: None }).contains("not a number"));
+    assert!(run(DqKind::Range { column: "Name".into(), min: Some(0.0), max: None }).contains("is text, not a number") || run(DqKind::Range { column: "Name".into(), min: Some(0.0), max: None }).contains("not a number"));
     assert!(run(DqKind::Completeness { column: "Nope".into() }).contains("no column 'Nope'"));
     assert!(run(DqKind::Consistency { left: "Open".into(), op: DqCompare::Ge, right: "When".into() }).contains("same kind"));
     assert!(run(DqKind::Consistency { left: "Name".into(), op: DqCompare::Ge, right: "Name".into() }).contains("numbers or dates"));

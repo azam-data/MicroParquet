@@ -11,8 +11,8 @@ use micro_parquet::commands::CommandId;
 use micro_parquet::models::TransformStep;
 use micro_parquet::table_steps::WindowFunc;
 
-/// The prototype's names for the two bin presets and what they say they make.
-const PRESET_TEXT: [(&str, &str); 2] = [("ALCO Balance Tiers", "<25M \u{b7} 25M\u{2013}50M \u{b7} 50M\u{2013}100M \u{b7} \u{2265}100M"), ("Pricing Rate Bands", "<6% \u{b7} 6\u{2013}9% \u{b7} \u{2265}9%")];
+/// The prototype's names for the two bin presets and what they say they make (Pivotry, for any kind of work, leaves out "ALCO").
+const PRESET_TEXT: [(&str, &str); 2] = [(if micro_parquet::edition::HAS_BANKING { "ALCO Balance Tiers" } else { "Balance Tiers" }, "<25M \u{b7} 25M\u{2013}50M \u{b7} 50M\u{2013}100M \u{b7} \u{2265}100M"), ("Pricing Rate Bands", "<6% \u{b7} 6\u{2013}9% \u{b7} \u{2265}9%")];
 
 pub fn is_add_column(kind: CommandId) -> bool {
     matches!(kind, CommandId::CalcColumn | CommandId::BinColumn | CommandId::IndexColumn | CommandId::DuplicateColumn | CommandId::WindowColumn)

@@ -80,6 +80,17 @@ fn web_cells_over_several_rows_or_columns_keep_every_figure_under_its_heading_on
     assert!(r.notes.iter().any(|n| n.contains("Source: the bank")) && r.notes.iter().any(|n| n.contains("added up twice")), "{:?}", r.notes);
 }
 
+/// A row without cells uses up a row of the cell above it, and no cell reaches into the next part of the table, as in a browser.
+#[test]
+fn web_tall_cells_end_where_a_browser_ends_them() {
+    let head = "<table><thead><tr><th>Bank</th><th>No</th><th>Value</th></tr></thead>";
+    let g = tables(&format!("{head}<tr><td rowspan=2>A</td><td>1</td><td>10</td></tr><tr></tr><tr><td>B</td><td>2</td><td>20</td></tr></table>"));
+    assert_eq!(texts(&g[0]), [["Bank", "No", "Value"], ["A", "1", "10"], ["B", "2", "20"]]);
+    let g = tables(&format!("{head}<tbody><tr><td rowspan=5>A</td><td>1</td><td>10</td></tr></tbody><tbody><tr style='display:none'><td rowspan=0>B</td><td>2</td><td>20</td></tr><tr><td>3</td><td>30</td></tr></tbody><tfoot><tr><td>Total</td><td>6</td><td>60</td></tr></tfoot></table>"));
+    assert_eq!(texts(&g[0]), [["Bank", "No", "Value"], ["A", "1", "10"], ["B", "2", "20"], ["B", "3", "30"], ["Total", "6", "60"]]);
+    assert!(g[0].notes.iter().any(|n| n.contains("hides one row")), "{:?}", g[0].notes);
+}
+
 #[test]
 fn web_lines_that_name_the_rows_under_them_can_be_a_column() {
     use micro_parquet::web_import::columns::has_groups;
@@ -178,6 +189,8 @@ fn web_a_csv_or_json_address_is_a_table_too() {
     };
     let t = get("Bank,Amount\n\"A, B\",\"1,200\"\nC,5\n", "text/csv").expect("csv");
     assert_eq!((t[0].name.as_str(), texts(&t[0])), ("rates", vec![vec!["Bank", "Amount"], vec!["A, B", "1,200"], vec!["C", "5"]]));
+    let t = get("\n,\nBank,Amount\nA,1\n", "text/csv").expect("csv");
+    assert_eq!(texts(&t[0]), [["Bank", "Amount"], ["A", "1"]], "blank lines at the top are not the headings");
     let t = get("{\"ok\":true,\"data\":{\"rows\":[{\"id\":\"007\",\"v\":1.5},{\"id\":\"008\",\"v\":null}]}}", "application/json").expect("json");
     assert_eq!(t[0].name, "data rows");
     let r = ready(&t[0], 1, false, None).expect("ready");

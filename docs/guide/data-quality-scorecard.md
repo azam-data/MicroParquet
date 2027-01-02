@@ -80,7 +80,7 @@ Test: `guide_data_quality_scorecard`
 
 ## 9. Common messages and fixes
 
-- "The rule 'Rate is from 0 to 30': the column 'Rate' is str, not a number." Set the column's type in Columns and types.
+- "The rule 'Rate is from 0 to 30': the column 'Rate' is text, not a number." Set the column's type in Columns and types.
 - "There is no column 'X' in the table." The tab does not have it (it may have been renamed): choose the column again.
 - "The rule … compares a date ('Maturity') with a number …" Choose two columns of the same kind.
 - "Type validity reads the file's own columns": the type rule's column is not a column of the source after renames.

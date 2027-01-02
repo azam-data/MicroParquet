@@ -79,7 +79,7 @@ Test: `guide_rate_profile`
 
 ## 9. Common messages and fixes
 
-- "Rate column 'X' is String, not a number. Set it to a number in the schema first; a text rate cannot be put into bands." Re-open the file with the column set to Decimal, or use Set to Number.
+- "Rate column 'X' is text, not a number. Set it to a number in the schema first; a text rate cannot be put into bands." Re-open the file with the column set to Decimal, or use Set to Number.
 - "Column 'X' was not found. Choose the rate column of this rate profile." The column was renamed or dropped.
 - "'x' is not a number. Write the band edges as numbers in percent, like 0, 5, 7, 9, 12." Remove letters or % signs.
 - "The step of the rate bands must be more than 0." / "The end of the rate bands (a%) must be above the start (b%)." Correct the fixed-width fields.

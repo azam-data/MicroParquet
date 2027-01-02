@@ -39,8 +39,14 @@ pub struct AutoOrderWait {
 impl MicroParquetApp {
     /// The order the active tab's steps declare for a column (Split date parts, unnumbered rate bands).
     pub(crate) fn declared_order(&self, field: &str) -> Option<SortOrder> {
+        micro_parquet::engine::column_orders(self.steps_before_edited()?).remove(field)
+    }
+
+    /// The active tab's steps; while its pivot is edited, only those the pivot reads.
+    fn steps_before_edited(&self) -> Option<&[TransformStep]> {
         let tab = self.tabs.get(self.active_tab)?;
-        micro_parquet::engine::column_orders(&tab.steps).remove(field)
+        let n = self.editing.as_ref().filter(|e| e.tab_id == tab.id).map_or(tab.steps.len(), |e| e.index);
+        tab.steps.get(..n)
     }
 
     /// A field was added to `target`: its order from the steps now, or from its labels when the worker
@@ -49,8 +55,9 @@ impl MicroParquetApp {
         if let Some(o) = self.declared_order(field) {
             return Some(o);
         }
+        let steps = self.steps_before_edited()?.to_vec();
         let tab = self.tabs.get(self.active_tab)?;
-        let req = PivotValuesRequest { tab_id: tab.id, source: tab.source.clone(), steps: tab.steps.clone(), field: field.to_string(), temp_dir: self.paths.temp_dir.clone(), lookup: None };
+        let req = PivotValuesRequest { tab_id: tab.id, source: tab.source.clone(), steps, field: field.to_string(), temp_dir: self.paths.temp_dir.clone(), lookup: None };
         self.auto_order_waits.retain(|w| !(w.target == target && w.field == field));
         self.auto_order_waits.push(AutoOrderWait { tab_id: tab.id, field: field.to_string(), target: target.clone() });
         // one job per tab and field: two fields added one after the other are both read
@@ -81,6 +88,17 @@ impl MicroParquetApp {
 
     fn put_auto_order(&mut self, w: &AutoOrderWait, order: SortOrder) {
         match w.target {
+            // the Pivots page: the pivot is a step of its tab, which may no longer be the one in front
+            AutoTarget::Pivot if !self.pivot_builder.open => {
+                let here = self.tabs.get(self.active_tab).is_some_and(|t| t.id == w.tab_id);
+                if let Some((_, mut spec)) = self.active_pivot().filter(|_| here) {
+                    if (spec.rows.contains(&w.field) || spec.columns.contains(&w.field)) && !spec.field_orders.iter().any(|o| o.field == w.field) {
+                        let what = format!("Pivot: {} in {} order", w.field, order.label());
+                        spec.field_orders.push(PivotFieldOrder { descending: false, field: w.field.clone(), order });
+                        self.set_active_pivot_spec(spec, &what);
+                    }
+                }
+            }
             AutoTarget::Pivot => {
                 let spec = &mut self.pivot_builder.spec;
                 let in_spec = spec.rows.contains(&w.field) || spec.columns.contains(&w.field);

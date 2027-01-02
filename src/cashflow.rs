@@ -760,7 +760,7 @@ pub fn rows_from_lazy(lf: LazyFrame, spec: &CfInputSpec, settings: &CfSettings, 
     need_col(&spec.maturity_col, "maturity date")?;
     let dt = schema.get(spec.principal_col.as_str()).cloned().unwrap_or(DataType::Null);
     if !dt.is_numeric() {
-        bail!("Cash flows: the outstanding column '{}' is {}, not a number. Set it to a number in the schema first.", spec.principal_col, dt);
+        bail!("Cash flows: the outstanding column '{}' is {}, not a number. Set it to a number in the schema first.", spec.principal_col, crate::model::type_word(&dt));
     }
     let with_interest = settings.mode.with_interest();
     if with_interest && given(&spec.rate_col).is_none() {

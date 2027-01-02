@@ -28,7 +28,7 @@ pub mod words {
     pub const BROWSER_TIP: &str = "For a page that fills its tables in after it opens. Edge or Chrome opens it out of sight, without your sign-ins. Without the tick this is done only when the page has no table otherwise.";
     pub const LEAD: &str = "Paste the address of a page with a table and press Load. Every table on it is listed here. A link to a CSV, JSON or Excel file works too. Pages that ask for a sign-in can't be read.";
     pub const LOADING: &str = "Loading\u{2026} The bar below has Cancel.";
-    pub const ONLINE: &str = "Goes online only when you press Load or Update.";
+    pub const ONLINE: &str = "Goes online only when you press Load, Update or Refresh.";
     pub const TABLES: &str = "Tables found";
     pub const PREVIEW: &str = "First rows";
     pub const NAME: &str = "Table name";

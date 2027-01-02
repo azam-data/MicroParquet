@@ -72,7 +72,7 @@ impl MicroParquetApp {
     }
 
     /// One page's state as commands, or why it cannot be written.
-    fn page_state_text(&self, page: &str) -> anyhow::Result<String> {
+    pub(crate) fn page_state_text(&self, page: &str) -> anyhow::Result<String> {
         match page {
             "Model" => mo::write_state(&self.model_page_state(), &self.page_names()),
             "Measures" => mc::write_state(&self.measures_page_state(), &self.page_names()),

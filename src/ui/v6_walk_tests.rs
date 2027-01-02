@@ -33,7 +33,7 @@ pub(super) struct Walk {
     log: bool,
 }
 
-const PAGES: [(&str, Panel6); 9] = [
+const PAGES: [(&str, Panel6); 10] = [
     ("Home", Panel6::Home),
     ("Data", Panel6::Data),
     ("Model", Panel6::Model),
@@ -43,6 +43,7 @@ const PAGES: [(&str, Panel6); 9] = [
     ("KPIs", Panel6::Kpis),
     ("Dashboard", Panel6::DashboardStudio),
     ("Report", Panel6::ReportStudio),
+    ("Slides", Panel6::Slides),
 ];
 
 impl Walk {
