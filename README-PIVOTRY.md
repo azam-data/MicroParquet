@@ -2,9 +2,9 @@
 
 **Offline BI for people who outgrew Excel pivots.**
 
-Pivotry is a fast, single-file desktop BI workstation built in Rust on Polars and egui. It opens spreadsheets, CSVs, Parquet files, JSON/NDJSON, HTML tables, and folders of files on an ordinary 8 GB laptop—with no server, no account, no internet connection, and no telemetry.
+Pivotry is a fast, single-file desktop BI workstation built in Rust on Polars and egui. It opens spreadsheets, CSVs, Parquet files, JSON/NDJSON, HTML tables, and folders of files on an ordinary 8 GB laptop—with no server, no account, no internet connection needed, and no telemetry.
 
-> **Project promise — nothing leaves the machine.** Pivotry is 100% offline. Every data source is imported as a local snapshot; every chart, dashboard, HTML export, PowerPoint deck, and vector PDF is generated locally on your computer.
+> **Project promise — nothing leaves the machine.** Pivotry works offline. It goes online only when you ask it to fetch a table from a web page ("From web"). Every data source is imported as a local snapshot; every chart, dashboard, HTML export, PowerPoint deck, and vector PDF is generated locally on your computer.
 >
 > **Strict about bad data ("fail loudly").** Blank, zero, text-in-a-number-column, merged Excel cells, and ambiguous dates are shown plainly—never silently turned into zero.
 
@@ -16,7 +16,7 @@ No step is compulsory. Many users only do **Connect → Explore → Share**.
 
 | Step | What you do | Where it lives |
 | --- | --- | --- |
-| **Connect** | Open CSV, Parquet, Excel (`.xlsx`), JSON/NDJSON, HTML `<table>` files, clipboard pastes, or a folder of files—or start from one of 3 built-in offline sample datasets. | **Home** & **Data** |
+| **Connect** | Open CSV, Parquet, Excel (`.xlsx`), JSON/NDJSON, HTML `<table>` files, tables of a web page, clipboard pastes, or a folder of files—or start from one of 3 built-in offline sample datasets. | **Home** & **Data** |
 | **Explore** | Click **Explore this table** for an instant, reconciled 6–12 tile starter dashboard with distributions, trends, top movers, and outliers. | **Data** & **Dashboard studio** |
 | **Prepare** | Clean and shape tables with recorded, undoable steps (filter, sort, join, stack, calc/conditional columns, SQL editor, name normaliser) and exportable Python recipes. | **Data** |
 | **Model** | Optionally link tables, check duplicate keys, configure a shared calendar, and define reusable **Measures** (Stock, Flow, Ratio) with time-intelligence presets and Red/Amber/Green target bands. | **Model** & **Measures** |

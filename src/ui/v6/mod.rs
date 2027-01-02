@@ -577,13 +577,14 @@ pub mod words {
         pub const SAMPLE_TIP: &str = "Load this sample table (offline)";
         pub const WHATS_NEW_TITLE: &str = "What's new in this version";
         pub const WHATS_NEW_HEAD: &str = "The main changes";
-        pub const ADDED: [(&str, &str); 6] = [
-            ("Slicers", "Put lists, buttons and number or date ranges on a dashboard page. Every card that reads the same table follows."),
-            ("A project with its data", "One locked file with the project and its data files. A colleague opens it with the password and keeps working."),
-            ("A protected viewer file", "One locked file for readers: your dashboard pages and the totals they need, without the rows."),
-            ("Less waiting", "A change in a pivot shows at once, big files open faster, and an export no longer holds up the screen."),
-            ("Everyday charts", "Smooth and stepped lines, rounded bars, pies and half donuts, and a colourful palette you can choose per chart."),
-            ("Closing balances", "Charts, cards and pivots now read a balance on the same date. A pivot filtered by month shows that month's balance."),
+        pub const ADDED: &[(&str, &str)] = &[
+            ("Tables from the web", "Give the address of a page and pick a table. Refresh reads the page again and adds or corrects rows."),
+            #[cfg(feature = "banking")]
+            ("Bangladesh Bank reports", "Fetch five published reports into tables that grow each month, with a ready project of charts and a dashboard."),
+            ("Refresh on every page", "Refresh works the open page out again. Refresh all reads every file and web table, and names what it could not update."),
+            ("Steps you can edit", "Bin, Index, Rank, Split, Keep rows and Unpivot steps open filled in and are saved in place."),
+            ("Recovery after a crash", "Unsaved work is copied about once a minute. If the app stops, the next start offers it."),
+            ("Division by zero is blank", "It was \"inf\" before. In SQL, a sum of only blanks is blank too, not 0."),
         ];
     }
 

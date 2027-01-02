@@ -16,7 +16,7 @@ pub fn render_whats_new(ctx: &egui::Context, open: &mut bool) {
         ui.spacing_mut().item_spacing.y = theme::NEW_BULLET_GAP;
         ui.label(theme::semibold(w::WHATS_NEW_HEAD).size(theme::TEXT_CONTROL).color(c.text));
         ui.add_space(theme::NEW_HEAD_GAP - theme::NEW_BULLET_GAP);
-        for (title, line) in w::ADDED {
+        for (title, line) in w::ADDED.iter().copied() {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 // the list's bullet hangs in its `pl-4`
