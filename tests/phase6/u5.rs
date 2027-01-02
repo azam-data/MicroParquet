@@ -174,7 +174,7 @@ fn u5_a_text_value_column_with_sum_is_refused_naming_its_type_and_other_mistakes
     let df = book();
     let err = compute_chart(df.clone().lazy(), &spec("Term Period", Some("Risk"), ChartAgg::Sum)).expect_err("text value");
     let m = format!("{err:#}");
-    assert!(m.contains("'Risk'") && m.contains("Text") && m.contains("Sum") && m.contains("Count"), "{m}");
+    assert!(m.contains("'Risk' is text") && m.contains("Sum") && m.contains("Count"), "{m}");
     let err = compute_chart(df.clone().lazy(), &spec("Term Period", None, ChartAgg::Sum)).expect_err("no value");
     assert!(format!("{err:#}").contains("Value column"));
     let err = compute_chart(df.clone().lazy(), &spec("Nope", Some("Balance"), ChartAgg::Sum)).expect_err("no category");
@@ -184,7 +184,7 @@ fn u5_a_text_value_column_with_sum_is_refused_naming_its_type_and_other_mistakes
     assert!(format!("{:#}", compute_chart(df.clone().lazy(), &s).expect_err("same column")).contains("same as the Category"));
     // a date as the value
     let d = DataFrame::new(vec![Series::new("K".into(), &["a"]), dates("When", &["2026-01-01"])]).expect("frame");
-    assert!(format!("{:#}", compute_chart(d.lazy(), &spec("K", Some("When"), ChartAgg::Sum)).expect_err("date")).contains("a Date"));
+    assert!(format!("{:#}", compute_chart(d.lazy(), &spec("K", Some("When"), ChartAgg::Sum)).expect_err("date")).contains("a date"));
 }
 
 #[test]
