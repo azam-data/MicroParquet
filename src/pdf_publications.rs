@@ -245,7 +245,7 @@ pub(crate) fn is_month_word(w: &str) -> bool {
 }
 
 /// "01-04", "26-31": a range of days in a month.
-fn is_day_range(w: &str) -> bool {
+pub(crate) fn is_day_range(w: &str) -> bool {
     let w = w.trim_end_matches(',');
     let Some((a, b)) = w.split_once('-') else { return false };
     match (a.parse::<u32>(), b.parse::<u32>()) {
@@ -264,7 +264,7 @@ fn is_period_heading(text: &str) -> bool {
 /// first row with at least `min_value_cols` period headings. Every box of that row right of the
 /// first heading must be a heading too; their centres set the value columns, the label column
 /// takes everything to their left.
-fn columns_from_headings(recipe: &PdfTableRecipe, auto: &AutoColumns, page: usize, page_boxes: &[&PdfTextBox]) -> Result<Vec<ColumnBand>> {
+pub(crate) fn columns_from_headings(recipe: &PdfTableRecipe, auto: &AutoColumns, page: usize, page_boxes: &[&PdfTextBox]) -> Result<Vec<ColumnBand>> {
     let mut sorted: Vec<&PdfTextBox> = page_boxes.to_vec();
     sorted.sort_by(|a, b| b.y.partial_cmp(&a.y).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal)));
     let mut rows: Vec<Vec<&PdfTextBox>> = Vec::new();
@@ -1940,12 +1940,12 @@ pub fn run_recipe(
         let page = first_anchor_page(recipe, boxes).ok_or_else(|| {
             anyhow::anyhow!("Layout changed for recipe '{}': required anchors {:?} were not found on any page", recipe.id, recipe.anchors)
         })?;
-        let page_boxes: Vec<&PdfTextBox> = boxes.iter().filter(|b| b.page == page).collect();
         let mut fixed = recipe.clone();
-        fixed.columns = columns_from_headings(recipe, auto, page, &page_boxes)?;
         fixed.auto_columns = None;
         fixed.rules.numbers_not_in_labels = true;
-        return run_recipe(&fixed, boxes, issue);
+        let (columns, flat) = crate::pdf_straight::columns(recipe, auto, page, boxes)?;
+        fixed.columns = columns;
+        return run_recipe(&fixed, flat.as_deref().unwrap_or(boxes), issue);
     }
     if recipe.columns.len() < 2 {
         bail!("Recipe '{}' must define at least 2 columns (label + >=1 value column)", recipe.id);

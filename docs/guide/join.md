@@ -32,6 +32,8 @@ Adds columns from one open tab to another by matching one or more key columns (f
 6. Tick "Keep first row per key" only if the right side may repeat a key and the first row is acceptable.
 7. Click "Merge into a new table". The new tab is titled "Join(left+right)".
 
+The new table follows its two tables. When you change their steps, **Refresh** turns blue; press it, or **Refresh all**, to make the joined table again. Your own steps on it stay. Tables made with Append and by the summary tools work the same way.
+
 ## 6. What you get
 
 A new tab with the left columns and the right columns (key once). For a left join, every left row appears once; left rows with no match get blanks. The status bar shows rows and totals of the left side and the result, and how many right keys were duplicated and dropped.

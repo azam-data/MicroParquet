@@ -28,11 +28,17 @@ A fresh read of the whole code, a walk over every page and about 29 windows in l
 ## Removed
 - The unused `egui_plot` dependency.
 
-## Left as it is (listed for the owner)
-- "Send to Slides" is missing on the KPI cards page.
-- A weighted average measure starts as the "Stock" kind.
-- Maths ÷ 0 shows "inf"; SQL `SUM` over only blanks gives 0.
-- There is no recovery copy of an unsaved project.
-- Joined, appended and summarised tables keep their source's steps as they were when made.
-- Web tables inside a project saved with its data are not fetched by Refresh all (the status line says so).
-- The "PDF publication" recipe for bank-wise remittance refuses the December 2026 layout; the Bangladesh Bank fetcher reads it.
+## The seven points added (the owner, 2 January 2027: "I want them all in this release")
+- **Send to Slides on the KPI cards page** sends the selected card (the page always has one selected), as on the other pages. One undo step. Not in the prototype, which has no Slides page; it is the same button as "Send to Dashboard".
+- **Recovery copy** (`src/recovery.rs`, `src/ui/v6/recovery.rs`). While work is unsaved, an ordinary project file of it is written about once a minute to `portable_data/recovery/`, on a thread of its own. It goes when the work is saved or the app closes normally. After a crash the next start offers it: Open it, Delete it, Ask me next time. It opens as a new, unsaved project, so the person's own file is never written over.
+  - It holds steps, pages and typed code, no rows of data. Files are not hashed for it.
+  - Tables that are in no file of the person's (an Excel sheet, a pasted table, a query result) can't be in it, as in an ordinary save. The window names them.
+  - A project saved with its data has no recovery copy: the copy would be without the password.
+- **Division by zero** is blank in the maths step, in SQL and in the exported Python. **SQL SUM of only blanks** is blank, not 0 (`vendor/README.md`).
+- **A weighted average measure** is no longer called a stock or a flow. Its two kinds read "Rate on the last date" and "Rate over every date". On a table with a snapshot date it still starts on the last date; on other tables it is worked out on every row. The prototype shows "Ratio" for it. Starting there on a table of month-ends would mix all months into one rate, so the number was kept and the words were changed.
+- **Joined, appended and summarised tables** (`src/ui/v6/derived.rs`) follow the steps of the tables they were made from, when Refresh or Refresh all is pressed, as pivots do. Refresh turns blue when one is behind. A table that can't be made again stays as it was and is named. "Split into master tables" works from files and is not changed by this.
+  - Also fixed: a project saved while such a table was behind left that table out. It is saved now, and is made from its tables as they are when the project opens.
+- **Web tables in a project saved with its data** are fetched by Refresh all. Such a file holds the small recipe of each web table and has format 2; without a web table it stays format 1, and format 1 keeps opening. What was fetched counts as an unsaved change.
+  - Found on the way (MicroParquet): a Bangladesh Bank master file without its report tables beside it was passed over in silence by Refresh all. It is named now.
+- **The PDF recipe for bank-wise remittance** reads the layout used since December 2026, with headings and figures on several heights (`src/pdf_straight.rs`). Tested on the bank's report of 1-26 December: banks add up to the sub totals and the grand total. Anything it does not understand is still refused.
+- Found on the way: Undo and Redo in the Ctrl+K search were greyed on every page but Data.

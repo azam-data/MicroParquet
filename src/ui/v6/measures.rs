@@ -34,6 +34,9 @@ pub mod words {
     pub const ACROSS: &str = "Across dates:";
     pub const DATE_COLUMN: &str = "Date column:";
     pub const DATE_FROM_NAMES: &str = "Chosen from the column names";
+    pub const RATE_LAST: &str = "Rate on the last date";
+    pub const RATE_ALL: &str = "Rate over every date";
+    pub const RATE_NOTE: &str = "The last date uses only that day's balances. Every date weighs each row of the table, so all months count. Rates are never added up.";
     pub const KIND_NOTE: &str = "A stock is never added up across dates. Rates use a balance-weighted average.";
     pub const PRESETS: &str = "Auto-Generate Time Intelligence Presets";
     pub const RAG: &str = "Enable red / amber / green targets";
@@ -79,6 +82,8 @@ pub struct MeasuresPageUi {
     pub new_draft: bool,
     /// The kind of value was pressed for this new measure: it is not suggested from the formula any more.
     pub kind_picked: bool,
+    /// The kind the app gave the new measure from its formula; another formula gives another.
+    pub kind_given: Option<MeasureKind>,
     /// "How is this worked out?" is shown under the card.
     pub show_explain: bool,
     /// The value of every formula measure on the open table (on the worker), why one could not be worked out, and what it was for.
@@ -495,8 +500,19 @@ fn editor(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &MeasuresView, selected
         let cy = yy + row_h / 2.0;
         let mut x = r.left();
         let kind_on = editable && model.is_none();
+        // a weighted rate is no stock: its ticks say which dates it reads
+        let rate = |c: &str| view.roles.is_rate(c);
+        let is_rate = model.is_none() && micro_parquet::formula_measures::parse_formula(&state.formula_input).is_ok_and(|e| micro_parquet::formula_measures::gives_a_rate(&e, &rate));
+        let kind = kind_from_formula(state, view).unwrap_or(state.draft_measure.kind);
         for k in MeasureKind::ALL {
-            let (kr, clicked) = ticked(ui, x, cy, k.label(), theme::MEAS_ROW_TEXT, egui::FontFamily::Proportional, state.draft_measure.kind == k, true, kind_on, id.with(("kind", k.word())), m);
+            let name = match k {
+                MeasureKind::Stock if is_rate => words::RATE_LAST,
+                MeasureKind::Ratio if is_rate => words::RATE_ALL,
+                // (a measure saved as a flow before keeps its tick)
+                MeasureKind::Flow if is_rate && kind != k => continue,
+                _ => k.label(),
+            };
+            let (kr, clicked) = ticked(ui, x, cy, name, theme::MEAS_ROW_TEXT, egui::FontFamily::Proportional, kind == k, true, kind_on, id.with(("kind", k.word())), m);
             state.measures_page.rects.push((format!("Kind {}", k.word()), kr));
             if clicked {
                 state.draft_measure.kind = k;
@@ -506,7 +522,7 @@ fn editor(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &MeasuresView, selected
         }
         let across = match model {
             Some(e) => e.across,
-            None => (state.draft_measure.kind == MeasureKind::Stock).then_some(state.draft_measure.across_dates),
+            None => (kind == MeasureKind::Stock && !is_rate).then_some(state.draft_measure.across_dates),
         };
         if let Some(a) = across {
             x += theme::MEAS_ACROSS_GAP;
@@ -548,7 +564,7 @@ fn editor(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &MeasuresView, selected
             }
         }
         yy += row_h + theme::MEAS_NOTE_GAP;
-        let note = if model.is_some() { format!("{} {}", words::KIND_NOTE, words::KIND_FOLLOWS) } else { words::KIND_NOTE.to_string() };
+        let note = if model.is_some() { format!("{} {}", words::KIND_NOTE, words::KIND_FOLLOWS) } else if is_rate { words::RATE_NOTE.to_string() } else { words::KIND_NOTE.to_string() };
         let g = ui.fonts_mut(|f| f.layout(note, egui::FontId::proportional(theme::MEAS_NOTE), c.muted, r.width()));
         let gh = g.size().y.max(line_h(theme::MEAS_NOTE));
         ui.painter().galley(egui::pos2(r.left(), yy), g, c.muted);
@@ -664,25 +680,35 @@ fn suggest_percent(state: &mut Shell6Ui, view: &MeasuresView) {
     }
 }
 
-/// A new measure that adds up a balance (or weighs a rate by one) starts as a Stock on a table with a snapshot date: a balance is
-/// never added across dates. A kind the user pressed is left alone, and so is a formula that also reads another amount.
-fn suggest_stock(state: &mut Shell6Ui, view: &MeasuresView) {
-    if state.measure_selected.is_some() || state.measures_page.kind_picked || state.draft_measure.kind != MeasureKind::default() {
-        return;
+/// The kind a new measure starts with. One that adds up a balance (or weighs a rate by one) is a Stock on a table with a snapshot date:
+/// a balance is never added across dates. Any other rate is worked out on every row. A formula that also reads another amount is a flow.
+/// `None`: the measure is saved already, or the user picked its kind.
+fn kind_from_formula(state: &Shell6Ui, view: &MeasuresView) -> Option<MeasureKind> {
+    let (kind, given) = (state.draft_measure.kind, state.measures_page.kind_given);
+    if state.measure_selected.is_some() || state.measures_page.kind_picked || (kind != MeasureKind::default() && Some(kind) != given) {
+        return None;
     }
-    let Ok(expr) = micro_parquet::formula_measures::parse_formula(&state.formula_input) else { return };
+    let Ok(expr) = micro_parquet::formula_measures::parse_formula(&state.formula_input) else { return Some(MeasureKind::default()) };
     let read: Vec<String> = micro_parquet::formula_measures::referenced_columns(&Default::default(), &expr);
     let own = |c: &String| c.rsplit(" \u{b7} ").next().unwrap_or(c).to_string();
     let balance = read.iter().any(|c| view.roles.is_balance(&own(c)));
     if balance && read.iter().all(|c| view.roles.is_balance(&own(c)) || view.roles.is_rate(&own(c))) && micro_parquet::measures::snapshot_column(view.date_columns, None).is_some() {
-        state.draft_measure.kind = MeasureKind::Stock;
+        return Some(MeasureKind::Stock);
+    }
+    let rate = micro_parquet::formula_measures::gives_a_rate(&expr, &|c: &str| view.roles.is_rate(c));
+    Some(if rate { MeasureKind::Ratio } else { MeasureKind::default() })
+}
+
+fn suggest_kind(state: &mut Shell6Ui, view: &MeasuresView) {
+    if let Some(k) = kind_from_formula(state, view) {
+        (state.draft_measure.kind, state.measures_page.kind_given) = (k, Some(k));
     }
 }
 
 /// "▶ Test live": the formula in the editor, worked out on the open table (not saved).
 fn test_live(state: &mut Shell6Ui, view: &MeasuresView, action: &mut Option<MeasuresAction>) {
     suggest_percent(state, view);
-    suggest_stock(state, view);
+    suggest_kind(state, view);
     match state.build_draft_meta() {
         Err(why) => state.formula_preview = Some(format!("Error: {why}")),
         Ok(_) if !view.has_active_table => state.formula_preview = Some(format!("Error: {}", words::NEEDS_TABLE)),
@@ -716,7 +742,7 @@ fn footer(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &MeasuresView, selected
     let mut rects = std::mem::take(&mut state.measures_page.rects);
     if put(ui, words::SAVE, Look::Primary, ro, &mut rects).0 {
         suggest_percent(state, view);
-        suggest_stock(state, view);
+        suggest_kind(state, view);
         match state.build_draft_meta() {
             Err(why) => state.formula_preview = Some(format!("Error: {why}")),
             Ok(meta) => {

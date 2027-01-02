@@ -83,11 +83,22 @@ pub struct Ask {
     pub folder: PathBuf,
 }
 
+/// The files made from the reports' tables.
+const MADE: [&str; 4] = [CHANGES_FILE, super::master::MASTER_FILE, super::master::LATEST_FILE, super::master::HEADLINE_FILE];
+
+/// The names of those of `files` that are made from the reports' tables while none of these is beside them (a project saved with its
+/// data holds only the files it reads), so nothing can bring them up to date.
+pub fn without_reports(files: &[PathBuf]) -> Vec<String> {
+    let alone = |f: &&PathBuf| f.parent().is_some_and(|d| !Report::ALL.into_iter().any(|r| d.join(r.file()).is_file()));
+    let name = |f: &PathBuf| f.file_name().and_then(|n| n.to_str()).filter(|n| MADE.contains(n)).map(|_| f.file_stem().unwrap_or_default().to_string_lossy().into_owned());
+    files.iter().filter(alone).filter_map(name).collect()
+}
+
 /// What has to be fetched to bring `files` up to date, one fetch for each folder they are in; files of other kinds are passed over.
 /// A file made from several reports needs every report whose table is there. Issues are looked for from two months before the oldest
 /// of those tables was written, so that none that came out meanwhile is missed.
 pub fn asks_for(files: &[PathBuf]) -> Vec<Ask> {
-    let made = [CHANGES_FILE, super::master::MASTER_FILE, super::master::LATEST_FILE, super::master::HEADLINE_FILE];
+    let made = MADE;
     let mut out: Vec<Ask> = Vec::new();
     for f in files {
         let (Some(folder), Some(name)) = (f.parent(), f.file_name().and_then(|n| n.to_str())) else { continue };

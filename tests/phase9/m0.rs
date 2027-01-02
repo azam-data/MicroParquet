@@ -224,7 +224,7 @@ fn csv_source(path: &Path) -> TabSource {
 }
 
 fn snap(id: u64, key: &str, title: &str, source: TabSource) -> TabSnapshot {
-    TabSnapshot { id, key: Some(key.into()), title: title.into(), nickname: None, source, steps: vec![], exec_steps: 0, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None }
+    TabSnapshot { id, key: Some(key.into()), title: title.into(), nickname: None, source, steps: vec![], exec_steps: 0, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None, made: None }
 }
 
 struct Rig {

@@ -8,6 +8,7 @@
 use crate::jobs::JobCtx;
 use crate::project::{file_stamp, locate, project_dir_of, FileRef, Project, ProjectTab, Recipe};
 use crate::viewer_file::crypt::{self, LockError};
+use crate::web_import::saved::recipe_path;
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -18,7 +19,10 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 /// Raised when what is inside changes. A newer file is refused with "Update the app". The project in it has its own number.
-pub const FORMAT: u32 = 1;
+/// 2: a data file that came from the web has its update recipe with it. A project without one is still written as 1, so that the app
+/// of the earlier release opens it.
+pub const FORMAT: u32 = 2;
+const WITHOUT_WEB: u32 = 1;
 
 /// The endings: MicroParquet's and Pivotry's. Each app opens both.
 pub const ENDINGS: [&str; 2] = ["mpfull", "pvfull"];
@@ -49,6 +53,23 @@ struct Manifest {
     /// The app and version that saved it.
     app: String,
     files: Vec<Held>,
+}
+
+/// Format 2: also the update recipes of the tables from the web.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+struct ManifestWeb {
+    format: u32,
+    app: String,
+    files: Vec<Held>,
+    web: Vec<WebRecipe>,
+}
+
+/// The small file beside a table from the web (`web_import::saved`): its page, which table, and how to update it.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+struct WebRecipe {
+    /// The data file it belongs to, as the project calls it.
+    path: String,
+    text: String,
 }
 
 /// A data file inside.
@@ -187,9 +208,12 @@ pub fn save(path: &Path, project: &Project, password: &str, ctx: &JobCtx) -> Res
         }
         zip.start_file(PROJECT, packed).with_context(no_room)?;
         zip.write_all(inside.to_json()?.as_bytes()).with_context(no_room)?;
-        let manifest = Manifest { format: FORMAT, app: format!("{} {}", crate::edition::APP_NAME, crate::edition::APP_VERSION), files: files.iter().map(|f| f.held.clone()).collect() };
+        let app = format!("{} {}", crate::edition::APP_NAME, crate::edition::APP_VERSION);
+        let held: Vec<Held> = files.iter().map(|f| f.held.clone()).collect();
+        let web = web_recipes(&files)?;
+        let manifest = if web.is_empty() { serde_json::to_vec(&Manifest { format: WITHOUT_WEB, app, files: held })? } else { serde_json::to_vec(&ManifestWeb { format: FORMAT, app, files: held, web })? };
         zip.start_file(MANIFEST, packed).with_context(no_room)?;
-        zip.write_all(&serde_json::to_vec(&manifest)?).with_context(no_room)?;
+        zip.write_all(&manifest).with_context(no_room)?;
         let mut out = zip.finish().with_context(no_room)?.into_inner().and_then(|w| w.finish()).with_context(no_room)?;
         out.flush().with_context(no_room)?;
         let f = out.into_inner().map_err(|e| anyhow!("{}: {e}", no_room()))?;
@@ -198,6 +222,18 @@ pub fn save(path: &Path, project: &Project, password: &str, ctx: &JobCtx) -> Res
         Ok(f.metadata().with_context(no_room)?.len())
     })?;
     Ok(Saved { bytes, missing })
+}
+
+fn web_recipes(files: &[Source]) -> Result<Vec<WebRecipe>> {
+    let mut out = Vec::new();
+    for f in files {
+        let at = recipe_path(&f.at);
+        if at.is_file() {
+            let text = std::fs::read_to_string(&at).with_context(|| format!("{}, which says how to update a table from the web, could not be read", at.display()))?;
+            out.push(WebRecipe { path: f.held.path.clone(), text });
+        }
+    }
+    Ok(out)
 }
 
 fn piece_name(file: usize, piece: usize) -> String {
@@ -229,20 +265,34 @@ pub fn open(path: &Path, password: &str, temp_dir: &Path, ctx: &JobCtx) -> Resul
     if which.format > FORMAT {
         bail!("This project was saved by a newer version of the app. Update the app, then open it again.");
     }
-    let manifest: Manifest = serde_json::from_slice(&facts).map_err(|_| damaged())?;
+    let (held, web) = if which.format == WITHOUT_WEB {
+        (serde_json::from_slice::<Manifest>(&facts).map_err(|_| damaged())?.files, Vec::new())
+    } else {
+        let m: ManifestWeb = serde_json::from_slice(&facts).map_err(|_| damaged())?;
+        (m.files, m.web)
+    };
     let project = String::from_utf8(text(PROJECT)?).map_err(|_| damaged())?;
     let mut project = Project::from_json(&project, &path.display().to_string())?;
 
-    let total: u64 = manifest.files.iter().map(|f| f.size).sum();
+    let total: u64 = held.iter().map(|f| f.size).sum();
     let folder = new_folder(temp_dir)?;
     let mut places: BTreeMap<String, PathBuf> = BTreeMap::new();
     let mut done = 0u64;
-    for (i, held) in manifest.files.iter().enumerate() {
+    let mut names: Vec<Vec<String>> = Vec::new();
+    for (i, held) in held.iter().enumerate() {
         let no_room = || format!("The data file {} could not be unpacked to {}. This project needs about {} MB of free disk space while it is open", held.name, folder.0.display(), total.div_ceil(1 << 20));
-        // a folder of its own: two files may have the same name
-        let dir = folder.0.join((i + 1).to_string());
+        // together, as Refresh all looks for the tables of one fetch in one folder; two files of one name in folders of their own (the
+        // ending apart: the recipe of a table from the web is found by the name without it)
+        let name = crate::paths::sanitize_file_name(&held.name);
+        let bare = crate::web_import::saved::stem(Path::new(&name)).to_lowercase();
+        let n = names.iter().position(|d| !d.contains(&bare)).unwrap_or(names.len());
+        match names.get_mut(n) {
+            Some(d) => d.push(bare),
+            None => names.push(vec![bare]),
+        }
+        let dir = folder.0.join((n + 1).to_string());
         std::fs::create_dir_all(&dir).with_context(no_room)?;
-        let at = dir.join(crate::paths::sanitize_file_name(&held.name));
+        let at = dir.join(name);
         let mut out = File::create(&at).with_context(no_room)?;
         let mut size = 0u64;
         for k in 0..held.pieces {
@@ -264,6 +314,10 @@ pub fn open(path: &Path, password: &str, temp_dir: &Path, ctx: &JobCtx) -> Resul
         // its own date, so the app says when the data is from
         let _ = out.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(held.modified.max(0) as u64));
         places.insert(held.path.clone(), at);
+    }
+    for w in &web {
+        let at = places.get(&w.path).ok_or_else(damaged)?;
+        std::fs::write(recipe_path(at), &w.text).with_context(|| format!("The folder {} could not be written to", folder.0.display()))?;
     }
     for tab in &mut project.tabs {
         each_file(tab, &mut |f| {

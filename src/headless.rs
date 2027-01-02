@@ -328,8 +328,8 @@ mod tests {
         std::fs::write(&loans, "ACNO,BAL,PROD\nL1,100,SB\nL2,50,TD\nL3,25,TD\n").expect("csv");
         let source = TabSource::SingleFile { path: loans.clone(), is_parquet: false, config: micro_parquet::engine::auto_detect_smart_schema(&loans).expect("schema") };
         let snaps = vec![
-            micro_parquet::project::TabSnapshot { id: 1, key: None, title: "Loans".into(), nickname: None, source: source.clone(), steps: vec![], exec_steps: 0, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None },
-            micro_parquet::project::TabSnapshot { id: 2, key: None, title: "Loans 2".into(), nickname: None, source, steps: vec![TransformStep::SelectAndReorderColumns { cols: vec!["ACNO".into(), "BAL".into()] }], exec_steps: 1, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None },
+            micro_parquet::project::TabSnapshot { id: 1, key: None, title: "Loans".into(), nickname: None, source: source.clone(), steps: vec![], exec_steps: 0, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None, made: None },
+            micro_parquet::project::TabSnapshot { id: 2, key: None, title: "Loans 2".into(), nickname: None, source, steps: vec![TransformStep::SelectAndReorderColumns { cols: vec!["ACNO".into(), "BAL".into()] }], exec_steps: 1, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None, made: None },
         ];
         let pfile = root.join("work.mpproj");
         let saved = micro_parquet::project::build_project(&snaps, Some(1), &root, &paths, &mut Default::default()).expect("builds");

@@ -93,6 +93,7 @@ Test: `guide_sql_editor`
 
 ## 10. Limits and assumptions
 
+- A division by zero, and a SUM of only blank cells, give a blank. They do not give "inf" or 0.
 - The query sees the table after the steps that run before it; a step you add later changes what a later query sees.
 - Only the SQL that the built-in engine understands works (SELECT with WHERE, GROUP BY, ORDER BY, joins of columns of the same table, and common functions).
 - The check builds the query on the table's columns; it does not read the data, so a value that fails at run time shows as a broken step.

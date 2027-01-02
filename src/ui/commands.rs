@@ -194,8 +194,8 @@ impl MicroParquetApp {
         cmds::CommandState {
             tabs: self.tabs.len(),
             result_tab: tab.is_some_and(|t| is_result_source(&t.source) && !self.chart_tabs.contains_key(&t.id)),
-            can_undo: tab.is_some_and(|t| t.history.can_undo()),
-            can_redo: tab.is_some_and(|t| t.history.can_redo()),
+            can_undo: self.can_undo_or_redo(false),
+            can_redo: self.can_undo_or_redo(true),
             project: self.project.active,
             chart_tab: self.active_is_chart_tab(),
         }

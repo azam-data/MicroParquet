@@ -97,6 +97,7 @@ pub(crate) enum KpiAct {
     FromColumn,
     ToDashboard,
     ToReport,
+    ToSlides,
 }
 
 /// What the page keeps between frames.
@@ -325,6 +326,7 @@ impl MicroParquetApp {
         // the buttons, from the right
         let mut buttons: Vec<(&str, Look, KpiAct, bool)> = vec![(words::TO_DASHBOARD, Look::Plain, KpiAct::ToDashboard, false), (words::TO_REPORT, Look::Plain, KpiAct::ToReport, false)];
         if !read_only {
+            buttons.insert(0, (super::slides::words::SEND, Look::Plain, KpiAct::ToSlides, false));
             buttons.insert(0, (words::NEW_CARD, Look::Primary, KpiAct::NewCard, true));
             buttons.insert(0, (words::FROM_COLUMN, Look::Plain, KpiAct::FromColumn, true));
         }
@@ -426,6 +428,11 @@ impl MicroParquetApp {
             KpiAct::ToReport => match self.kpis_to_report(cards) {
                 Ok(msg) => self.status_message = msg,
                 Err(e) => self.status_message = e,
+            },
+            // the selected card (the page always has one selected), with the title it has here
+            KpiAct::ToSlides => match cards.iter().find(|c| Some(&c.id) == self.shell6.kpis_page.selected.as_ref()) {
+                Some(c) => self.send_to_slides(DashItemKind::Kpi(KpiSpec { title: c.title.clone(), ..c.spec.clone() }), &c.title),
+                None => self.status_message = super::slides::words::NO_CARDS.to_string(),
             },
         }
     }

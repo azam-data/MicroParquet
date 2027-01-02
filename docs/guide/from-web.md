@@ -47,5 +47,5 @@ If IT has turned this use of the browser off, these pages can't be read. Ordinar
 - A picture or a chart is not a table.
 - The app updates only when you ask. There is no timetable.
 - The address is kept in a small file beside the table (`<Name>.web.json`). Move the two together.
-- A table inside a project saved with its data can't be updated there. Update the original table.
+- In a project saved with its data, Refresh all fetches the tables from the web too. Save the project to keep what was fetched.
 - Check the website's terms before you use its data in a report.

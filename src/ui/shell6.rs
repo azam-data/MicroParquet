@@ -136,6 +136,7 @@ pub struct Shell6Ui {
     pub measures_page: crate::ui::v6::measures::MeasuresPageUi,
     pub pivots_page: crate::ui::v6::pivots_inspector::PivotsPageUi,
     pub refresh: crate::ui::v6::refresh::RefreshUi,
+    pub recovery: crate::ui::v6::recovery::RecoveryUi,
     /// v6 V1: the Visuals page (inspector tab, field list, the boxes being typed in, the pop-out).
     pub visuals_page: crate::ui::v6::visuals_inspector::VisualsPageUi,
     pub kpis_page: crate::ui::v6::kpis::KpisPageUi,
@@ -224,6 +225,7 @@ impl Default for Shell6Ui {
             measures_page: Default::default(),
             pivots_page: Default::default(),
             refresh: Default::default(),
+            recovery: Default::default(),
             visuals_page: Default::default(),
             kpis_page: Default::default(),
             slides: Default::default(),
@@ -309,6 +311,7 @@ impl Shell6Ui {
             self.formula_input.clear();
             self.draft_measure = MeasureMeta::default();
             self.measures_page.kind_picked = false;
+            self.measures_page.kind_given = None;
             self.draft_folder.clear();
             self.draft_rag_enabled = false;
             self.draft_date_column.clear();

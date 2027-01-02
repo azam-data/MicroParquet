@@ -33,6 +33,11 @@ Saves a working session: the tabs in their order, how each was built (file, step
    - Every row and column of the files goes in, also what your steps and filters leave out. **Columns you masked are inside unmasked**; the window warns.
    - While it is open, its data is unpacked in the app's temporary folder, so the disk needs room for it. It is deleted when the project closes.
    - **A forgotten password can't be recovered**, and whoever has it can see and copy everything.
+   - Refresh all also fetches its tables from the web. Save the project to keep what was fetched.
+11. **After a crash or a power cut.** While your work is not saved, the app keeps a recovery copy of it, about once a minute. If the app stops, the next start offers that copy: "Open it", "Delete it" or "Ask me next time". It opens as a new project that is not saved yet; your own project file stays as you last saved it.
+   - It holds your steps and pages, not the data, so the data files must still be there.
+   - Tables that are in no file of yours (an Excel sheet, a pasted table, a query result) are not in it. The window names them.
+   - A project saved with its data has no recovery copy, because the copy would be without the password. Save such a project often.
 
 ![The Sources dialog before a project opens](img/sources-dialog.png)
 ![The same, dark](img/sources-dialog-dark.png)

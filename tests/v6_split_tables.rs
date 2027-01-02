@@ -191,7 +191,7 @@ fn split_a_project_builds_it_again_from_next_months_file_without_the_full_table(
     let base = csv(&d, "loans_Nov.csv", NOV);
     std::fs::write(d.join("loans_Dec.csv"), DEC).unwrap();
     let parts = [("Loans main", SplitPart::Main), ("Branch master", SplitPart::Master(0)), ("Product master", SplitPart::Master(1)), ("Split check", SplitPart::Check)];
-    let snap = |(i, (title, p)): (usize, &(&str, SplitPart))| TabSnapshot { id: i as u64, key: None, title: title.to_string(), nickname: None, source: part(&base, &[], &spec(), *p), steps: vec![], exec_steps: 0, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None };
+    let snap = |(i, (title, p)): (usize, &(&str, SplitPart))| TabSnapshot { id: i as u64, key: None, title: title.to_string(), nickname: None, source: part(&base, &[], &spec(), *p), steps: vec![], exec_steps: 0, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None, made: None };
     let tabs: Vec<TabSnapshot> = parts.iter().enumerate().map(snap).collect();
     let mut paths = PortablePaths::init();
     paths.temp_dir = d.join("tmp");

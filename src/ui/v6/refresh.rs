@@ -32,6 +32,9 @@ pub mod words {
     pub const OK: &str = "OK";
     pub const GOING: &str = "The tables from the web are being fetched already.";
     pub const ONLINE: &str = "Fetching the tables from the web";
+    #[cfg(feature = "banking")]
+    pub const NO_REPORTS: &str = "was not updated: the Bangladesh Bank report tables it is made from are not beside it. Update it where you fetched the reports.";
+    pub const SAVE_TO_KEEP: &str = " Save the project to keep what was fetched.";
     pub const KEEPS_OLD: &str = "was not updated from the web and shows what it had.";
 }
 
@@ -49,10 +52,12 @@ pub(crate) enum PivotTable {
 pub struct RefreshUi {
     /// The table each pivot was made from, by tab id. It stays known when the table's steps change.
     pub made_from: HashMap<u64, u64>,
+    /// What each table made from other tables (and a pivot on one) was made from, by tab id; the tables are named by their ids.
+    pub derived: HashMap<u64, micro_parquet::tool_runs::ToolRun>,
     /// The tabs the links were looked up for.
     tabs_seen: Vec<u64>,
-    checked_at: Option<f64>,
-    /// The pivots that show an older state of their table, by title.
+    pub(super) checked_at: Option<f64>,
+    /// The pivots and tables that show an older state of what they were made from, by title.
     pub behind: Vec<String>,
     /// The pivots whose table has to be asked for, and the table picked for the first.
     pub asking: Vec<u64>,
@@ -121,7 +126,9 @@ impl MicroParquetApp {
             self.shell6.refresh.made_from.retain(|p, _| ids.contains(p));
             self.shell6.refresh.tabs_seen = ids;
         }
+        self.derived_remember();
         self.shell6.refresh.checked_at = Some(now);
+        let tables = self.derived_ids().into_iter().filter(|t| self.derived_is_behind(*t));
         self.shell6.refresh.behind = pivots
             .into_iter()
             .filter(|p| match self.pivot_table_of(*p) {
@@ -129,14 +136,18 @@ impl MicroParquetApp {
                 PivotTable::Ask(_) => true,
                 PivotTable::Closed => false,
             })
+            .chain(tables)
             .filter_map(|p| self.tabs.iter().find(|t| t.id == p).map(|t| t.title.clone()))
             .collect();
     }
 
-    /// What Refresh says on hover while a pivot is behind its table.
+    /// What Refresh says on hover while a pivot or a table is behind what it was made from.
     pub(crate) fn refresh_tip(&self) -> Option<String> {
         let behind = &self.shell6.refresh.behind;
-        (!behind.is_empty()).then(|| format!("The table of {} has changed. Press Refresh to bring {} up to date.", behind.iter().map(|t| format!("'{t}'")).collect::<Vec<_>>().join(", "), if behind.len() == 1 { "it" } else { "them" }))
+        (!behind.is_empty()).then(|| {
+            let (is, it) = if behind.len() == 1 { ("is", "it") } else { ("are", "them") };
+            format!("What {} {is} made from has changed. Press Refresh to bring {it} up to date.", behind.iter().map(|t| format!("'{t}'")).collect::<Vec<_>>().join(", "))
+        })
     }
 
     /// Gives pivot tab `id` the source and steps its table has now. `Ok(false)`: it had them already. `Err`: why the pivot stays as
@@ -231,7 +242,27 @@ impl MicroParquetApp {
         (done, not)
     }
 
-    fn rebuild_tabs(&mut self, ids: &[u64]) {
+    /// Brings the tables made from other tables and the pivots up to date, each after what it is made from (a pivot can be made from a
+    /// joined table, and a table from a pivot).
+    fn refresh_made(&mut self) -> (Vec<u64>, Vec<String>) {
+        let mut all: Vec<u64> = Vec::new();
+        loop {
+            let (tables, mut not) = self.refresh_derived(&self.derived_ids());
+            let (pivots, why) = self.refresh_pivots(&self.pivot_ids());
+            let before = all.len();
+            for id in tables.into_iter().chain(pivots) {
+                if !all.contains(&id) {
+                    all.push(id);
+                }
+            }
+            if all.len() == before {
+                not.extend(why);
+                return (all, not);
+            }
+        }
+    }
+
+    pub(super) fn rebuild_tabs(&mut self, ids: &[u64]) {
         for id in ids {
             if let Some(i) = self.tab_position(*id) {
                 self.refresh_tab_at(i, true, None);
@@ -250,10 +281,12 @@ impl MicroParquetApp {
                 self.refresh_open_pivot();
                 return;
             }
-            let (done, not) = self.refresh_pivots(&self.pivot_ids());
+            let (done, not) = self.refresh_made();
             self.rebuild_tabs(&done);
             self.forget_worked_out();
-            let pivots = if done.is_empty() { String::new() } else { format!(" {} brought up to date.", count(done.len(), "pivot")) };
+            let n = done.iter().filter(|id| self.tab_position(**id).is_some_and(|i| self.tab_is_pivot(i))).count();
+            let made: Vec<String> = [(done.len() - n, "table"), (n, "pivot")].into_iter().filter(|(n, _)| *n > 0).map(|(n, one)| count(n, one)).collect();
+            let pivots = if made.is_empty() { String::new() } else { format!(" {} brought up to date.", made.join(" and ")) };
             self.status_message = with_problems(format!("Refreshed {} from the tables as they are now.{pivots} Refresh all also reads the files and the web again.", self.shell6.active_panel.label()), &not);
         } else {
             self.refresh_data();
@@ -263,6 +296,15 @@ impl MicroParquetApp {
     fn refresh_open_pivot(&mut self) {
         let Some((id, title)) = self.tabs.get(self.active_tab).map(|t| (t.id, t.title.clone())) else { return };
         let table = self.pivot_table_of(id);
+        // the table of the pivot first, when it is made from other tables
+        if let PivotTable::Known(t) = &table {
+            let (done, not) = self.refresh_derived(&self.derived_chain(*t));
+            self.rebuild_tabs(&done);
+            if let Some(why) = not.first() {
+                self.status_message = format!("Not refreshed. {why}");
+                return;
+            }
+        }
         let (_, not) = self.refresh_pivots(&[id]);
         let name = match &table {
             PivotTable::Known(t) => self.tabs.iter().find(|x| x.id == *t).map(|t| t.title.clone()).unwrap_or_default(),
@@ -325,8 +367,12 @@ impl MicroParquetApp {
         #[cfg(not(feature = "banking"))]
         let nothing = web.is_empty();
         let mut online = OnlineDone { sheets: done.cloned(), ..Default::default() };
+        #[cfg(feature = "banking")]
+        let alone: Vec<String> = micro_parquet::bb_data::run::without_reports(&files).iter().map(|n| format!("'{n}' {}", words::NO_REPORTS)).collect();
+        #[cfg(not(feature = "banking"))]
+        let alone: Vec<String> = Vec::new();
         if nothing {
-            self.refresh_all_read(online, Vec::new(), Vec::new());
+            self.refresh_all_read(online, alone, Vec::new());
             return;
         }
         #[cfg(feature = "banking")]
@@ -360,6 +406,8 @@ impl MicroParquetApp {
             }
         }
         #[cfg(feature = "banking")]
+        not.extend(micro_parquet::bb_data::run::without_reports(&self.tabs.iter().flat_map(|t| t.source.files()).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>()).iter().map(|n| format!("'{n}' {}", words::NO_REPORTS)));
+        #[cfg(feature = "banking")]
         for went in &done.bank {
             match went {
                 Err(e) => not.push(e.clone()),
@@ -382,7 +430,7 @@ impl MicroParquetApp {
     /// The last part of Refresh all: every source is as new as it gets, so everything is read and worked out again.
     fn refresh_all_read(&mut self, online: OnlineDone, mut not: Vec<String>, notes: Vec<String>) {
         let done = online.sheets.as_ref();
-        not.extend(self.refresh_pivots(&self.pivot_ids()).1);
+        not.extend(self.refresh_made().1);
         let mut copies: Vec<String> = Vec::new();
         let (mut tables, mut pivots) = (0, 0);
         let mut again: Vec<u64> = Vec::new();
@@ -407,7 +455,7 @@ impl MicroParquetApp {
         let fetched = online.web.iter().filter(|(_, o)| o.is_ok()).count();
         #[cfg(feature = "banking")]
         let fetched = fetched + online.bank.iter().flatten().flat_map(|f| &f.done).filter(|d| d.error.is_none()).count();
-        let from_web = if fetched == 0 { String::new() } else { format!(" {} fetched from the web.", count(fetched, "table")) };
+        let from_web = if fetched == 0 { String::new() } else { format!(" {} fetched from the web.{}", count(fetched, "table"), if self.project.data.is_some() { words::SAVE_TO_KEEP } else { "" }) };
         copies.dedup();
         let kept = if copies.is_empty() { String::new() } else { format!(" No file to read again, so as before: {}.", copies.join(", ")) };
         let notes = if notes.is_empty() { String::new() } else { format!(" Good to know: {}", notes.join(" ")) };

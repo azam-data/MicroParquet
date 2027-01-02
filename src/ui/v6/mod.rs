@@ -45,6 +45,8 @@ pub mod ribbon;
 pub mod project_name;
 pub mod quick_analytics;
 pub mod rail;
+pub mod derived;
+pub mod recovery;
 pub mod refresh;
 pub mod saved_code;
 pub mod settings;

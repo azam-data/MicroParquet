@@ -73,4 +73,4 @@ Test: `guide_calc_column`
 ## 10. Limits and assumptions
 
 - One operation per step; chain steps for longer formulas.
-- Division by zero is not checked: the result is not a valid number for that row, so filter those rows or test the divisor first.
+- A row divided by zero (or by a blank) gets a blank, never a number.

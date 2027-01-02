@@ -2745,7 +2745,7 @@ pub(crate) fn apply_single_step(lf: LazyFrame, step: &TransformStep) -> Result<L
                 MathOp::Add => l + r,
                 MathOp::Sub => l - r,
                 MathOp::Mul => l * r,
-                MathOp::Div => l / r,
+                MathOp::Div => when(r.clone().neq(lit(0.0))).then(l / r).otherwise(lit(NULL)),
             };
             Ok(lf.with_column(res.alias(new_col)))
         }
